@@ -1,5 +1,8 @@
 import type { Lang, Question, QuestionResult, SubjectId, Grade, Verdict } from '../content/types'
-import { evaluate, type Command, type Evaluation } from '../voice/match'
+import { GRADES } from '../content/types'
+import { evaluate, detectCommand, type Command, type Evaluation } from '../voice/match'
+import { matchGrade, matchSubject, SUBJECT_ORDER } from '../voice/choose'
+import { CAST_NAMES, acharyaOf } from './cast'
 import { Listener, ListenFailure, type Heard, type ListenError } from '../voice/listener'
 import { Speaker, sleep } from '../voice/speaker'
 import { MicMeter } from '../voice/meter'
@@ -14,6 +17,8 @@ import { AGENT, SUBJECT_TEXT, num, praiseLevel } from './i18n'
 
 export type Phase = 'ready' | 'intro' | 'speaking' | 'listening' | 'feedback' | 'paused' | 'done' | 'error'
 export type Mode = 'practice' | 'test'
+/** What Mahacharya is asking the child to pick before the quiz starts. */
+export type Step = 'grade' | 'subject'
 
 export interface RunnerState {
   phase: Phase
@@ -30,6 +35,10 @@ export interface RunnerState {
   results: QuestionResult[]
   error: ListenError | null
   tapMode: boolean
+  /** Set while Mahacharya is asking for the class or the subject. */
+  step: Step | null
+  grade: Grade | null
+  subject: SubjectId | null
 }
 
 type Input =
@@ -42,13 +51,15 @@ type Input =
 class Cancelled extends Error {}
 
 export interface RunnerOptions {
-  subject: SubjectId
-  grade: Grade
   lang: Lang
   mode: Mode
-  questions: Question[]
   speaker: Speaker
   tapMode: boolean
+  /** Already known ("play again"): Mahacharya doesn't ask for it. */
+  grade?: Grade
+  subject?: SubjectId
+  /** Makes the questions once the class and subject are known. */
+  build: (subject: SubjectId, grade: Grade) => Question[]
 }
 
 export class ExamRunner {
@@ -57,7 +68,9 @@ export class ExamRunner {
   private listener = new Listener()
   private meter = new MicMeter()
   private gen = 0
-  private introDone = false
+  private greeted = false
+  private briefed = false
+  private questions: Question[] = []
   private queued: Input | null = null
   private pending: ((i: Input) => void) | null = null
   private speaking = false
@@ -71,13 +84,17 @@ export class ExamRunner {
     this.state = {
       phase: 'ready', index: 0, question: null, interim: '', heard: '', picked: null, verdict: null,
       caption: '', results: [], error: null, tapMode: o.tapMode,
+      step: null, grade: o.grade ?? null, subject: o.subject ?? null,
     }
+    // "Play again" or "Another subject": the child has already been greeted.
+    this.greeted = o.grade !== undefined
     this.unsubSpeaker = o.speaker.onSpeaking((v) => (this.speaking = v))
     o.speaker.onWord = () => (this.wordAt = performance.now())
   }
 
+  /** Number of questions (0 until the class and subject are chosen). */
   get total() {
-    return this.o.questions.length
+    return this.questions.length
   }
 
   subscribe = (fn: () => void) => {
@@ -172,6 +189,24 @@ export class ExamRunner {
     this.listener.finish()
   }
 
+  /**
+   * The one big button. While Mahacharya talks it cuts him short and opens the mic;
+   * while listening it ends the child's turn (or turns the mic off if nothing was said);
+   * when paused it opens the mic again.
+   */
+  talk() {
+    if (this.dead) return
+    const p = this.state.phase
+    if (p === 'paused') return this.resume()
+    if (p === 'error') return this.state.error === 'unsupported' ? this.useTaps() : this.resume()
+    if (p === 'listening') {
+      if (this.state.interim) this.listener.finish()
+      else this.pause()
+      return
+    }
+    if (p === 'intro' || p === 'speaking' || p === 'feedback') this.o.speaker.cancel()
+  }
+
   private inject(input: Input) {
     const p = this.state.phase
     if (p !== 'speaking' && p !== 'listening') return
@@ -208,12 +243,24 @@ export class ExamRunner {
 
   private async loop(from: number) {
     const gen = ++this.gen
-    const { lang, subject, grade, mode } = this.o
+    const { lang, mode } = this.o
     try {
-      if (!this.introDone) {
+      if (!this.greeted) {
         this.set({ phase: 'intro' })
-        await this.say(AGENT.intro(lang, SUBJECT_TEXT[subject][lang].name, num(grade, lang), num(this.total, lang), mode === 'test'), gen)
-        this.introDone = true
+        await this.say(AGENT.hello[lang], gen)
+        this.greeted = true
+      }
+      if (this.state.grade === null) await this.choose('grade', gen)
+      if (this.state.subject === null) await this.choose('subject', gen)
+      const grade = this.state.grade!
+      const subject = this.state.subject!
+      if (!this.questions.length) this.questions = this.o.build(subject, grade)
+      if (!this.briefed) {
+        this.set({ phase: 'intro', step: null })
+        const known = this.o.grade !== undefined && this.o.subject !== undefined
+        const lead = known ? AGENT.ready(lang, SUBJECT_TEXT[subject][lang].name, num(grade, lang)) + ' ' : ''
+        await this.say(lead + AGENT.brief(lang, num(this.total, lang), mode === 'test'), gen)
+        this.briefed = true
       }
       for (let i = from; i < this.total; i++) {
         if (this.state.results.length > i) continue
@@ -228,6 +275,70 @@ export class ExamRunner {
         return
       }
       throw e
+    }
+  }
+
+  /**
+   * Ask for the class or the subject and wait until one is said or tapped.
+   * Never gives up on its own: after three silences it pauses and waits for the big button.
+   */
+  private async choose(step: Step, gen: number) {
+    const { lang } = this.o
+    const names = SUBJECT_ORDER.map((id) => SUBJECT_TEXT[id][lang].name)
+    const prompt = step === 'grade' ? AGENT.askGrade[lang] : AGENT.askSubject(lang, names)
+    this.set({ step, question: null, phase: 'speaking', heard: '', interim: '', picked: null, verdict: null, caption: '' })
+    await this.say(prompt, gen)
+    const extra = Object.fromEntries(SUBJECT_ORDER.map((id) => [id, Object.values(CAST_NAMES[acharyaOf(id)])]))
+    let silent = 0
+    for (;;) {
+      const input = await this.listenOrTap((t) => (step === 'grade' ? matchGrade([t]).grade !== null : matchSubject([t], extra).subject !== null), gen)
+      let picked: number | null = null
+      let retry = step === 'grade' ? AGENT.sayGrade[lang] : AGENT.saySubject[lang]
+      if (input.kind === 'tap') picked = input.index
+      else if (input.kind === 'speech' || input.kind === 'text') {
+        const heard = input.kind === 'speech' ? input.heard.alternatives : [input.text]
+        if (step === 'grade') {
+          const m = matchGrade(heard)
+          this.set({ heard: m.said, interim: '' })
+          if (m.grade !== null) picked = GRADES.indexOf(m.grade)
+          else if (m.outOfRange) retry = AGENT.gradeRange[lang]
+        } else {
+          const m = matchSubject(heard, extra)
+          this.set({ heard: m.said, interim: '' })
+          if (m.subject !== null) picked = SUBJECT_ORDER.indexOf(m.subject)
+        }
+        if (picked === null && detectCommand(heard[0] ?? '') === 'repeat') retry = prompt
+      } else if (input.kind === 'cmd' && input.cmd === 'repeat') {
+        retry = prompt
+      } else if (input.kind === 'none') {
+        silent++
+        if (silent >= 3) {
+          this.set({ phase: 'speaking' })
+          await this.say(AGENT.wait[lang], gen)
+          this.gen++ // ends this run; the big button starts a new one at the same step
+          this.set({ phase: 'paused', caption: '' })
+          throw new Cancelled()
+        }
+        retry = AGENT.noHearChoice[lang]
+      }
+      if (picked !== null) {
+        this.set({ picked, phase: 'feedback' })
+        sfx.correct()
+        if (step === 'grade') {
+          const grade = GRADES[picked]
+          this.set({ grade })
+          await this.say(AGENT.gradeOk(lang, num(grade, lang)), gen)
+        } else {
+          const subject = SUBJECT_ORDER[picked]
+          this.set({ subject })
+          const who = acharyaOf(subject)
+          await this.say(AGENT.subjectOk(lang, names[picked], who === 'mahacharya' ? null : CAST_NAMES[who][lang]), gen)
+        }
+        this.set({ step: null, picked: null, heard: '' })
+        return
+      }
+      this.set({ phase: 'speaking' })
+      await this.say(retry, gen)
     }
   }
 
@@ -252,7 +363,7 @@ export class ExamRunner {
   }
 
   private async ask(i: number, gen: number) {
-    const q = this.o.questions[i]
+    const q = this.questions[i]
     const { lang } = this.o
     this.set({ index: i, question: q, heard: '', interim: '', picked: null, verdict: null, phase: 'speaking', caption: '' })
     const t0 = performance.now()
@@ -260,7 +371,10 @@ export class ExamRunner {
     let silent = 0
     let unclear = 0
     for (;;) {
-      const input = await this.listenOrTap(q, gen)
+      const input = await this.listenOrTap((t) => {
+        const ev = evaluate(q, [t], lang)
+        return ev.type === 'answer' && (q.kind !== 'number' || ev.correct)
+      }, gen)
       let ev: Evaluation
       if (input.kind === 'none') {
         silent++
@@ -349,7 +463,7 @@ export class ExamRunner {
     this.check(gen)
   }
 
-  private listenOrTap(q: Question, gen: number): Promise<Input> {
+  private listenOrTap(isComplete: (said: string) => boolean, gen: number): Promise<Input> {
     this.check(gen)
     if (this.queued) {
       const x = this.queued
@@ -372,10 +486,7 @@ export class ExamRunner {
           .listen(this.o.lang, {
             onInterim: (t) => this.set({ interim: t }),
             onSound: () => (this.soundAt = performance.now()),
-            isComplete: (t) => {
-              const ev = evaluate(q, [t], this.o.lang)
-              return ev.type === 'answer' && (q.kind !== 'number' || ev.correct)
-            },
+            isComplete,
           })
           .then((h) => {
             const p = this.pending
@@ -396,7 +507,9 @@ export class ExamRunner {
   }
 
   private async finish(gen: number) {
-    const { lang, subject, grade } = this.o
+    const { lang } = this.o
+    const grade = this.state.grade!
+    const subject = this.state.subject!
     const correct = this.state.results.filter((r) => r.verdict === 'correct').length
     this.meter.stop()
     sfx.done()

@@ -9,11 +9,11 @@ export const QUIZ_LENGTH = 5
 
 export interface SubjectMeta {
   id: SubjectId
-  /** Colour of this subject's band of the rainbow. */
+  /** This subject's colour. */
   hue: string
 }
 
-// Ordered like the spectrum that leaves the prism: warm to cool.
+// Each subject has one bright colour, used for its badge, tiles and its acharya.
 export const SUBJECTS: SubjectMeta[] = [
   { id: 'gk', hue: '#ff6b57' },
   { id: 'maths', hue: '#ffb224' },
