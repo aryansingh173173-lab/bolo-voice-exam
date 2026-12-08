@@ -539,3 +539,64 @@ input { font: inherit; color: inherit; }
   .mq-track, .wordmark.rise, .eyebrow-pill i, .how2::before, .wave.on i, .typing i { animation: none !important; }
   .wordmark.rise { color: var(--ink); opacity: 1; transform: none; }
 }
+
+/* ---------- phones ---------- */
+button, a, [role='button'] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* Room for the notch / status bar when installed to the home screen. */
+.nav { height: calc(64px + env(safe-area-inset-top)); padding-top: calc(14px + env(safe-area-inset-top)); }
+.topbar { padding-top: max(14px, env(safe-area-inset-top)); }
+@media (hover: none) {
+  .s-card:hover { box-shadow: none; border-color: var(--line); }
+  .lp-option:hover { transform: none; }
+  .perk:hover { border-color: var(--line); }
+}
+
+/* Exam room: everything fits one screen; the controls never scroll away. */
+@media (max-width: 600px), (max-height: 720px) {
+  .room { height: 100svh; height: 100dvh; min-height: 0; }
+  .stagebox { min-height: 0; overflow-y: auto; overscroll-behavior: contain; justify-content: safe center; gap: 8px; padding: 4px var(--gutter) 12px; }
+  .stagebox > svg:first-child { flex: none; width: auto; height: clamp(104px, 23svh, 250px); }
+  .controls { border-top: 1px solid var(--line); background: rgba(21, 21, 23, 0.9); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+}
+@media (max-width: 600px) {
+  .topbar { padding-bottom: 8px; }
+  .question { font-size: clamp(21px, 6.2vw, 27px); max-width: none; margin-top: 2px; }
+  :lang(hi) .question, :lang(bn) .question { max-width: none; }
+  .options { flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: 100%; max-width: 440px; gap: 8px; margin-top: 10px; }
+  .option { width: 100%; min-height: 58px; border-radius: 18px; padding: 8px 16px 8px 10px; font-size: 17px; }
+  .option .n { width: 38px; height: 38px; font-size: 15px; }
+  .reveal { padding: 12px 14px; font-size: 14px; }
+  .heard { font-size: 15px; min-height: 22px; }
+  .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 10px; }
+  .ctrl { justify-content: center; height: 52px; padding: 0 8px; font-size: 14px; border-radius: 16px; }
+  .answerbox { width: 100%; max-width: 440px; }
+  .answerbox input { flex: 1; width: auto; height: 58px; }
+}
+
+/* Setup: a compact summary on top and a Start button that stays in reach. */
+@media (max-width: 700px) {
+  .setup { gap: 18px; padding-bottom: 32px; }
+  .h1 { font-size: 36px; margin-bottom: 18px; }
+  .back { margin-bottom: 10px; }
+  .step { margin-bottom: 24px; }
+  .preview { position: relative; top: 0; order: -1; display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-areas: 'art kicker' 'art title' 'art say' 'chips chips' 'lang lang'; column-gap: 14px; row-gap: 0; justify-items: start; align-items: center; padding: 14px; border-radius: 22px; text-align: left; }
+  .pv-art { grid-area: art; width: 112px; min-height: 0; margin: 0; }
+  .pv-art svg { width: 100%; height: auto; }
+  .pv-kicker { grid-area: kicker; align-self: end; }
+  .pv-title { grid-area: title; font-size: 26px; }
+  :lang(hi) .pv-title, :lang(bn) .pv-title { font-size: 22px; }
+  .preview .say { grid-area: say; display: block; align-self: start; font-size: 13px; }
+  .pv-chips { grid-area: chips; justify-content: flex-start; margin: 12px 0 10px; }
+  .pv-lang { grid-area: lang; padding: 10px 12px; }
+  .go-row { position: sticky; bottom: 0; z-index: 5; margin: 4px calc(-1 * var(--gutter)) 0; padding: 18px var(--gutter) max(14px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(21, 21, 23, 0), var(--bg) 32%); }
+  .go-row .note { display: none; }
+  .go-btn { height: 60px; font-size: 18px; }
+  .subject { padding: 12px 12px 12px 10px; }
+}
+
+/* Results */
+@media (max-width: 600px) {
+  .results > svg:first-child { width: auto; height: clamp(110px, 22svh, 180px); }
+  .actions { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .actions .primary, .actions .secondary { width: 100%; justify-content: center; height: 54px; }
+}

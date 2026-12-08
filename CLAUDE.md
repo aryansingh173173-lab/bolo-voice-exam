@@ -47,6 +47,7 @@ Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev), thr
 - Desktop Chrome has no Bengali TTS voice, so the question shows on screen instead. Android Chrome and Edge do have one.
 - Speech recognition needs the internet and Chrome or Edge. The claude.ai artifact preview blocks the microphone, so it falls back to tapping.
 - Bundle size: main chunk about 165 KB gzipped; the three.js chunk (about 138 KB gzipped) is lazy-loaded.
+- Phones: the quiz room is one screen tall (controls pinned, the stage scrolls, the explanation scrolls into view), setup has a compact summary and a sticky Start button, the screen is kept awake during a quiz (Wake Lock), Android phones vibrate on right/wrong, and the app can be added to the home screen (`public/manifest.webmanifest`, icons in `public/`, drawn by `python scripts/make_icons.py public`, needs Pillow). The 3D prism renders at 1.5x on phones and the helix/globe art pauses off-screen.
 
 ## Deploy
 `.github/workflows/deploy.yml` runs install, test, build and deploys to GitHub Pages on every push to `main`. The deploy job has `continue-on-error` so nothing fails before Pages is switched on. To switch Pages on:

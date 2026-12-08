@@ -254,7 +254,7 @@ export class ExamRunner {
   private async ask(i: number, gen: number) {
     const q = this.o.questions[i]
     const { lang } = this.o
-    this.set({ index: i, question: q, heard: '', interim: '', picked: null, verdict: null, phase: 'speaking' })
+    this.set({ index: i, question: q, heard: '', interim: '', picked: null, verdict: null, phase: 'speaking', caption: '' })
     const t0 = performance.now()
     await this.say(this.questionSpeech(q, i), gen, false)
     let silent = 0
@@ -324,8 +324,13 @@ export class ExamRunner {
     this.set({ verdict, picked, phase: 'feedback' })
     let text: string
     if (mode === 'practice') {
-      if (verdict === 'correct') sfx.correct()
-      else sfx.wrong()
+      if (verdict === 'correct') {
+        sfx.correct()
+        buzz(30)
+      } else {
+        sfx.wrong()
+        buzz([40, 60, 40])
+      }
       // Every answer, right or wrong, ends with why the right answer is right.
       const explain = q.explain ? ` ${AGENT.why[lang]} ${q.explain[lang]}` : ''
       const answer = this.answerText(q)
@@ -398,6 +403,15 @@ export class ExamRunner {
     this.set({ phase: 'done', caption: '' })
     saveBest(subject, grade, correct)
     await this.say(AGENT.summary(lang, num(correct, lang), num(this.total, lang), praiseLevel(correct, this.total)), gen)
+  }
+}
+
+/** A short vibration on phones that support it (Android); silently nothing elsewhere. */
+function buzz(pattern: number | number[]) {
+  try {
+    navigator.vibrate?.(pattern)
+  } catch {
+    /* not supported */
   }
 }
 

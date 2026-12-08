@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Lang } from '../content/types'
 import { hueOf } from '../content/session'
@@ -28,11 +28,53 @@ export function Exam({
   const q = s.question
   const practice = cfg.mode === 'practice'
   const [typed, setTyped] = useState('')
+  const revealRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     if (s.phase === 'done') onDone()
   }, [s.phase, onDone])
-  useEffect(() => setTyped(''), [s.index])
+  useEffect(() => {
+    setTyped('')
+    stageRef.current?.scrollTo({ top: 0 }) // each new question starts at the top on small phones
+  }, [s.index])
+  // On small phones the explanation can land below the fold: scroll it into view once it has laid out.
+  useEffect(() => {
+    if (s.phase !== 'feedback' || !practice) return
+    const id = setTimeout(() => {
+      const box = stageRef.current
+      const el = revealRef.current
+      if (!box || !el) return
+      const over = el.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom + 12
+      if (over > 0) box.scrollBy({ top: over, behavior: 'smooth' })
+    }, 350)
+    return () => clearTimeout(id)
+  }, [s.phase, practice])
+
+  // Keep the phone screen on while the child is answering (it would dim between questions otherwise).
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null
+    let gone = false
+    const get = async () => {
+      if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return
+      try {
+        lock = await navigator.wakeLock.request('screen')
+        if (gone) void lock.release()
+      } catch {
+        /* not allowed (battery saver, old browser): fine */
+      }
+    }
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void get()
+    }
+    void get()
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      gone = true
+      document.removeEventListener('visibilitychange', onVis)
+      void lock?.release().catch(() => {})
+    }
+  }, [])
 
   // Keyboard: 1–4 pick, R repeat, S skip, space pause/resume.
   useEffect(() => {
@@ -104,7 +146,7 @@ export function Exam({
         </div>
       </div>
 
-      <main className="stagebox">
+      <main className="stagebox" ref={stageRef}>
         <Agent hue={hue} state={agentState} level={(now) => runner.level(now)} size={360} />
         <div className={`status ${s.phase === 'listening' ? 'listening' : ''} ${s.phase === 'feedback' && practice && s.verdict === 'correct' ? 'correct' : ''}`} role="status" aria-live="polite">
           <i className="live" />
@@ -191,7 +233,12 @@ export function Exam({
                 </div>
 
                 {showReveal && (
-                  <motion.div className={`reveal ${s.verdict === 'correct' ? 'ok' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+                  <motion.div
+                    ref={revealRef}
+                    className={`reveal ${s.verdict === 'correct' ? 'ok' : ''}`}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                  >
                     <p>
                       {t.answer}: <b>{answerText}</b>
                     </p>

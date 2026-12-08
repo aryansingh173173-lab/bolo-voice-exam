@@ -47,7 +47,8 @@ export function startPrism(opts: {
       cy = Math.max(cb + 30 + S * 0.62, (cb + 30 + H) / 2)
     }
     tri = triangle(cx, cy, S)
-    glass?.layout(W, H, dpr, cx, cy, S)
+    // Phones: render the glass at up to 1.5x, not 2x; it looks the same and costs about half the GPU work.
+    glass?.layout(W, H, mobile ? Math.min(dpr, 1.5) : dpr, cx, cy, S)
   }
 
   // ---- pointer ----------------------------------------------------------------

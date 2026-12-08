@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react'
-import { useAnimationFrame } from 'motion/react'
+import { useAnimationFrame, useInView } from 'motion/react'
 import type { SubjectId } from '../content/types'
 import { Agent } from './Agent'
 
@@ -13,14 +13,19 @@ import { Agent } from './Agent'
  *   gk        a spinning globe with a satellite in orbit
  */
 export function SubjectArt({ subject, hue, size = 300 }: { subject: SubjectId; hue: string; size?: number }) {
+  // Frame-by-frame drawing (helix, globe) only runs while the picture is on screen, to save phone batteries.
+  const ref = useRef<SVGSVGElement>(null)
+  const live = useInView(ref, { margin: '80px' })
   if (subject === 'physics') return <Agent hue={hue} state="idle" size={size} />
   const Art = { maths: Maths, chemistry: Chemistry, biology: Biology, gk: Globe }[subject]
   return (
-    <svg className={`art art-${subject}`} viewBox="0 0 320 240" width={size} height={(size * 240) / 320} role="img" aria-hidden="true" style={{ overflow: 'visible', maxWidth: '100%', ['--c' as string]: hue }}>
-      <Art hue={hue} />
+    <svg ref={ref} className={`art art-${subject}`} viewBox="0 0 320 240" width={size} height={(size * 240) / 320} role="img" aria-hidden="true" style={{ overflow: 'visible', maxWidth: '100%', ['--c' as string]: hue }}>
+      <Art hue={hue} live={live} />
     </svg>
   )
 }
+
+type ArtProps = { hue: string; live?: boolean }
 
 function Glow({ hue, id, r = 96 }: { hue: string; id: string; r?: number }) {
   return (
@@ -43,7 +48,7 @@ function useUid() {
 
 // ---- maths ---------------------------------------------------------------------
 
-function Maths({ hue }: { hue: string }) {
+function Maths({ hue }: ArtProps) {
   const id = useUid()
   const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '=', '%']
   const ops = ['+', '−', '×', '÷']
@@ -80,7 +85,7 @@ function Maths({ hue }: { hue: string }) {
 
 // ---- chemistry -----------------------------------------------------------------
 
-function Chemistry({ hue }: { hue: string }) {
+function Chemistry({ hue }: ArtProps) {
   const id = useUid()
   // An Erlenmeyer flask: narrow neck, wide flat base.
   const flask = 'M146 52 L146 104 L104 186 Q98 200 112 200 L208 200 Q222 200 216 186 L174 104 L174 52 Z'
@@ -139,7 +144,7 @@ function Chemistry({ hue }: { hue: string }) {
 
 // ---- biology -------------------------------------------------------------------
 
-function Biology({ hue }: { hue: string }) {
+function Biology({ hue, live = true }: ArtProps) {
   const id = useUid()
   const a = useRef<SVGPathElement>(null)
   const b = useRef<SVGPathElement>(null)
@@ -150,6 +155,7 @@ function Biology({ hue }: { hue: string }) {
   const cx = 150
 
   useAnimationFrame((t) => {
+    if (!live && a.current?.getAttribute('d')) return
     const ph = t / 900
     let da = ''
     let db = ''
@@ -203,7 +209,7 @@ function Biology({ hue }: { hue: string }) {
 
 // ---- general knowledge ---------------------------------------------------------
 
-function Globe({ hue }: { hue: string }) {
+function Globe({ hue, live = true }: ArtProps) {
   const id = useUid()
   const meridians = useRef<(SVGEllipseElement | null)[]>([])
   const sat = useRef<SVGGElement>(null)
@@ -211,6 +217,7 @@ function Globe({ hue }: { hue: string }) {
   const M = 6
 
   useAnimationFrame((t) => {
+    if (!live && meridians.current[0]?.getAttribute('rx') !== String(R)) return
     const ph = t / 2600
     for (let k = 0; k < M; k++) {
       const el = meridians.current[k]
