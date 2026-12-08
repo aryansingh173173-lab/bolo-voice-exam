@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import type { Lang } from '../content/types'
 import { LANGS } from '../content/types'
 import { LANG_NAMES, UI_TEXT } from '../lib/i18n'
-import { Check, Globe } from './Icons'
+import { Check, Globe, Mic } from './Icons'
 
 /** Opens the "choose your language" popup from anywhere (nav button, setup card). */
 export const LangPickerContext = createContext<() => void>(() => {})
@@ -17,11 +17,17 @@ export function LangPicker({
   lang,
   onPick,
   onClose,
+  onStart,
+  hasVoice,
 }: {
   open: boolean
   lang: Lang
   onPick: (l: Lang) => void
   onClose: () => void
+  /** Set when the popup is the last step before a quiz: picking a card no longer closes it, and the main button starts the quiz. */
+  onStart?: () => void
+  /** Whether this device can read a language aloud; shown on each card before a quiz. */
+  hasVoice?: (l: Lang) => boolean
 }) {
   const t = UI_TEXT[lang]
   const first = useRef<HTMLButtonElement>(null)
@@ -37,9 +43,10 @@ export function LangPicker({
     }
   }, [open, onClose])
 
+  const starting = !!onStart
   const pick = (l: Lang) => {
     onPick(l)
-    setTimeout(onClose, 260)
+    if (!starting) setTimeout(onClose, 260)
   }
 
   return (
@@ -60,10 +67,10 @@ export function LangPicker({
             <div className="lp-icon">
               <Globe size={22} />
             </div>
-            <h2 id="lp-title">{t.langTitle}</h2>
+            <h2 id="lp-title">{starting ? t.langStartTitle : t.langTitle}</h2>
             <p className="lp-others">
               {LANGS.filter((l) => l !== lang)
-                .map((l) => UI_TEXT[l].langTitle)
+                .map((l) => (starting ? UI_TEXT[l].langStartTitle : UI_TEXT[l].langTitle))
                 .join('  ·  ')}
             </p>
             <div className="lp-options">
@@ -72,6 +79,7 @@ export function LangPicker({
                   <span className="lp-glyph">{GLYPH[l]}</span>
                   <span className="lp-name">{LANG_NAMES[l].long}</span>
                   <span className="lp-hello">{HELLO[l]}</span>
+                  {starting && hasVoice && !hasVoice(l) && <span className="lp-note">{UI_TEXT[l].textOnly}</span>}
                   {l === lang && (
                     <motion.span className="lp-check" layoutId="lp-check" transition={{ type: 'spring', stiffness: 500, damping: 36 }}>
                       <Check size={14} />
@@ -81,9 +89,16 @@ export function LangPicker({
               ))}
             </div>
             <p className="lp-sub">{t.langSub}</p>
-            <button className="primary lp-go" onClick={onClose}>
-              {t.langContinue}
-            </button>
+            {starting ? (
+              <button className="primary lp-go lp-start" onClick={onStart}>
+                <Mic size={18} />
+                {t.go}
+              </button>
+            ) : (
+              <button className="primary lp-go" onClick={onClose}>
+                {t.langContinue}
+              </button>
+            )}
           </motion.div>
         </motion.div>
       )}

@@ -318,6 +318,16 @@ input { font: inherit; color: inherit; }
 .lp-check { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #111113; }
 .lp-sub { font-size: 14px; color: var(--muted); max-width: 44ch; margin: 0 auto; }
 .lp-go { width: 100%; justify-content: center; margin-top: 18px; padding: 0 22px; }
+.lp-start { height: 58px; font-size: 18px; gap: 10px; box-shadow: 0 16px 50px -14px rgba(255, 255, 255, 0.45); }
+.lp-note { margin-top: 4px; padding: 0 4px; font-size: 11px; line-height: 1.35; color: #f3d9a6; }
+@media (max-height: 720px) {
+  .lp-card { padding-top: 20px; }
+  .lp-icon { display: none; }
+  .lp-options { margin: 16px 0 10px; }
+  .lp-option { padding: 14px 6px 12px; }
+  .lp-glyph { width: 46px; height: 46px; font-size: 22px; margin-bottom: 2px; }
+  .lp-go { margin-top: 12px; }
+}
 
 /* ---------- home: subjects, perks, finale ---------- */
 .subjects-sec { width: 100%; max-width: 1240px; margin: 0 auto; padding: clamp(64px, 8vw, 110px) var(--gutter) clamp(40px, 6vw, 80px); }

@@ -38,7 +38,7 @@ Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev), thr
   - `Results.tsx`: score and review.
 - `src/components/Agent.tsx`: Mahacharya's face, an SVG prism. A white beam comes in while it listens and rays go out while it speaks.
 - `src/components/SubjectArt.tsx`: one animated SVG per subject (maths digit orbit, physics prism, chemistry flask, biology DNA helix, GK globe) plus small line icons. Used on the home subject cards and the setup preview.
-- `src/components/LangPicker.tsx`: the "choose your language" popup. Opens on a first visit, once per visit when entering setup, and from the nav language pill (via `LangPickerContext`).
+- `src/components/LangPicker.tsx`: the "choose your language" popup. Opens on a first visit, from the nav language pill (via `LangPickerContext`), and every time "Start speaking" is pressed: in that start mode the cards only select, each warns if the device has no voice for it, and the popup's own button starts the quiz (inside the tap, so phones allow speech).
 - `src/prism/`: the hero. `optics.ts` does 2D dispersion ray tracing; `light.ts` draws the beam, rainbow and bloom on a canvas; `glass.ts` renders the three.js glass with custom shaders (no GLSL3 flag, uses `gl_FragColor`); `engine.ts` handles layout, pointer and the render loop. Ported in spirit from vercel-labs/vgpu (MIT).
 
 ## State and known limits

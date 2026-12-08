@@ -55,7 +55,12 @@ export default function App() {
   const support = useRef(listenSupport()).current
   const listen = support === 'ok'
   const [langOpen, setLangOpen] = useState(FIRST_VISIT)
-  const openLang = useCallback(() => setLangOpen(true), [])
+  /** 'start': the popup is the last step before a quiz and its button starts it. */
+  const [pickerMode, setPickerMode] = useState<'choose' | 'start'>('choose')
+  const openLang = useCallback(() => {
+    setPickerMode('choose')
+    setLangOpen(true)
+  }, [])
   const closeLang = useCallback(() => {
     setLangOpen(false)
     try {
@@ -145,8 +150,14 @@ export default function App() {
     speaker.cancel()
     if (subject) setCfg((c) => ({ ...c, subject }))
     go('setup')
-    // Once per visit, confirm the quiz language before choosing class and subject.
-    if (!storage(globalThis.sessionStorage, ASKED)) setLangOpen(true)
+  }
+
+  // "Start speaking" asks which language first; the popup's button then starts the quiz
+  // (inside that tap, so phones still allow speech).
+  const askThenStart = () => {
+    speaker.cancel()
+    setPickerMode('start')
+    setLangOpen(true)
   }
 
   return (
@@ -161,7 +172,7 @@ export default function App() {
         >
           {view === 'home' && <Home lang={lang} onLang={changeLang} onStart={openSetup} speaker={speaker} />}
           {view === 'setup' && (
-            <Setup lang={lang} onLang={changeLang} cfg={cfg} onCfg={setCfg} onBack={() => go('home')} onGo={() => startQuiz()} speaker={speaker} canListen={listen} blocked={support === 'blocked'} />
+            <Setup lang={lang} onLang={changeLang} cfg={cfg} onCfg={setCfg} onBack={() => go('home')} onGo={askThenStart} speaker={speaker} canListen={listen} blocked={support === 'blocked'} />
           )}
           {view === 'exam' && runner && <Exam runner={runner} lang={lang} cfg={cfg} onExit={exitQuiz} onDone={onDone} />}
           {view === 'results' && runner && (
@@ -185,7 +196,21 @@ export default function App() {
           )}
         </motion.div>
       </AnimatePresence>
-      <LangPicker open={langOpen} lang={lang} onPick={changeLang} onClose={closeLang} />
+      <LangPicker
+        open={langOpen}
+        lang={lang}
+        onPick={changeLang}
+        onClose={closeLang}
+        onStart={
+          pickerMode === 'start'
+            ? () => {
+                closeLang()
+                startQuiz()
+              }
+            : undefined
+        }
+        hasVoice={(l) => speaker.hasVoice(l)}
+      />
     </LangPickerContext.Provider>
   )
 }
