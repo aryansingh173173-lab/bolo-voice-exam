@@ -5,8 +5,8 @@ import { SUBJECTS } from '../content/session'
 export type AgentState = 'idle' | 'speaking' | 'listening' | 'correct' | 'wrong' | 'paused'
 
 /**
- * Vani Acharya's face: a small prism. The child's voice comes in from the right as a
- * white beam; Vani Acharya answers by splitting it into the five subject colours.
+ * Mahacharya's face: a small prism. The child's voice comes in from the right as a
+ * white beam; Mahacharya answers by splitting it into the five subject colours.
  */
 export function Agent({
   hue,

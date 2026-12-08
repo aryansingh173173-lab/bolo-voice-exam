@@ -51,11 +51,11 @@ export function Nav({
   return (
     <header className="nav">
       <div className="brand">
-        <a href="#" className="brand-mark" aria-label="Vani Acharya home" onClick={(e) => (e.preventDefault(), onHome())}>
+        <a href="#" className="brand-mark" aria-label="Mahacharya home" onClick={(e) => (e.preventDefault(), onHome())}>
           <Mark />
         </a>
         <span className="brand-slash" aria-hidden="true">/</span>
-        <a href="#" className="brand-name" onClick={(e) => (e.preventDefault(), onHome())}>Vani Acharya</a>
+        <a href="#" className="brand-name" onClick={(e) => (e.preventDefault(), onHome())}>Mahacharya</a>
         <nav className="links" aria-label="Main">
           {onHow && <button onClick={onHow}>{t.nav.how}</button>}
           {onStart && <button onClick={onStart}>{t.nav.subjects}</button>}

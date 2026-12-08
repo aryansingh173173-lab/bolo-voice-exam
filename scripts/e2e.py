@@ -1,4 +1,4 @@
-"""End-to-end run of Vani Acharya in headless Chrome with a mocked microphone and voice.
+"""End-to-end run of Mahacharya in headless Chrome with a mocked microphone and voice.
 
 Usage: python3 scripts/e2e.py [url] [outdir]
 """

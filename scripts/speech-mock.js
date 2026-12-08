@@ -1,4 +1,4 @@
-// Test double for the Web Speech API: Vani Acharya "speaks" instantly and a fake child answers.
+// Test double for the Web Speech API: Mahacharya "speaks" instantly and a fake child answers.
 (() => {
   const voices = [
     { name: 'Google English India', lang: 'en-IN', localService: false, default: true, voiceURI: 'en' },

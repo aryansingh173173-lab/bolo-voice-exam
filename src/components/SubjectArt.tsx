@@ -7,7 +7,7 @@ import { Agent } from './Agent'
  * One animated picture per subject, all drawn on the same 320 x 240 canvas as
  * the physics prism so they swap in place:
  *   maths     a ring of digits orbiting the four operators
- *   physics   the glass prism (Vani Acharya's own face)
+ *   physics   the glass prism (Mahacharya's own face)
  *   chemistry a bubbling flask with an atom above it
  *   biology   a turning DNA helix beside a swaying leaf
  *   gk        a spinning globe with a satellite in orbit

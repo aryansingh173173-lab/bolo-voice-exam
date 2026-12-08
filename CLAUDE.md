@@ -1,7 +1,7 @@
 # CLAUDE.md: context for Claude Code
 
 ## What this is
-**Vani Acharya** (formerly Bolo) is a quiz children take by voice, for classes 2–6, in English, Hindi and Bengali. It covers Maths, Physics, Chemistry, Biology and GK. Vani Acharya reads each question aloud, the child answers by speaking, and the answer is marked straight away. The landing page is a real-time 3D glass prism: a white beam (the child's voice) splits into a rainbow, and each colour is one subject.
+**Mahacharya** (formerly Mahacharya, first named Bolo) is a quiz children take by voice, for classes 2–6, in English, Hindi and Bengali. It covers Maths, Physics, Chemistry, Biology and GK. Mahacharya reads each question aloud, the child answers by speaking, and the answer is marked straight away. The landing page is a real-time 3D glass prism: a white beam (the child's voice) splits into a rainbow, and each colour is one subject.
 
 - Owner: Aryan Singh (`aryansingh173173-lab`).
 - GitHub repo: https://github.com/aryansingh173173-lab/bolo-voice-exam. It was created public and empty. The code was built in a claude.ai session that couldn't push to GitHub; pushing it there was the next step.
@@ -30,13 +30,13 @@ Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev), thr
   - `normalize.ts`, `numbers.ts`, `match.ts`: the answer matcher. Covers spoken numbers in all three languages and mixes of them, Hindi/Bengali spelling variants, option matching ("option two" / "विकल्प दो" / "দুই নম্বর" first, then whole option, key word, word stem, position, self-correction) and the commands repeat / skip / don't know.
   - `sfx.ts` (chimes made with WebAudio) and `meter.ts` (mic level for the orb, desktop only).
 - `src/content/`: question banks. `physics|chemistry|biology|gk.ts` hold 6 questions per class each, 120 in total. `maths.ts` generates fresh numbers per class. `bank.ts` defines the row format `'en|hi|bn|aliases'`, where the first option is the correct one. `session.ts` builds quizzes of 5 questions and sets the subject hues.
-- `src/lib/i18n.ts`: all UI text and everything Vani Acharya says (`AGENT`), in three languages. `num()` turns digits into Bengali numerals for `bn`.
+- `src/lib/i18n.ts`: all UI text and everything Mahacharya says (`AGENT`), in three languages. `num()` turns digits into Bengali numerals for `bn`.
 - `src/screens/`:
   - `Home.tsx`: the prism hero, which lazy-loads `src/prism/engine.ts`, plus a "How it works" section.
   - `Setup.tsx`: choose class, subject and mode.
   - `Exam.tsx`: the exam room.
   - `Results.tsx`: score and review.
-- `src/components/Agent.tsx`: Vani Acharya's face, an SVG prism. A white beam comes in while it listens and rays go out while it speaks.
+- `src/components/Agent.tsx`: Mahacharya's face, an SVG prism. A white beam comes in while it listens and rays go out while it speaks.
 - `src/components/SubjectArt.tsx`: one animated SVG per subject (maths digit orbit, physics prism, chemistry flask, biology DNA helix, GK globe) plus small line icons. Used on the home subject cards and the setup preview.
 - `src/components/LangPicker.tsx`: the "choose your language" popup. Opens on a first visit, once per visit when entering setup, and from the nav language pill (via `LangPickerContext`).
 - `src/prism/`: the hero. `optics.ts` does 2D dispersion ray tracing; `light.ts` draws the beam, rainbow and bloom on a canvas; `glass.ts` renders the three.js glass with custom shaders (no GLSL3 flag, uses `gl_FragColor`); `engine.ts` handles layout, pointer and the render loop. Ported in spirit from vercel-labs/vgpu (MIT).

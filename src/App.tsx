@@ -92,7 +92,7 @@ export default function App() {
     window.scrollTo(0, 0)
   }, [])
 
-  // Leaving the quiz by any route (Exit, Back, the phone's back button): Vani Acharya goes quiet.
+  // Leaving the quiz by any route (Exit, Back, the phone's back button): Mahacharya goes quiet.
   useEffect(() => {
     if (view === 'home' || view === 'setup') {
       runner?.exit()
