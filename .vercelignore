@@ -1,0 +1,6 @@
+node_modules
+dist
+dist-single
+screenshots
+test-results
+.git

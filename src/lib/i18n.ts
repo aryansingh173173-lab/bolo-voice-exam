@@ -134,6 +134,14 @@ const en = {
   stepMode: 'How do you want to play?',
   yourQuiz: 'Your quiz',
   questionsN: (n: string) => `${n} questions`,
+  eyebrow: 'Voice quiz for classes 2–6',
+  marqueeTitle: 'Real questions, asked out loud',
+  howSub: 'One tap to start. After that it is all talking and listening.',
+  child: 'Child',
+  statLabels: ['Subjects', 'Languages', 'Questions', 'Classes'] as string[],
+  sections: ['Subjects', 'How it works', 'Why it works', 'Start'] as string[],
+  learnStep: ['Learn why', 'Hear why the right answer is right, every time.'] as [string, string],
+  footTag: 'A voice quiz for curious kids.',
 }
 
 export type UI = typeof en
@@ -231,6 +239,14 @@ const hi: UI = {
   stepMode: 'कैसे खेलना है?',
   yourQuiz: 'आपका क्विज़',
   questionsN: (n) => `${n} सवाल`,
+  eyebrow: 'कक्षा 2–6 के लिए आवाज़ वाला क्विज़',
+  marqueeTitle: 'असली सवाल, बोलकर पूछे गए',
+  howSub: 'शुरू करने के लिए एक टैप। उसके बाद सब बोलना और सुनना।',
+  child: 'बच्चा',
+  statLabels: ['विषय', 'भाषाएँ', 'सवाल', 'कक्षाएँ'],
+  sections: ['विषय', 'कैसे काम करता है', 'यह क्यों काम करता है', 'शुरू करें'],
+  learnStep: ['क्यों, यह जानें', 'हर बार सुनें कि सही जवाब क्यों सही है।'],
+  footTag: 'जिज्ञासु बच्चों के लिए आवाज़ वाला क्विज़।',
 }
 
 const bn: UI = {
@@ -326,6 +342,14 @@ const bn: UI = {
   stepMode: 'কীভাবে খেলবে?',
   yourQuiz: 'তোমার কুইজ',
   questionsN: (n) => `${n}টা প্রশ্ন`,
+  eyebrow: 'ক্লাস ২–৬-এর জন্য ভয়েস কুইজ',
+  marqueeTitle: 'আসল প্রশ্ন, জোরে জিজ্ঞেস করা',
+  howSub: 'শুরু করতে একবার ট্যাপ। তারপর শুধু বলা আর শোনা।',
+  child: 'শিশু',
+  statLabels: ['বিষয়', 'ভাষা', 'প্রশ্ন', 'ক্লাস'],
+  sections: ['বিষয়', 'কীভাবে কাজ করে', 'কেন কাজ করে', 'শুরু করো'],
+  learnStep: ['কেন, সেটা জানো', 'প্রতিবার শোনো সঠিক উত্তরটা কেন ঠিক।'],
+  footTag: 'কৌতূহলী শিশুদের জন্য ভয়েস কুইজ।',
 }
 
 export const UI_TEXT: Record<Lang, UI> = { en, hi, bn }

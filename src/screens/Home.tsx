@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import type { Lang, SubjectId } from '../content/types'
 import { SUBJECTS, sampleQuestion } from '../content/session'
-import { AGENT, SUBJECT_TEXT, UI_TEXT } from '../lib/i18n'
-import { LangSwitch, Nav } from '../components/Nav'
+import { AGENT, SUBJECT_TEXT, UI_TEXT, num } from '../lib/i18n'
+import { LangSwitch, Nav, REPO_URL } from '../components/Nav'
+import { DemoChat, Marquee, ScrollProgress, SectionHead, Stat, TiltCard } from '../components/HomeParts'
 import { SubjectArt } from '../components/SubjectArt'
-import { ArrowRight, Bulb, ChevronDown, Globe, Hand, Hash, Mic, Speaker as SpeakerIcon, Play } from '../components/Icons'
+import { ArrowRight, Bulb, ChevronDown, Globe, Hand, Hash, Mark, Mic, Speaker as SpeakerIcon, Play } from '../components/Icons'
 import type { Speaker } from '../voice/speaker'
 
 const SHORT: Record<SubjectId, Record<Lang, string>> = {
@@ -39,6 +40,8 @@ export function Home({
   const [swap, setSwap] = useState(false)
   const [shown, setShown] = useState<SubjectId>('physics')
   const [playing, setPlaying] = useState(false)
+  const [demoStep, setDemoStep] = useState(0)
+  const onDemoStep = useCallback((n: number) => setDemoStep(n), [])
 
   // The light show loads after the page is usable (three.js is the heaviest part).
   useEffect(() => {
@@ -111,17 +114,24 @@ export function Home({
     transition: { duration: 0.6, ease: [0.2, 0.7, 0.2, 1] as const },
   }
   const PERK_ICONS = [Globe, Hash, Bulb, Hand]
+  const steps = [...t.how, t.learnStep]
+  const scrollTo = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: 'smooth' })
 
   return (
-    <div className="page">
+    <div className="page home">
+      <ScrollProgress />
       <section className="hero" aria-label="Mahacharya">
         <div className="stage" ref={stage} aria-hidden="true">
           <canvas id="gl" ref={gl} />
           <canvas id="fx" ref={fx} />
         </div>
         <div className="veil" aria-hidden="true" />
-        <Nav lang={lang} onLang={onLang} onHome={() => window.scrollTo({ top: 0, behavior: 'smooth' })} onStart={() => onStart()} onHow={() => how.current?.scrollIntoView({ behavior: 'smooth' })} />
+        <Nav lang={lang} onLang={onLang} onHome={() => window.scrollTo({ top: 0, behavior: 'smooth' })} onStart={() => onStart()} onHow={() => scrollTo(how.current)} />
         <div className="copy" ref={copy}>
+          <p className="eyebrow-pill rise">
+            <i />
+            {t.eyebrow}
+          </p>
           <h1 className="wordmark rise">Mahacharya</h1>
           <p className="lede rise">
             <span>{t.heroTitle}</span>
@@ -163,30 +173,25 @@ export function Home({
             <LangSwitch lang={lang} onLang={onLang} long />
           </div>
         </div>
-        <button className="scroll-cue" onClick={() => subjectsRef.current?.scrollIntoView({ behavior: 'smooth' })} aria-label={t.scroll}>
+        <button className="scroll-cue" onClick={() => scrollTo(subjectsRef.current)} aria-label={t.scroll}>
           <span>{t.scroll}</span>
           <ChevronDown size={18} />
         </button>
       </section>
 
+      <section className="band" aria-label={t.marqueeTitle}>
+        <p className="band-label">{t.marqueeTitle}</p>
+        <Marquee lang={lang} />
+      </section>
+
       <section className="subjects-sec" ref={subjectsRef} aria-labelledby="subjects-title">
-        <motion.div className="sec-head" {...reveal}>
-          <h2 id="subjects-title">{t.subjectsTitle}</h2>
-          <p>{t.subjectsSub}</p>
-        </motion.div>
+        <SectionHead index={1} label={t.sections[0]} title={t.subjectsTitle} sub={t.subjectsSub} lang={lang} />
         <div className="subject-cards">
           {TAB_ORDER.map((id, i) => {
             const hue = SUBJECTS.find((s) => s.id === id)!.hue
             return (
-              <motion.button
-                key={id}
-                className="s-card"
-                style={{ ['--c' as string]: hue }}
-                onClick={() => onStart(id)}
-                {...reveal}
-                transition={{ ...reveal.transition, delay: i * 0.07 }}
-                whileHover={{ y: -6 }}
-              >
+              <TiltCard key={id} className="s-card" style={{ ['--c' as string]: hue }} onClick={() => onStart(id)} delay={i * 0.08}>
+                <span className="s-glare" aria-hidden="true" />
                 <span className="s-art">
                   <SubjectArt subject={id} hue={hue} size={210} />
                 </span>
@@ -195,38 +200,48 @@ export function Home({
                 <span className="s-go">
                   {t.start} <ArrowRight size={15} />
                 </span>
-              </motion.button>
+              </TiltCard>
             )
           })}
         </div>
       </section>
 
-      <section className="how" ref={how} aria-labelledby="how-title">
-        <div className="how-inner">
-          <motion.h2 id="how-title" {...reveal}>
-            {t.nav.how}
-          </motion.h2>
-          <ol>
-            {t.how.map(([title, body], i) => (
-              <motion.li key={title} {...reveal} transition={{ ...reveal.transition, delay: i * 0.08 }}>
-                <strong>{title}</strong>
-                <p>{body}</p>
-              </motion.li>
-            ))}
-          </ol>
+      <section className="how2" ref={how} aria-labelledby="how-title">
+        <div className="how2-inner">
+          <div className="how2-copy">
+            <SectionHead index={2} label={t.sections[1]} title={t.nav.how} sub={t.howSub} lang={lang} align="left" />
+            <ol className="steps">
+              {steps.map(([title, body], i) => (
+                <motion.li key={title} className={demoStep === i ? 'on' : ''} {...reveal} transition={{ ...reveal.transition, delay: i * 0.08 }}>
+                  <span className="step-dot">{num(i + 1, lang)}</span>
+                  <span>
+                    <strong>{title}</strong>
+                    <p>{body}</p>
+                  </span>
+                </motion.li>
+              ))}
+            </ol>
+          </div>
+          <motion.div className="how2-demo" {...reveal}>
+            <DemoChat lang={lang} onStep={onDemoStep} />
+          </motion.div>
         </div>
       </section>
 
       <section className="perks" aria-labelledby="perks-title">
-        <motion.h2 id="perks-title" {...reveal}>
-          {t.perksTitle}
-        </motion.h2>
+        <SectionHead index={3} label={t.sections[2]} title={t.perksTitle} lang={lang} />
+        <div className="stats">
+          <Stat value={5} label={t.statLabels[0]} lang={lang} hue={SUBJECTS[1].hue} />
+          <Stat value={3} label={t.statLabels[1]} lang={lang} hue={SUBJECTS[2].hue} />
+          <Stat value={120} suffix="+" label={t.statLabels[2]} lang={lang} hue={SUBJECTS[3].hue} />
+          <Stat text={`${num(2, lang)}–${num(6, lang)}`} label={t.statLabels[3]} lang={lang} hue={SUBJECTS[4].hue} />
+        </div>
         <div className="perk-grid">
           {t.perks.map(([title, body], i) => {
             const Icon = PERK_ICONS[i]
             return (
-              <motion.div key={title} className="perk" {...reveal} transition={{ ...reveal.transition, delay: i * 0.07 }}>
-                <span className="perk-icon" style={{ ['--c' as string]: SUBJECTS[i].hue }}>
+              <motion.div key={title} className="perk" style={{ ['--c' as string]: SUBJECTS[i].hue }} {...reveal} transition={{ ...reveal.transition, delay: i * 0.08 }} whileHover={{ y: -4 }}>
+                <span className="perk-icon">
                   <Icon size={20} />
                 </span>
                 <strong>{title}</strong>
@@ -240,6 +255,11 @@ export function Home({
       <section className="finale" aria-labelledby="finale-title">
         <motion.div className="finale-card" {...reveal}>
           <div className="finale-rays" aria-hidden="true" />
+          <span className="eyebrow">
+            <i />
+            {num(0, lang)}
+            {num(4, lang)} · {t.sections[3]}
+          </span>
           <h2 id="finale-title">{t.endTitle}</h2>
           <p>{t.endSub}</p>
           <button className="big-cta" onClick={() => onStart(tab)}>
@@ -251,7 +271,30 @@ export function Home({
           </button>
         </motion.div>
       </section>
-      <footer className="foot">{t.foot}</footer>
+
+      <footer className="site-foot">
+        <div className="sf-top">
+          <div className="sf-brand">
+            <span className="sf-mark">
+              <Mark size={18} />
+            </span>
+            <span>
+              <b>Mahacharya</b>
+              <span>{t.footTag}</span>
+            </span>
+          </div>
+          <nav className="sf-links" aria-label="Footer">
+            <button onClick={() => scrollTo(subjectsRef.current)}>{t.nav.subjects}</button>
+            <button onClick={() => scrollTo(how.current)}>{t.nav.how}</button>
+            <button onClick={() => onStart()}>{t.start}</button>
+            <a href={REPO_URL} target="_blank" rel="noreferrer">
+              GitHub
+            </a>
+          </nav>
+          <LangSwitch lang={lang} onLang={onLang} long />
+        </div>
+        <p className="sf-note">{t.foot}</p>
+      </footer>
     </div>
   )
 }

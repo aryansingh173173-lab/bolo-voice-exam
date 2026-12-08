@@ -7,3 +7,6 @@ test-results
 screenshots
 # versions are pinned in package.json
 package-lock.json
+
+.vercel
+.env*

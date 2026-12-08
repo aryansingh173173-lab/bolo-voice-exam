@@ -1,7 +1,7 @@
 # CLAUDE.md: context for Claude Code
 
 ## What this is
-**Mahacharya** (formerly Mahacharya, first named Bolo) is a quiz children take by voice, for classes 2–6, in English, Hindi and Bengali. It covers Maths, Physics, Chemistry, Biology and GK. Mahacharya reads each question aloud, the child answers by speaking, and the answer is marked straight away. The landing page is a real-time 3D glass prism: a white beam (the child's voice) splits into a rainbow, and each colour is one subject.
+**Mahacharya** (formerly Vani Acharya, first named Bolo) is a quiz children take by voice, for classes 2–6, in English, Hindi and Bengali. It covers Maths, Physics, Chemistry, Biology and GK. Mahacharya reads each question aloud, the child answers by speaking, and the answer is marked straight away. The landing page is a real-time 3D glass prism: a white beam (the child's voice) splits into a rainbow, and each colour is one subject.
 
 - Owner: Aryan Singh (`aryansingh173173-lab`).
 - GitHub repo: https://github.com/aryansingh173173-lab/bolo-voice-exam. It was created public and empty. The code was built in a claude.ai session that couldn't push to GitHub; pushing it there was the next step.
@@ -32,7 +32,7 @@ Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev), thr
 - `src/content/`: question banks. `physics|chemistry|biology|gk.ts` hold 6 questions per class each, 120 in total. `maths.ts` generates fresh numbers per class. `bank.ts` defines the row format `'en|hi|bn|aliases'`, where the first option is the correct one. `session.ts` builds quizzes of 5 questions and sets the subject hues.
 - `src/lib/i18n.ts`: all UI text and everything Mahacharya says (`AGENT`), in three languages. `num()` turns digits into Bengali numerals for `bn`.
 - `src/screens/`:
-  - `Home.tsx`: the prism hero, which lazy-loads `src/prism/engine.ts`, plus a "How it works" section.
+  - `Home.tsx`: the prism hero (lazy-loads `src/prism/engine.ts`), a scrolling band of real questions, numbered sections (subjects, how it works with a self-playing demo chat, stats and perks, final call to action) and the footer. The animated pieces live in `src/components/HomeParts.tsx`.
   - `Setup.tsx`: choose class, subject and mode.
   - `Exam.tsx`: the exam room.
   - `Results.tsx`: score and review.
@@ -54,6 +54,8 @@ Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev), thr
 gh api -X POST repos/aryansingh173173-lab/bolo-voice-exam/pages -f build_type=workflow
 ```
 or use Settings → Pages → Source: GitHub Actions. The live URL is https://aryansingh173173-lab.github.io/bolo-voice-exam/
+
+The same app is also on Vercel at https://mahacharya.vercel.app (project `mahacharya`, linked to this GitHub repo, so pushes to `main` deploy there too). Manual deploy: `npx vercel deploy --prod`.
 
 ## Next ideas
 - Gemini Live voice adapter behind the same `Speaker`/`Listener` interface, with questions and marking kept in the runner.
