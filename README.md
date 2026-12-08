@@ -1,6 +1,6 @@
-# bolo: a voice quiz for kids
+# Vani Acharya: a voice quiz for kids
 
-**bolo** (बोलो / বলো means "speak") is a quiz that children take entirely by voice. A spoken examiner reads each question aloud in **English, Hindi or Bengali**. The child answers out loud and gets marked straight away. It covers **classes 2 to 6** in five subjects: **Maths, Physics, Chemistry, Biology and General Knowledge**.
+**Vani Acharya** (वाणी आचार्य / বাণী আচার্য, "the teacher of speech") is a quiz that children take entirely by voice. A spoken examiner reads each question aloud in **English, Hindi or Bengali**. The child answers out loud and gets marked straight away. It covers **classes 2 to 6** in five subjects: **Maths, Physics, Chemistry, Biology and General Knowledge**.
 
 The landing page is a real-time glass prism. A white beam, standing for the child's voice, goes into the glass and comes out as a rainbow. Each colour of that rainbow is one subject.
 
@@ -8,8 +8,8 @@ The landing page is a real-time glass prism. A white beam, standing for the chil
 
 1. Picks a class (2–6), a subject, and **Practice** or **Test** mode.
 2. Taps **Start speaking**. This is the only tap needed; the quiz is hands-free after it.
-3. Bolo reads each question and its choices aloud. After the chime, the child says the answer.
-4. In Practice mode, Bolo says whether the answer was right and explains it. In Test mode it stays neutral, as in a real oral exam, and the score comes at the end.
+3. Vani Acharya reads each question and its choices aloud. After the chime, the child says the answer.
+4. In Practice mode, Vani Acharya says whether the answer was right and explains it. In Test mode it stays neutral, as in a real oral exam, and the score comes at the end.
 
 The child can also say these out loud:
 
@@ -85,7 +85,7 @@ The site then goes live at **https://aryansingh173173-lab.github.io/bolo-voice-e
 
 ## Privacy
 
-Bolo stores no audio. The browser's speech service turns speech into text. Only the language choice, the last quiz settings and best scores are kept, and only in that browser's `localStorage`. Before launching to real families, add the parental-consent and data-retention steps listed in the handover (DPDP Act 2023).
+Vani Acharya stores no audio. The browser's speech service turns speech into text. Only the language choice, the last quiz settings and best scores are kept, and only in that browser's `localStorage`. Before launching to real families, add the parental-consent and data-retention steps listed in the handover (DPDP Act 2023).
 
 ---
 

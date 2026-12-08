@@ -50,7 +50,7 @@ const en = {
   nav: { how: 'How it works', subjects: 'Subjects' },
   how: [
     ['Pick a class', 'Classes 2 to 6, in English, Hindi or Bengali.'],
-    ['Listen', 'Bolo reads each question and the choices aloud.'],
+    ['Listen', 'Vani Acharya reads each question and the choices aloud.'],
     ['Speak', 'Say the answer after the chime. No typing, no reading needed.'],
   ] as [string, string][],
   setupTitle: 'Choose your quiz',
@@ -63,16 +63,16 @@ const en = {
   test: 'Test',
   testHint: 'No hints. Your score comes at the end',
   go: 'Start speaking',
-  goHint: (n: string) => `Bolo asks ${n} questions out loud. Answer with your voice after the chime.`,
+  goHint: (n: string) => `Vani Acharya asks ${n} questions out loud. Answer with your voice after the chime.`,
   best: (s: string) => `Best ${s}`,
   back: 'Back',
-  micBlocked: 'The microphone is not allowed inside this preview, so answers are tapped here. Open the full Bolo site in Chrome to answer by voice.',
-  noListen: "This browser can't hear voices. Open Bolo in Chrome or Edge to answer by speaking. You can still tap answers here.",
+  micBlocked: 'The microphone is not allowed inside this preview, so answers are tapped here. Open the full Vani Acharya site in Chrome to answer by voice.',
+  noListen: "This browser can't hear voices. Open Vani Acharya in Chrome or Edge to answer by speaking. You can still tap answers here.",
   noVoice: (l: string) => `This device has no ${l} voice, so questions will show on screen. Chrome on Android and Microsoft Edge can read them aloud.`,
   qOf: (i: string, n: string) => `Question ${i} of ${n}`,
   status: {
-    intro: 'Bolo is talking',
-    speaking: 'Bolo is asking',
+    intro: 'Vani Acharya is talking',
+    speaking: 'Vani Acharya is asking',
     listening: 'Your turn. Speak now',
     thinking: 'Checking',
     correct: 'Correct',
@@ -97,7 +97,7 @@ const en = {
     denied: 'The microphone is blocked. Allow it from the address bar, then tap Try again.',
     'no-mic': 'No microphone was found. Plug one in, then tap Try again.',
     network: 'Voice answers need the internet. Check the connection, then tap Try again.',
-    unsupported: "This browser can't hear voices. Tap your answers instead, or open Bolo in Chrome.",
+    unsupported: "This browser can't hear voices. Tap your answers instead, or open Vani Acharya in Chrome.",
   },
   tryAgain: 'Try again',
   tapInstead: 'Tap answers instead',
@@ -109,7 +109,7 @@ const en = {
   playAgain: 'Play again',
   another: 'Choose another quiz',
   home: 'Home',
-  foot: "Speech is turned into text by your browser's own speech service, so Chrome or Edge work best. Bolo keeps no recordings; only your best scores stay in this browser.",
+  foot: "Speech is turned into text by your browser's own speech service, so Chrome or Edge work best. Vani Acharya keeps no recordings; only your best scores stay in this browser.",
 }
 
 export type UI = typeof en
@@ -123,7 +123,7 @@ const hi: UI = {
   nav: { how: 'कैसे काम करता है', subjects: 'विषय' },
   how: [
     ['कक्षा चुनें', 'कक्षा 2 से 6, हिन्दी, अंग्रेज़ी या बांग्ला में।'],
-    ['सुनें', 'बोलो हर सवाल और उसके विकल्प बोलकर सुनाता है।'],
+    ['सुनें', 'वाणी आचार्य हर सवाल और उसके विकल्प बोलकर सुनाती हैं।'],
     ['बोलें', 'घंटी के बाद जवाब बोलें। न लिखना, न पढ़ना।'],
   ],
   setupTitle: 'अपना क्विज़ चुनें',
@@ -136,16 +136,16 @@ const hi: UI = {
   test: 'टेस्ट',
   testHint: 'कोई संकेत नहीं। नंबर आख़िर में मिलेंगे',
   go: 'बोलना शुरू करें',
-  goHint: (n) => `बोलो ${n} सवाल बोलकर पूछेगा। घंटी के बाद अपनी आवाज़ में जवाब दें।`,
+  goHint: (n) => `वाणी आचार्य ${n} सवाल बोलकर पूछेंगी। घंटी के बाद अपनी आवाज़ में जवाब दें।`,
   best: (s) => `सबसे अच्छा ${s}`,
   back: 'वापस',
-  micBlocked: 'इस प्रीव्यू में माइक्रोफ़ोन की अनुमति नहीं है, इसलिए यहाँ टैप करके जवाब दें। आवाज़ से जवाब देने के लिए पूरी बोलो साइट Chrome में खोलें।',
+  micBlocked: 'इस प्रीव्यू में माइक्रोफ़ोन की अनुमति नहीं है, इसलिए यहाँ टैप करके जवाब दें। आवाज़ से जवाब देने के लिए वाणी आचार्य की पूरी साइट Chrome में खोलें।',
   noListen: 'यह ब्राउज़र आवाज़ नहीं सुन सकता। बोलकर जवाब देने के लिए Chrome या Edge में खोलें। यहाँ आप टैप करके भी जवाब दे सकते हैं।',
   noVoice: (l) => `इस डिवाइस में ${l} आवाज़ नहीं है, इसलिए सवाल स्क्रीन पर दिखेंगे। Android पर Chrome और Microsoft Edge इन्हें पढ़कर सुना सकते हैं।`,
   qOf: (i, n) => `सवाल ${i} / ${n}`,
   status: {
-    intro: 'बोलो बात कर रहा है',
-    speaking: 'बोलो पूछ रहा है',
+    intro: 'वाणी आचार्य बात कर रही हैं',
+    speaking: 'वाणी आचार्य पूछ रही हैं',
     listening: 'आपकी बारी, अब बोलिए',
     thinking: 'जाँच रहा है',
     correct: 'सही',
@@ -182,7 +182,7 @@ const hi: UI = {
   playAgain: 'फिर से खेलें',
   another: 'दूसरा क्विज़ चुनें',
   home: 'होम',
-  foot: 'आवाज़ को टेक्स्ट में आपके ब्राउज़र की स्पीच सेवा बदलती है, इसलिए Chrome या Edge सबसे अच्छे हैं। बोलो कोई रिकॉर्डिंग नहीं रखता; सिर्फ़ आपके सबसे अच्छे नंबर इसी ब्राउज़र में रहते हैं।',
+  foot: 'आवाज़ को टेक्स्ट में आपके ब्राउज़र की स्पीच सेवा बदलती है, इसलिए Chrome या Edge सबसे अच्छे हैं। वाणी आचार्य कोई रिकॉर्डिंग नहीं रखतीं; सिर्फ़ आपके सबसे अच्छे नंबर इसी ब्राउज़र में रहते हैं।',
 }
 
 const bn: UI = {
@@ -194,7 +194,7 @@ const bn: UI = {
   nav: { how: 'কীভাবে কাজ করে', subjects: 'বিষয়' },
   how: [
     ['ক্লাস বাছুন', 'ক্লাস ২ থেকে ৬, বাংলা, হিন্দি বা ইংরেজিতে।'],
-    ['শুনুন', 'বলো প্রতিটি প্রশ্ন আর তার বিকল্পগুলো পড়ে শোনায়।'],
+    ['শুনুন', 'বাণী আচার্য প্রতিটি প্রশ্ন আর তার বিকল্পগুলো পড়ে শোনায়।'],
     ['বলুন', 'ঘণ্টা বাজলে উত্তর বলুন। লেখা বা পড়ার দরকার নেই।'],
   ],
   setupTitle: 'তোমার কুইজ বেছে নাও',
@@ -207,16 +207,16 @@ const bn: UI = {
   test: 'পরীক্ষা',
   testHint: 'কোনো সাহায্য নেই। নম্বর শেষে জানবে',
   go: 'বলা শুরু করো',
-  goHint: (n) => `বলো ${n}টা প্রশ্ন জোরে পড়বে। ঘণ্টা বাজার পরে মুখে উত্তর দাও।`,
+  goHint: (n) => `বাণী আচার্য ${n}টা প্রশ্ন জোরে পড়বে। ঘণ্টা বাজার পরে মুখে উত্তর দাও।`,
   best: (s) => `সেরা ${s}`,
   back: 'ফিরে যাও',
-  micBlocked: 'এই প্রিভিউতে মাইক্রোফোনের অনুমতি নেই, তাই এখানে ট্যাপ করে উত্তর দাও। মুখে উত্তর দিতে পুরো বলো সাইটটা Chrome-এ খোলো।',
+  micBlocked: 'এই প্রিভিউতে মাইক্রোফোনের অনুমতি নেই, তাই এখানে ট্যাপ করে উত্তর দাও। মুখে উত্তর দিতে বাণী আচার্যের পুরো সাইটটা Chrome-এ খোলো।',
   noListen: 'এই ব্রাউজার কথা শুনতে পারে না। মুখে উত্তর দিতে Chrome বা Edge-এ খোলো। এখানে ট্যাপ করেও উত্তর দেওয়া যায়।',
   noVoice: (l) => `এই ডিভাইসে ${l} কণ্ঠ নেই, তাই প্রশ্ন স্ক্রিনে দেখা যাবে। Android-এর Chrome আর Microsoft Edge পড়ে শোনাতে পারে।`,
   qOf: (i, n) => `প্রশ্ন ${i} / ${n}`,
   status: {
-    intro: 'বলো কথা বলছে',
-    speaking: 'বলো প্রশ্ন করছে',
+    intro: 'বাণী আচার্য কথা বলছেন',
+    speaking: 'বাণী আচার্য প্রশ্ন করছেন',
     listening: 'তোমার পালা, এবার বলো',
     thinking: 'দেখছি',
     correct: 'ঠিক',
@@ -253,7 +253,7 @@ const bn: UI = {
   playAgain: 'আবার খেলো',
   another: 'অন্য কুইজ বাছো',
   home: 'হোম',
-  foot: 'কথাকে লেখায় বদলায় আপনার ব্রাউজারের নিজস্ব স্পিচ পরিষেবা, তাই Chrome বা Edge সবচেয়ে ভালো। বলো কোনো রেকর্ডিং রাখে না; শুধু আপনার সেরা নম্বর এই ব্রাউজারে থাকে।',
+  foot: 'কথাকে লেখায় বদলায় আপনার ব্রাউজারের নিজস্ব স্পিচ পরিষেবা, তাই Chrome বা Edge সবচেয়ে ভালো। বাণী আচার্য কোনো রেকর্ডিং রাখেন না; শুধু আপনার সেরা নম্বর এই ব্রাউজারে থাকে।',
 }
 
 export const UI_TEXT: Record<Lang, UI> = { en, hi, bn }
@@ -272,9 +272,9 @@ const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)]
 export const AGENT = {
   intro(lang: Lang, subject: string, grade: string, n: string, test: boolean) {
     const t = {
-      en: `Hi! I'm Bolo. Let's do ${n} ${subject} questions for class ${grade}. When you hear the chime, say your answer out loud.${test ? ' Grown-ups, please let the child answer alone.' : ''}`,
-      hi: `नमस्ते! मैं बोलो हूँ। चलो, कक्षा ${grade} के ${subject} के ${n} सवाल करते हैं। घंटी सुनते ही अपना जवाब बोलकर बताना।${test ? ' बड़ों से निवेदन है, बच्चे को खुद जवाब देने दें।' : ''}`,
-      bn: `নমস্কার! আমি বলো। চলো, ক্লাস ${grade}-এর ${subject} থেকে ${n}টা প্রশ্ন করি। ঘণ্টা শুনলেই জোরে উত্তরটা বলবে।${test ? ' বড়রা, অনুগ্রহ করে শিশুকে নিজে উত্তর দিতে দিন।' : ''}`,
+      en: `Hi! I'm Vani Acharya. Let's do ${n} ${subject} questions for class ${grade}. When you hear the chime, say your answer out loud.${test ? ' Grown-ups, please let the child answer alone.' : ''}`,
+      hi: `नमस्ते! मैं वाणी आचार्य हूँ। चलो, कक्षा ${grade} के ${subject} के ${n} सवाल करते हैं। घंटी सुनते ही अपना जवाब बोलकर बताना।${test ? ' बड़ों से निवेदन है, बच्चे को खुद जवाब देने दें।' : ''}`,
+      bn: `নমস্কার! আমি বাণী আচার্য। চলো, ক্লাস ${grade}-এর ${subject} থেকে ${n}টা প্রশ্ন করি। ঘণ্টা শুনলেই জোরে উত্তরটা বলবে।${test ? ' বড়রা, অনুগ্রহ করে শিশুকে নিজে উত্তর দিতে দিন।' : ''}`,
     }
     return t[lang]
   },
@@ -289,7 +289,7 @@ export const AGENT = {
   chooseOne: (lang: Lang, list: string) =>
     ({ en: `Please choose one: ${list}`, hi: `इनमें से एक चुनो: ${list}`, bn: `এগুলোর মধ্যে একটা বলো: ${list}` })[lang],
   sayNumber: { en: 'Please say just the number.', hi: 'बस संख्या बोलो।', bn: 'শুধু সংখ্যাটা বলো।' } as Record<Lang, string>,
-  sayAgain: { en: "I'm not sure I heard that. Say it once more.", hi: 'मैं ठीक से समझ नहीं पाया। एक बार और बोलो।', bn: 'ঠিক বুঝতে পারিনি। আর একবার বলো।' } as Record<Lang, string>,
+  sayAgain: { en: "I'm not sure I heard that. Say it once more.", hi: 'मैं ठीक से समझ नहीं पाई। एक बार और बोलो।', bn: 'ঠিক বুঝতে পারিনি। আর একবার বলো।' } as Record<Lang, string>,
   praise: (lang: Lang) =>
     pick({ en: ['Correct!', "Yes, that's right!", 'Excellent!', 'Well done!'], hi: ['सही जवाब!', 'बिल्कुल सही!', 'शाबाश!', 'बहुत बढ़िया!'], bn: ['ঠিক উত্তর!', 'একদম ঠিক!', 'দারুণ!', 'খুব ভালো!'] }[lang]),
   wrong: (lang: Lang, answer: string) =>

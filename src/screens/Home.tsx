@@ -103,7 +103,7 @@ export function Home({
 
   return (
     <div className="page">
-      <section className="hero" aria-label="bolo">
+      <section className="hero" aria-label="Vani Acharya">
         <div className="stage" ref={stage} aria-hidden="true">
           <canvas id="gl" ref={gl} />
           <canvas id="fx" ref={fx} />
@@ -111,7 +111,7 @@ export function Home({
         <div className="veil" aria-hidden="true" />
         <Nav lang={lang} onLang={onLang} onHome={() => window.scrollTo({ top: 0, behavior: 'smooth' })} onStart={() => onStart()} onHow={() => how.current?.scrollIntoView({ behavior: 'smooth' })} />
         <div className="copy" ref={copy}>
-          <h1 className="wordmark rise">bolo</h1>
+          <h1 className="wordmark rise">Vani Acharya</h1>
           <p className="lede rise">
             <span>{t.heroTitle}</span>
             <span>{t.heroLine1}</span>

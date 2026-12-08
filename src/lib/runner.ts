@@ -21,11 +21,11 @@ export interface RunnerState {
   question: Question | null
   /** Live words while the child is speaking. */
   interim: string
-  /** What Bolo understood the child to say. */
+  /** What Vani Acharya understood the child to say. */
   heard: string
   picked: number | null
   verdict: Verdict | null
-  /** What Bolo is saying right now (shown as a caption). */
+  /** What Vani Acharya is saying right now (shown as a caption). */
   caption: string
   results: QuestionResult[]
   error: ListenError | null
@@ -92,7 +92,7 @@ export class ExamRunner {
     this.subs.forEach((fn) => fn())
   }
 
-  /** 0..1 loudness for the orb: Bolo's voice while speaking, the child's while listening. */
+  /** 0..1 loudness for the orb: Vani Acharya's voice while speaking, the child's while listening. */
   level(now: number): number {
     const p = this.state.phase
     if (this.speaking) {
