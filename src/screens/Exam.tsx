@@ -79,7 +79,7 @@ export function Exam({
   const answerText = q
     ? q.kind === 'mcq' ? q.choices[q.answer].text[lang] : q.kind === 'number' ? num(q.answer, lang) : q.display[lang]
     : ''
-  const showReveal = practice && s.phase === 'feedback' && s.verdict !== 'correct'
+  const showReveal = practice && s.phase === 'feedback'
   const active = s.phase === 'speaking' || s.phase === 'listening'
 
   return (
@@ -162,6 +162,7 @@ export function Exam({
                   </div>
                 )}
 
+                {q.kind === 'mcq' && s.phase === 'listening' && !s.tapMode && <p className="kindhint">{t.sayOption}</p>}
                 {q.kind !== 'mcq' && !s.tapMode && <p className="kindhint">{q.kind === 'number' ? t.sayNumber : t.sayWord}</p>}
 
                 {q.kind !== 'mcq' && s.tapMode && active && (
@@ -190,10 +191,17 @@ export function Exam({
                 </div>
 
                 {showReveal && (
-                  <motion.p className="reveal" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                    {t.answer}: <b>{answerText}</b>
-                    {q.explain ? <>. {q.explain[lang]}</> : null}
-                  </motion.p>
+                  <motion.div className={`reveal ${s.verdict === 'correct' ? 'ok' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+                    <p>
+                      {t.answer}: <b>{answerText}</b>
+                    </p>
+                    {q.explain && (
+                      <p className="why">
+                        <span className="k">{t.why}</span>
+                        {q.explain[lang]}
+                      </p>
+                    )}
+                  </motion.div>
                 )}
               </motion.div>
             ) : (
@@ -205,7 +213,7 @@ export function Exam({
         )}
 
         {q && s.phase !== 'intro' && s.phase !== 'error' && (
-          <p className="caption">{s.phase === 'feedback' && practice && s.verdict !== 'correct' ? '' : s.caption}</p>
+          <p className="caption">{s.phase === 'feedback' && practice ? '' : s.caption}</p>
         )}
       </main>
 

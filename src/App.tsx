@@ -10,9 +10,21 @@ import { Home } from './screens/Home'
 import { Setup, type QuizConfig } from './screens/Setup'
 import { Exam } from './screens/Exam'
 import { Results } from './screens/Results'
+import { LangPicker, LangPickerContext } from './components/LangPicker'
 
 type View = 'home' | 'setup' | 'exam' | 'results'
 const speaker = new Speaker()
+
+const storage = (s: Storage | undefined, key: string): string | null => {
+  try {
+    return s?.getItem(key) ?? null
+  } catch {
+    return null
+  }
+}
+/** First visit: no language chosen yet, so the language popup opens straight away. */
+const FIRST_VISIT = storage(globalThis.localStorage, 'bolo.lang') === null
+const ASKED = 'vani.langAsked'
 
 function initialLang(): Lang {
   try {
@@ -37,11 +49,21 @@ function initialConfig(): QuizConfig {
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(initialLang)
-  const [view, setView] = useState<View>(() => (location.hash === '#quiz' ? 'setup' : 'home'))
+  const [view, setView] = useState<View>(() => (location.hash === '#quiz' || location.hash === '#exam' ? 'setup' : 'home'))
   const [cfg, setCfg] = useState<QuizConfig>(initialConfig)
   const [runner, setRunner] = useState<ExamRunner | null>(null)
   const support = useRef(listenSupport()).current
   const listen = support === 'ok'
+  const [langOpen, setLangOpen] = useState(FIRST_VISIT)
+  const openLang = useCallback(() => setLangOpen(true), [])
+  const closeLang = useCallback(() => {
+    setLangOpen(false)
+    try {
+      sessionStorage.setItem(ASKED, '1')
+    } catch {
+      /* ignore */
+    }
+  }, [])
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -60,20 +82,35 @@ export default function App() {
   }, [cfg])
 
   const go = useCallback((v: View) => {
+    speaker.cancel()
     setView(v)
     const hash = v === 'home' ? '' : '#quiz'
-    if (location.hash !== hash) history.pushState(null, '', hash || location.pathname + location.search)
+    const url = hash || location.pathname + location.search
+    // Leaving a finished or abandoned quiz replaces its history entry, so Back doesn't reopen it.
+    if (location.hash === '#exam') history.replaceState(null, '', url)
+    else if (location.hash !== hash) history.pushState(null, '', url)
     window.scrollTo(0, 0)
+  }, [])
+
+  // Leaving the quiz by any route (Exit, Back, the phone's back button): Vani Acharya goes quiet.
+  useEffect(() => {
+    if (view === 'home' || view === 'setup') {
+      runner?.exit()
+      speaker.cancel()
+    }
+  }, [view, runner])
+  useEffect(() => {
+    const quiet = () => speaker.cancel()
+    window.addEventListener('pagehide', quiet)
+    return () => window.removeEventListener('pagehide', quiet)
   }, [])
 
   // Phone back button: leave the quiz and return home.
   useEffect(() => {
     const onPop = () => {
-      if (location.hash !== '#quiz') {
-        runner?.exit()
-        speaker.cancel()
-        setView('home')
-      }
+      runner?.exit()
+      speaker.cancel()
+      setView(location.hash ? 'setup' : 'home')
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -91,6 +128,7 @@ export default function App() {
     setRunner(r)
     ;(window as unknown as { __boloRunner?: ExamRunner }).__boloRunner = r // handy for tests and debugging
     setView('exam')
+    if (location.hash !== '#exam') history.pushState(null, '', '#exam') // so the back button leaves the quiz
     window.scrollTo(0, 0)
     r.start() // inside the tap, so phones allow speech
   }
@@ -107,42 +145,47 @@ export default function App() {
     speaker.cancel()
     if (subject) setCfg((c) => ({ ...c, subject }))
     go('setup')
+    // Once per visit, confirm the quiz language before choosing class and subject.
+    if (!storage(globalThis.sessionStorage, ASKED)) setLangOpen(true)
   }
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={view}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.25 }}
-      >
-        {view === 'home' && <Home lang={lang} onLang={changeLang} onStart={openSetup} speaker={speaker} />}
-        {view === 'setup' && (
-          <Setup lang={lang} onLang={changeLang} cfg={cfg} onCfg={setCfg} onBack={() => go('home')} onGo={() => startQuiz()} speaker={speaker} canListen={listen} blocked={support === 'blocked'} />
-        )}
-        {view === 'exam' && runner && <Exam runner={runner} lang={lang} cfg={cfg} onExit={exitQuiz} onDone={onDone} />}
-        {view === 'results' && runner && (
-          <Results
-            runner={runner}
-            lang={lang}
-            onLang={changeLang}
-            cfg={cfg}
-            onAgain={() => startQuiz()}
-            onAnother={() => {
-              runner.exit()
-              speaker.cancel()
-              go('setup')
-            }}
-            onHome={() => {
-              runner.exit()
-              speaker.cancel()
-              go('home')
-            }}
-          />
-        )}
-      </motion.div>
-    </AnimatePresence>
+    <LangPickerContext.Provider value={openLang}>
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={view}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.25 }}
+        >
+          {view === 'home' && <Home lang={lang} onLang={changeLang} onStart={openSetup} speaker={speaker} />}
+          {view === 'setup' && (
+            <Setup lang={lang} onLang={changeLang} cfg={cfg} onCfg={setCfg} onBack={() => go('home')} onGo={() => startQuiz()} speaker={speaker} canListen={listen} blocked={support === 'blocked'} />
+          )}
+          {view === 'exam' && runner && <Exam runner={runner} lang={lang} cfg={cfg} onExit={exitQuiz} onDone={onDone} />}
+          {view === 'results' && runner && (
+            <Results
+              runner={runner}
+              lang={lang}
+              onLang={changeLang}
+              cfg={cfg}
+              onAgain={() => startQuiz()}
+              onAnother={() => {
+                runner.exit()
+                speaker.cancel()
+                go('setup')
+              }}
+              onHome={() => {
+                runner.exit()
+                speaker.cancel()
+                go('home')
+              }}
+            />
+          )}
+        </motion.div>
+      </AnimatePresence>
+      <LangPicker open={langOpen} lang={lang} onPick={changeLang} onClose={closeLang} />
+    </LangPickerContext.Provider>
   )
 }

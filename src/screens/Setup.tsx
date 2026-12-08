@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
-import { motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import type { Grade, Lang, SubjectId } from '../content/types'
 import { GRADES } from '../content/types'
 import { QUIZ_LENGTH, SUBJECTS, hueOf } from '../content/session'
 import { LANG_NAMES, SUBJECT_TEXT, UI_TEXT, num } from '../lib/i18n'
 import { loadBest, type Mode } from '../lib/runner'
 import { Nav } from '../components/Nav'
-import { Agent } from '../components/Agent'
-import { Back, Mic } from '../components/Icons'
+import { SubjectArt, SubjectIcon } from '../components/SubjectArt'
+import { useLangPicker } from '../components/LangPicker'
+import { Back, Book, Check, Globe, Mic, Timer } from '../components/Icons'
 import type { Speaker } from '../voice/speaker'
 
 export interface QuizConfig {
@@ -42,6 +43,7 @@ export function Setup({
 }) {
   const t = UI_TEXT[lang]
   const best = loadBest()
+  const openLang = useLangPicker()
   const [hasVoice, setHasVoice] = useState(() => speaker.hasVoice(lang))
   useEffect(() => {
     const check = () => setHasVoice(speaker.hasVoice(lang))
@@ -58,7 +60,8 @@ export function Setup({
   const subjectName = SUBJECT_TEXT[cfg.subject][lang].name
 
   return (
-    <div className="page" style={{ ['--hue' as string]: hue }}>
+    <div className="page setup-page" style={{ ['--hue' as string]: hue }}>
+      <div className="setup-wash" aria-hidden="true" />
       <Nav lang={lang} onLang={onLang} onHome={onBack} />
       <main className="setup">
         <div>
@@ -67,61 +70,86 @@ export function Setup({
           </button>
           <h1 className="h1">{t.setupTitle}</h1>
 
-          <div className="field">
-            <div className="label" id="lbl-grade">{t.classLabel}</div>
+          <section className="step">
+            <h2 className="step-title" id="lbl-grade">
+              <span className="step-n">{num(1, lang)}</span>
+              {t.stepClass}
+            </h2>
             <div className="grades" role="radiogroup" aria-labelledby="lbl-grade">
               {GRADES.map((g) => (
                 <button key={g} className="grade" role="radio" aria-checked={cfg.grade === g} aria-label={t.classN(num(g, lang))} onClick={() => onCfg({ ...cfg, grade: g })}>
                   {cfg.grade === g && <motion.i className="fill" layoutId="grade-fill" transition={spring} />}
-                  <span>{num(g, lang)}</span>
+                  <span className="g-label">{t.classLabel}</span>
+                  <span className="g-num">{num(g, lang)}</span>
                 </button>
               ))}
             </div>
-          </div>
+          </section>
 
-          <div className="field">
-            <div className="label" id="lbl-subject">{t.subjectLabel}</div>
+          <section className="step">
+            <h2 className="step-title" id="lbl-subject">
+              <span className="step-n">{num(2, lang)}</span>
+              {t.stepSubject}
+            </h2>
             <div className="subjects" role="radiogroup" aria-labelledby="lbl-subject">
               {ORDER.map((id) => {
                 const b = best[`${id}-${cfg.grade}`]
+                const on = cfg.subject === id
                 return (
-                  <button
+                  <motion.button
                     key={id}
                     className="subject"
                     role="radio"
-                    aria-checked={cfg.subject === id}
+                    aria-checked={on}
                     style={{ ['--c' as string]: SUBJECTS.find((s) => s.id === id)!.hue }}
                     onClick={() => onCfg({ ...cfg, subject: id })}
+                    whileTap={{ scale: 0.98 }}
                   >
-                    {cfg.subject === id && <motion.i className="bar" layoutId="subject-bar" transition={spring} />}
-                    <i className="sw" />
-                    <span>
+                    {on && <motion.i className="bar" layoutId="subject-bar" transition={spring} />}
+                    <span className="ic">
+                      <SubjectIcon subject={id} size={22} />
+                    </span>
+                    <span className="txt">
                       <span className="nm">{SUBJECT_TEXT[id][lang].name}</span>
                       <span className="tp">{SUBJECT_TEXT[id][lang].topics}</span>
                     </span>
-                    <span className="best">{b !== undefined ? t.best(`${num(b, lang)}/${num(QUIZ_LENGTH, lang)}`) : ''}</span>
+                    {b !== undefined && <span className="best">{t.best(`${num(b, lang)}/${num(QUIZ_LENGTH, lang)}`)}</span>}
+                    <span className="tick" aria-hidden="true">
+                      {on && <Check size={13} />}
+                    </span>
+                  </motion.button>
+                )
+              })}
+            </div>
+          </section>
+
+          <section className="step">
+            <h2 className="step-title" id="lbl-mode">
+              <span className="step-n">{num(3, lang)}</span>
+              {t.stepMode}
+            </h2>
+            <div className="modes" role="radiogroup" aria-labelledby="lbl-mode">
+              {(['practice', 'test'] as Mode[]).map((m) => {
+                const Icon = m === 'practice' ? Book : Timer
+                return (
+                  <button key={m} className="mode" role="radio" aria-checked={cfg.mode === m} onClick={() => onCfg({ ...cfg, mode: m })}>
+                    {cfg.mode === m && <motion.i className="fill" layoutId="mode-fill" transition={spring} />}
+                    <span className="m-ic">
+                      <Icon size={20} />
+                    </span>
+                    <span className="m-txt">
+                      <span className="m-nm">{m === 'practice' ? t.practice : t.test}</span>
+                      <span className="m-hint">{m === 'practice' ? t.practiceHint : t.testHint}</span>
+                    </span>
                   </button>
                 )
               })}
             </div>
-          </div>
-
-          <div className="field">
-            <div className="label" id="lbl-mode">{t.modeLabel}</div>
-            <div className="modes" role="radiogroup" aria-labelledby="lbl-mode">
-              {(['practice', 'test'] as Mode[]).map((m) => (
-                <button key={m} className="mode" role="radio" aria-checked={cfg.mode === m} onClick={() => onCfg({ ...cfg, mode: m })}>
-                  {cfg.mode === m && <motion.i className="fill" layoutId="mode-fill" transition={spring} />}
-                  <span>{m === 'practice' ? t.practice : t.test}</span>
-                </button>
-              ))}
-            </div>
-            <p className="hint">{cfg.mode === 'practice' ? t.practiceHint : t.testHint}</p>
-          </div>
+          </section>
 
           <div className="go-row">
-            <button className="primary" onClick={onGo}>
-              <Mic size={18} />
+            <button className="primary go-btn" onClick={onGo}>
+              <Mic size={20} />
               {t.go}
             </button>
             <p className="note">{t.goHint(num(QUIZ_LENGTH, lang))}</p>
@@ -131,11 +159,28 @@ export function Setup({
         </div>
 
         <aside className="preview" aria-label={subjectName}>
-          <Agent hue={hue} state="idle" size={300} />
-          <p className="who">
-            {t.classN(num(cfg.grade, lang))}, {subjectName}
-          </p>
+          <div className="pv-art">
+            <AnimatePresence mode="wait">
+              <motion.div key={cfg.subject} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.28 }}>
+                <SubjectArt subject={cfg.subject} hue={hue} size={300} />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          <p className="pv-kicker">{t.yourQuiz}</p>
+          <p className="pv-title">{subjectName}</p>
           <p className="say">{SUBJECT_TEXT[cfg.subject][lang].topics}</p>
+          <div className="pv-chips">
+            <span className="chip">{t.classN(num(cfg.grade, lang))}</span>
+            <span className="chip">{cfg.mode === 'practice' ? t.practice : t.test}</span>
+            <span className="chip">{t.questionsN(num(QUIZ_LENGTH, lang))}</span>
+          </div>
+          <button className="pv-lang" onClick={openLang}>
+            <Globe size={16} />
+            <span>
+              {t.langLabel}: <b lang={lang}>{LANG_NAMES[lang].long}</b>
+            </span>
+            <span className="pv-change">{t.langChange}</span>
+          </button>
         </aside>
       </main>
     </div>

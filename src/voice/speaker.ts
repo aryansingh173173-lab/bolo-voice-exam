@@ -72,9 +72,21 @@ export class Speaker {
     window.speechSynthesis.speak(u)
   }
 
+  /**
+   * Stop talking now. Chrome sometimes keeps going if cancel() lands while an
+   * utterance is still being queued, so it cancels again a moment later
+   * (unless something new was spoken since).
+   */
   cancel() {
-    this.cancelled++
-    if (this.supported) window.speechSynthesis.cancel()
+    const ticket = ++this.cancelled
+    if (this.supported) {
+      window.speechSynthesis.cancel()
+      for (const ms of [60, 250]) {
+        setTimeout(() => {
+          if (ticket === this.cancelled && window.speechSynthesis.speaking) window.speechSynthesis.cancel()
+        }, ms)
+      }
+    }
     this.live.clear()
     this.emit(false)
   }
@@ -93,13 +105,14 @@ export class Speaker {
     this.emit(true)
     for (const chunk of chunks) {
       if (ticket !== this.cancelled) return
-      await this.utter(chunk, lang)
+      await this.utter(chunk, lang, ticket)
     }
     if (ticket === this.cancelled) this.emit(false)
   }
 
-  private utter(text: string, lang: Lang) {
+  private utter(text: string, lang: Lang, ticket: number) {
     return new Promise<void>((resolve) => {
+      if (ticket !== this.cancelled) return resolve()
       const u = new SpeechSynthesisUtterance(text)
       const voice = this.voiceFor(lang)
       if (voice) u.voice = voice
@@ -117,6 +130,10 @@ export class Speaker {
       const timer = setTimeout(finish, 2500 + text.length * 110)
       u.onend = finish
       u.onerror = finish
+      // Started after a cancel (the screen was left): silence it at once.
+      u.onstart = () => {
+        if (ticket !== this.cancelled) window.speechSynthesis.cancel()
+      }
       u.onboundary = () => this.onWord?.()
       this.live.add(u) // keep a reference so Chrome doesn't garbage-collect it mid-sentence
       window.speechSynthesis.speak(u)

@@ -80,6 +80,11 @@ export function Results({
                         <span>{said ? `${t.heard}: “${said}”` : t.notAnswered}</span>
                       </>
                     )}
+                    {q.explain && (
+                      <span className="why">
+                        {t.why}: {q.explain[lang]}
+                      </span>
+                    )}
                   </p>
                 </div>
               </motion.li>

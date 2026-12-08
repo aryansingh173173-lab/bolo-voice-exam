@@ -11,7 +11,7 @@
 ```bash
 npm install
 npm run dev           # http://localhost:5173  (use Chrome/Edge; mic works on localhost)
-npm test              # 53 Vitest tests for the answer matcher; must pass
+npm test              # 70 Vitest tests for the answer matcher; must pass
 npm run build         # tsc + vite → dist/
 npm run build:single  # one self-contained HTML → dist-single/index.html
 npm run preview       # serve dist on :4173
@@ -27,7 +27,7 @@ Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev), thr
 - `src/voice/`:
   - `speaker.ts`: TTS. Picks a voice, splits text into sentences, and has a timeout in case `onend` never fires. If there's no voice for a language, it shows the text instead.
   - `listener.ts`: STT. Continuous mode; finalises after about 1.7 s of quiet, or sooner once the answer looks complete; returns alternative transcripts; works around Android's duplicated results. `listenSupport()` detects a blocked microphone permission policy.
-  - `normalize.ts`, `numbers.ts`, `match.ts`: the answer matcher. Covers spoken numbers in all three languages and mixes of them, Hindi/Bengali spelling variants, option matching (whole option, key word, word stem, position, self-correction) and the commands repeat / skip / don't know.
+  - `normalize.ts`, `numbers.ts`, `match.ts`: the answer matcher. Covers spoken numbers in all three languages and mixes of them, Hindi/Bengali spelling variants, option matching ("option two" / "विकल्प दो" / "দুই নম্বর" first, then whole option, key word, word stem, position, self-correction) and the commands repeat / skip / don't know.
   - `sfx.ts` (chimes made with WebAudio) and `meter.ts` (mic level for the orb, desktop only).
 - `src/content/`: question banks. `physics|chemistry|biology|gk.ts` hold 6 questions per class each, 120 in total. `maths.ts` generates fresh numbers per class. `bank.ts` defines the row format `'en|hi|bn|aliases'`, where the first option is the correct one. `session.ts` builds quizzes of 5 questions and sets the subject hues.
 - `src/lib/i18n.ts`: all UI text and everything Vani Acharya says (`AGENT`), in three languages. `num()` turns digits into Bengali numerals for `bn`.
@@ -37,6 +37,8 @@ Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev), thr
   - `Exam.tsx`: the exam room.
   - `Results.tsx`: score and review.
 - `src/components/Agent.tsx`: Vani Acharya's face, an SVG prism. A white beam comes in while it listens and rays go out while it speaks.
+- `src/components/SubjectArt.tsx`: one animated SVG per subject (maths digit orbit, physics prism, chemistry flask, biology DNA helix, GK globe) plus small line icons. Used on the home subject cards and the setup preview.
+- `src/components/LangPicker.tsx`: the "choose your language" popup. Opens on a first visit, once per visit when entering setup, and from the nav language pill (via `LangPickerContext`).
 - `src/prism/`: the hero. `optics.ts` does 2D dispersion ray tracing; `light.ts` draws the beam, rainbow and bloom on a canvas; `glass.ts` renders the three.js glass with custom shaders (no GLSL3 flag, uses `gl_FragColor`); `engine.ts` handles layout, pointer and the render loop. Ported in spirit from vercel-labs/vgpu (MIT).
 
 ## State and known limits

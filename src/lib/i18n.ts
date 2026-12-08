@@ -110,6 +110,30 @@ const en = {
   another: 'Choose another quiz',
   home: 'Home',
   foot: "Speech is turned into text by your browser's own speech service, so Chrome or Edge work best. Vani Acharya keeps no recordings; only your best scores stay in this browser.",
+  why: 'Why',
+  sayOption: 'Say the answer, or its number: “option one”',
+  langTitle: 'Choose your language',
+  langSub: 'Vani Acharya will ask and listen in this language. You can change it any time.',
+  langContinue: 'Continue',
+  langLabel: 'Language',
+  langChange: 'Change',
+  scroll: 'Scroll',
+  subjectsTitle: 'Five subjects, one friendly voice',
+  subjectsSub: 'Pick a subject to start. Every quiz has 5 questions made for your class.',
+  perksTitle: 'Made for little voices',
+  perks: [
+    ['Three languages', 'English, Hindi and Bengali. Switch any time.'],
+    ['Just say the number', 'Hard word? Say “option one” or “option two” instead.'],
+    ['Learn why', 'After every answer, Vani Acharya explains why the right answer is right.'],
+    ['No typing', 'Hands-free after one tap. Made for classes 2 to 6.'],
+  ] as [string, string][],
+  endTitle: 'Ready to talk?',
+  endSub: 'Pick a class and a subject. Vani Acharya will ask the first question out loud.',
+  stepClass: 'Pick your class',
+  stepSubject: 'Pick a subject',
+  stepMode: 'How do you want to play?',
+  yourQuiz: 'Your quiz',
+  questionsN: (n: string) => `${n} questions`,
 }
 
 export type UI = typeof en
@@ -183,6 +207,30 @@ const hi: UI = {
   another: 'दूसरा क्विज़ चुनें',
   home: 'होम',
   foot: 'आवाज़ को टेक्स्ट में आपके ब्राउज़र की स्पीच सेवा बदलती है, इसलिए Chrome या Edge सबसे अच्छे हैं। वाणी आचार्य कोई रिकॉर्डिंग नहीं रखतीं; सिर्फ़ आपके सबसे अच्छे नंबर इसी ब्राउज़र में रहते हैं।',
+  why: 'क्यों',
+  sayOption: 'जवाब बोलें, या उसका नंबर: “विकल्प एक”',
+  langTitle: 'अपनी भाषा चुनें',
+  langSub: 'वाणी आचार्य इसी भाषा में सवाल पूछेंगी और सुनेंगी। आप इसे कभी भी बदल सकते हैं।',
+  langContinue: 'आगे बढ़ें',
+  langLabel: 'भाषा',
+  langChange: 'बदलें',
+  scroll: 'नीचे देखें',
+  subjectsTitle: 'पाँच विषय, एक प्यारी आवाज़',
+  subjectsSub: 'शुरू करने के लिए एक विषय चुनें। हर क्विज़ में आपकी कक्षा के 5 सवाल होते हैं।',
+  perksTitle: 'नन्ही आवाज़ों के लिए बना',
+  perks: [
+    ['तीन भाषाएँ', 'हिन्दी, अंग्रेज़ी और बांग्ला। कभी भी बदलें।'],
+    ['बस नंबर बोलें', 'शब्द मुश्किल लगे? “विकल्प एक” या “विकल्प दो” बोल दें।'],
+    ['क्यों, यह भी सीखें', 'हर जवाब के बाद वाणी आचार्य बताती हैं कि सही जवाब क्यों सही है।'],
+    ['टाइपिंग नहीं', 'एक टैप के बाद सब आवाज़ से। कक्षा 2 से 6 के लिए।'],
+  ],
+  endTitle: 'तो, बात करें?',
+  endSub: 'कक्षा और विषय चुनें। वाणी आचार्य पहला सवाल बोलकर पूछेंगी।',
+  stepClass: 'अपनी कक्षा चुनें',
+  stepSubject: 'विषय चुनें',
+  stepMode: 'कैसे खेलना है?',
+  yourQuiz: 'आपका क्विज़',
+  questionsN: (n) => `${n} सवाल`,
 }
 
 const bn: UI = {
@@ -254,6 +302,30 @@ const bn: UI = {
   another: 'অন্য কুইজ বাছো',
   home: 'হোম',
   foot: 'কথাকে লেখায় বদলায় আপনার ব্রাউজারের নিজস্ব স্পিচ পরিষেবা, তাই Chrome বা Edge সবচেয়ে ভালো। বাণী আচার্য কোনো রেকর্ডিং রাখেন না; শুধু আপনার সেরা নম্বর এই ব্রাউজারে থাকে।',
+  why: 'কেন',
+  sayOption: 'উত্তরটা বলো, বা তার নম্বর: “বিকল্প এক”',
+  langTitle: 'তোমার ভাষা বেছে নাও',
+  langSub: 'বাণী আচার্য এই ভাষাতেই প্রশ্ন করবেন আর শুনবেন। যেকোনো সময় বদলানো যায়।',
+  langContinue: 'এগিয়ে যাও',
+  langLabel: 'ভাষা',
+  langChange: 'বদলাও',
+  scroll: 'নিচে দেখো',
+  subjectsTitle: 'পাঁচটা বিষয়, একটাই মিষ্টি গলা',
+  subjectsSub: 'শুরু করতে একটা বিষয় বাছো। প্রতিটা কুইজে তোমার ক্লাসের ৫টা প্রশ্ন থাকে।',
+  perksTitle: 'ছোট্ট গলার জন্য তৈরি',
+  perks: [
+    ['তিনটে ভাষা', 'বাংলা, হিন্দি আর ইংরেজি। যখন খুশি বদলাও।'],
+    ['শুধু নম্বর বলো', 'শব্দটা কঠিন? বলো “বিকল্প এক” বা “বিকল্প দুই”।'],
+    ['কেন, সেটাও শেখো', 'প্রতিটা উত্তরের পরে বাণী আচার্য বুঝিয়ে দেন সঠিক উত্তরটা কেন ঠিক।'],
+    ['টাইপ করতে হবে না', 'একবার ট্যাপের পরে সবকিছু মুখে। ক্লাস ২ থেকে ৬-এর জন্য।'],
+  ],
+  endTitle: 'তাহলে, কথা বলি?',
+  endSub: 'ক্লাস আর বিষয় বাছো। বাণী আচার্য প্রথম প্রশ্নটা জোরে জিজ্ঞেস করবেন।',
+  stepClass: 'তোমার ক্লাস বাছো',
+  stepSubject: 'বিষয় বাছো',
+  stepMode: 'কীভাবে খেলবে?',
+  yourQuiz: 'তোমার কুইজ',
+  questionsN: (n) => `${n}টা প্রশ্ন`,
 }
 
 export const UI_TEXT: Record<Lang, UI> = { en, hi, bn }
@@ -272,11 +344,16 @@ const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)]
 export const AGENT = {
   intro(lang: Lang, subject: string, grade: string, n: string, test: boolean) {
     const t = {
-      en: `Hi! I'm Vani Acharya. Let's do ${n} ${subject} questions for class ${grade}. When you hear the chime, say your answer out loud.${test ? ' Grown-ups, please let the child answer alone.' : ''}`,
-      hi: `नमस्ते! मैं वाणी आचार्य हूँ। चलो, कक्षा ${grade} के ${subject} के ${n} सवाल करते हैं। घंटी सुनते ही अपना जवाब बोलकर बताना।${test ? ' बड़ों से निवेदन है, बच्चे को खुद जवाब देने दें।' : ''}`,
-      bn: `নমস্কার! আমি বাণী আচার্য। চলো, ক্লাস ${grade}-এর ${subject} থেকে ${n}টা প্রশ্ন করি। ঘণ্টা শুনলেই জোরে উত্তরটা বলবে।${test ? ' বড়রা, অনুগ্রহ করে শিশুকে নিজে উত্তর দিতে দিন।' : ''}`,
+      en: `Hi! I'm Vani Acharya. Let's do ${n} ${subject} questions for class ${grade}. When you hear the chime, say your answer out loud. You can say the answer, or just its number, like option one.${test ? ' Grown-ups, please let the child answer alone.' : ''}`,
+      hi: `नमस्ते! मैं वाणी आचार्य हूँ। चलो, कक्षा ${grade} के ${subject} के ${n} सवाल करते हैं। घंटी सुनते ही अपना जवाब बोलकर बताना। तुम जवाब बोल सकते हो, या बस उसका नंबर, जैसे विकल्प एक।${test ? ' बड़ों से निवेदन है, बच्चे को खुद जवाब देने दें।' : ''}`,
+      bn: `নমস্কার! আমি বাণী আচার্য। চলো, ক্লাস ${grade}-এর ${subject} থেকে ${n}টা প্রশ্ন করি। ঘণ্টা শুনলেই জোরে উত্তরটা বলবে। উত্তরটা বলতে পারো, বা শুধু তার নম্বর, যেমন বিকল্প এক।${test ? ' বড়রা, অনুগ্রহ করে শিশুকে নিজে উত্তর দিতে দিন।' : ''}`,
     }
     return t[lang]
+  },
+  /** "Option two: Magnetism." Read before each choice so a child can answer with the number. */
+  option(lang: Lang, i: number, text: string) {
+    const n = { en: ['one', 'two', 'three', 'four'], hi: ['एक', 'दो', 'तीन', 'चार'], bn: ['এক', 'দুই', 'তিন', 'চার'] }[lang][i] ?? String(i + 1)
+    return { en: `Option ${n}: ${text}.`, hi: `विकल्प ${n}: ${text}।`, bn: `বিকল্প ${n}: ${text}।` }[lang]
   },
   or: { en: ' or ', hi: ' या ', bn: ' নাকি ' } as Record<Lang, string>,
   last: { en: 'Last question!', hi: 'आख़िरी सवाल!', bn: 'শেষ প্রশ্ন!' } as Record<Lang, string>,
@@ -287,16 +364,22 @@ export const AGENT = {
   } as Record<Lang, string[]>,
   moveOn: { en: "That's okay. Let's go to the next one.", hi: 'कोई बात नहीं, अगले सवाल पर चलते हैं।', bn: 'কোনো ব্যাপার না, পরের প্রশ্নে যাই।' } as Record<Lang, string>,
   chooseOne: (lang: Lang, list: string) =>
-    ({ en: `Please choose one: ${list}`, hi: `इनमें से एक चुनो: ${list}`, bn: `এগুলোর মধ্যে একটা বলো: ${list}` })[lang],
+    ({ en: `Say the option number, like option one. ${list}`, hi: `विकल्प का नंबर बोलो, जैसे विकल्प एक। ${list}`, bn: `বিকল্পের নম্বর বলো, যেমন বিকল্প এক। ${list}` })[lang],
   sayNumber: { en: 'Please say just the number.', hi: 'बस संख्या बोलो।', bn: 'শুধু সংখ্যাটা বলো।' } as Record<Lang, string>,
   sayAgain: { en: "I'm not sure I heard that. Say it once more.", hi: 'मैं ठीक से समझ नहीं पाई। एक बार और बोलो।', bn: 'ঠিক বুঝতে পারিনি। আর একবার বলো।' } as Record<Lang, string>,
+  /** Said before the explanation of an answer. */
+  why: { en: "Here's why.", hi: 'ऐसा क्यों?', bn: 'কেন জানো?' } as Record<Lang, string>,
+  right: (lang: Lang, praise: string, answer: string) =>
+    ({ en: `${praise} ${answer} is the right answer.`, hi: `${praise} ${answer} सही जवाब है।`, bn: `${praise} ${answer} সঠিক উত্তর।` })[lang],
+  wrongPicked: (lang: Lang, said: string, answer: string) =>
+    ({ en: `Not quite. You said ${said}, but the right answer is ${answer}.`, hi: `थोड़ा चूक गए। तुमने कहा ${said}, पर सही जवाब है ${answer}।`, bn: `প্রায় হয়েছিল! তুমি বললে ${said}, কিন্তু সঠিক উত্তর হলো ${answer}।` })[lang],
   praise: (lang: Lang) =>
     pick({ en: ['Correct!', "Yes, that's right!", 'Excellent!', 'Well done!'], hi: ['सही जवाब!', 'बिल्कुल सही!', 'शाबाश!', 'बहुत बढ़िया!'], bn: ['ঠিক উত্তর!', 'একদম ঠিক!', 'দারুণ!', 'খুব ভালো!'] }[lang]),
   wrong: (lang: Lang, answer: string) =>
     ({ en: `Not quite. The answer is ${answer}.`, hi: `थोड़ा चूक गए। सही जवाब है ${answer}।`, bn: `প্রায় হয়েছিল! সঠিক উত্তর হলো ${answer}।` })[lang],
   skipped: (lang: Lang, answer: string) =>
     ({ en: `That's okay. The answer is ${answer}.`, hi: `कोई बात नहीं। सही जवाब है ${answer}।`, bn: `কোনো ব্যাপার না। সঠিক উত্তর হলো ${answer}।` })[lang],
-  neutral: (lang: Lang) => pick({ en: ['Got it.', 'Okay, thank you.', 'Noted.'], hi: ['ठीक है।', 'समझ गया।', 'धन्यवाद।'], bn: ['আচ্ছা।', 'বুঝেছি।', 'ধন্যবাদ।'] }[lang]),
+  neutral: (lang: Lang) => pick({ en: ['Got it.', 'Okay, thank you.', 'Noted.'], hi: ['ठीक है।', 'समझ गई।', 'धन्यवाद।'], bn: ['আচ্ছা।', 'বুঝেছি।', 'ধন্যবাদ।'] }[lang]),
   summary(lang: Lang, c: string, n: string, level: number) {
     const praise = UI_TEXT[lang].praise[level]
     return {

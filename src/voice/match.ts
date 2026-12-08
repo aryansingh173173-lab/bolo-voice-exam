@@ -29,15 +29,21 @@ const COMMANDS: Record<Command, string[]> = {
 }
 
 // Ways to say an option's position: "two", "दूसरा", "দ্বিতীয়", "option 2"...
+// Speech engines often write English number words in Devanagari/Bengali script
+// ("ऑप्शन टू", "অপশন থ্রি") or as homophones ("to", "for", "won").
 const POSITIONS: string[][] = [
-  ['1', 'one', 'first', 'एक', 'पहला', 'पहली', 'पहले', 'প্রথম', 'এক', 'প্রথমটা', 'a'],
-  ['2', 'two', 'second', 'दो', 'दूसरा', 'दूसरी', 'दूसरे', 'দ্বিতীয়', 'দুই', 'দ্বিতীয়টা', 'b'],
-  ['3', 'three', 'third', 'तीन', 'तीसरा', 'तीसरी', 'तीसरे', 'তৃতীয়', 'তিন', 'তৃতীয়টা', 'c'],
-  ['4', 'four', 'fourth', 'चार', 'चौथा', 'चौथी', 'चौथे', 'চতুর্থ', 'চার', 'চতুর্থটা', 'd'],
+  ['1', '1st', 'one', 'won', 'first', 'एक', 'पहला', 'पहली', 'पहले', 'वन', 'प्रथम', 'pehla', 'pahla', 'প্রথম', 'এক', 'প্রথমটা', 'ওয়ান', 'ek', 'a'],
+  ['2', '2nd', 'two', 'to', 'too', 'second', 'दो', 'दूसरा', 'दूसरी', 'दूसरे', 'टू', 'द्वितीय', 'dusra', 'doosra', 'দ্বিতীয়', 'দুই', 'দু', 'দ্বিতীয়টা', 'টু', 'do', 'dui', 'b'],
+  ['3', '3rd', 'three', 'tree', 'free', 'third', 'तीन', 'तीसरा', 'तीसरी', 'तीसरे', 'थ्री', 'तृतीय', 'teesra', 'tisra', 'তৃতীয়', 'তিন', 'তৃতীয়টা', 'থ্রি', 'teen', 'c'],
+  ['4', '4th', 'four', 'for', 'fore', 'fourth', 'चार', 'चौथा', 'चौथी', 'चौथे', 'फोर', 'फ़ोर', 'चतुर्थ', 'chautha', 'চতুর্থ', 'চার', 'চতুর্থটা', 'ফোর', 'char', 'd'],
 ]
+const OPTION_WORDS = new Set(
+  ['option', 'options', 'number', 'no', 'choice', 'विकल्प', 'ऑप्शन', 'आप्शन', 'ऑप्सन', 'नंबर', 'नम्बर',
+    'অপশন', 'বিকল্প', 'নম্বর', 'নাম্বার'].map(normalize),
+)
 const POSITION_FILLER = new Set(
-  ['option', 'number', 'answer', 'is', 'the', 'its', 'it', 'विकल्प', 'नंबर', 'नम्बर', 'वाला', 'वाली', 'ऑप्शन', 'उत्तर', 'जवाब', 'है',
-    'অপশন', 'নম্বর', 'নাম্বার', 'টা', 'উত্তর', 'বিকল্প'].map(normalize),
+  [...OPTION_WORDS, 'answer', 'उत्तर', 'जवाब', 'উত্তর', 'is', 'the', 'its', 'it', 'my', 'i', 'think', 'say', 'वाला', 'वाली', 'वाले', 'है', 'मेरा', 'मुझे', 'लगता',
+    'টা', 'টি', 'আমার', 'হলো', 'হল', 'মনে', 'হয়'].map(normalize),
 )
 
 /** Best fuzzy score of `phrase` anywhere inside `said`, plus where it was found. */
@@ -115,8 +121,43 @@ function matchChoice(said: string, choices: Choice[]) {
   return scored
 }
 
-function matchPosition(said: string, count: number): number | null {
-  const toks = normalize(said).split(' ').filter((t) => t && !POSITION_FILLER.has(t))
+function positionOf(tok: string, count: number): number | null {
+  for (let i = 0; i < Math.min(count, POSITIONS.length); i++) {
+    if (POSITIONS[i].some((f) => normalize(f) === tok)) return i
+  }
+  return null
+}
+
+/** An option word next to a position: "option two", "my answer is option 3", "दो नंबर", "বিকল্প দুই". */
+export function explicitPosition(said: string, count: number): number | null {
+  const all = normalize(said).split(' ').filter(Boolean)
+  // An option word followed by a position, anywhere in the sentence ("my answer is option two").
+  // The last such pair wins, so "option one… no, option three" picks three.
+  let found: number | null = null
+  for (let i = 0; i + 1 < all.length; i++) {
+    if (!OPTION_WORDS.has(all[i])) continue
+    const pos = positionOf(all[i + 1], count)
+    if (pos !== null) found = pos
+  }
+  if (found !== null) return found
+  // Hindi/Bengali put the number first: "दो नंबर", "দুই নম্বর".
+  for (let i = all.length - 2; i >= 0; i--) {
+    if (OPTION_WORDS.has(all[i + 1])) {
+      const pos = positionOf(all[i], count)
+      if (pos !== null) return pos
+    }
+  }
+  return null
+}
+
+/** Any way of naming an option by its place, including a bare "two" or "दूसरा वाला". */
+export function matchPosition(said: string, count: number): number | null {
+  const explicit = explicitPosition(said, count)
+  if (explicit !== null) return explicit
+  // Otherwise only a short reply that is just a position ("two", "दूसरा वाला").
+  let toks = normalize(said).split(' ').filter((t) => t && !POSITION_FILLER.has(t))
+  // "the second one": the trailing "one" belongs to the ordinal, it isn't option one.
+  if (toks.length === 2 && toks[1] === 'one' && /^(first|second|third|fourth)$/.test(toks[0])) toks = [toks[0]]
   if (toks.length === 0 || toks.length > 2) return null
   for (let i = 0; i < Math.min(count, POSITIONS.length); i++) {
     const forms = POSITIONS[i].map(normalize)
@@ -174,7 +215,12 @@ export function evaluate(q: Question, heard: string[], _lang: Lang): Evaluation 
     return { type: 'answer', correct: false, picked: null, said }
   }
 
-  // Multiple choice. Numeric options ("8", "6", "4") are compared by value so
+  // Multiple choice. "Option two" is unambiguous, so it wins before anything fuzzy.
+  for (const h of alts) {
+    const pos = explicitPosition(h, q.choices.length)
+    if (pos !== null) return { type: 'answer', correct: pos === q.answer, picked: pos, said: h }
+  }
+  // Numeric options ("8", "6", "4") are compared by value so
   // "आठ", "eight" and "৮" all pick the same option.
   const numeric = q.choices.map((c) => finalNumber(c.text.en))
   if (numeric.every((n) => n !== null) && q.choices.every((c) => /^[\d\s.-]+$/.test(c.text.en))) {

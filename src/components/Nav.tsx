@@ -3,32 +3,45 @@ import { motion } from 'motion/react'
 import type { Lang } from '../content/types'
 import { LANGS } from '../content/types'
 import { LANG_NAMES, UI_TEXT } from '../lib/i18n'
-import { GitHub, Mark, Menu } from './Icons'
+import { ChevronDown, GitHub, Globe, Mark, Menu } from './Icons'
+import { useLangPicker } from './LangPicker'
 
 export const REPO_URL = 'https://github.com/aryansingh173173-lab/bolo-voice-exam'
 
-export function LangSwitch({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
+export function LangSwitch({ lang, onLang, long = false }: { lang: Lang; onLang: (l: Lang) => void; long?: boolean }) {
   return (
     <div className="langs" role="group" aria-label="Language">
       {LANGS.map((l) => (
         <button key={l} aria-pressed={l === lang} onClick={() => onLang(l)} title={LANG_NAMES[l].long} lang={l}>
           {l === lang && <motion.i className="pill" layoutId="lang-pill" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
-          <span>{LANG_NAMES[l].short}</span>
+          <span>{long ? LANG_NAMES[l].long : LANG_NAMES[l].short}</span>
         </button>
       ))}
     </div>
   )
 }
 
+/** The nav's language control: a clear pill that opens the language popup. */
+export function LangButton({ lang }: { lang: Lang }) {
+  const open = useLangPicker()
+  return (
+    <button className="lang-btn" onClick={open} aria-label={`${UI_TEXT[lang].langLabel}: ${LANG_NAMES[lang].long}`} aria-haspopup="dialog">
+      <Globe size={16} />
+      <span lang={lang}>{LANG_NAMES[lang].long}</span>
+      <ChevronDown size={13} />
+    </button>
+  )
+}
+
 export function Nav({
   lang,
-  onLang,
   onHome,
   onStart,
   onHow,
 }: {
   lang: Lang
-  onLang: (l: Lang) => void
+  /** Kept for callers; the nav now opens the language popup instead. */
+  onLang?: (l: Lang) => void
   onHome: () => void
   onStart?: () => void
   onHow?: () => void
@@ -49,7 +62,7 @@ export function Nav({
         </nav>
       </div>
       <div className="right">
-        <LangSwitch lang={lang} onLang={onLang} />
+        <LangButton lang={lang} />
         {onStart && <button className="ask" onClick={onStart}>{t.start}</button>}
         <a className="icon-btn gh" href={REPO_URL} target="_blank" rel="noreferrer" aria-label="GitHub"><GitHub /></a>
         {(onHow || onStart) && (

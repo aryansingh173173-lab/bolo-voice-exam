@@ -64,6 +64,8 @@ export class ExamRunner {
   private wordAt = 0
   private soundAt = 0
   private unsubSpeaker: () => void
+  /** Set once the child leaves the quiz: nothing may speak or listen after this. */
+  private dead = false
 
   constructor(private o: RunnerOptions) {
     this.state = {
@@ -115,6 +117,7 @@ export class ExamRunner {
 
   /** Call from the Start tap: unlocks audio, then runs the quiz. */
   start() {
+    if (this.dead) return
     this.o.speaker.unlock()
     if (!this.state.tapMode) void this.meter.start()
     void this.loop(0)
@@ -127,18 +130,21 @@ export class ExamRunner {
   }
 
   resume() {
-    if (this.state.phase !== 'paused' && this.state.phase !== 'error') return
+    if (this.dead || (this.state.phase !== 'paused' && this.state.phase !== 'error')) return
     this.set({ error: null })
     void this.loop(this.state.index)
   }
 
   useTaps() {
+    if (this.dead) return
     this.set({ tapMode: true, error: null })
     this.meter.stop()
     void this.loop(this.state.index)
   }
 
   exit() {
+    if (this.dead) return
+    this.dead = true
     this.interrupt()
     this.meter.stop()
     this.unsubSpeaker()
@@ -190,7 +196,7 @@ export class ExamRunner {
   // ---- flow ---------------------------------------------------------------
 
   private check(gen: number) {
-    if (gen !== this.gen) throw new Cancelled()
+    if (gen !== this.gen || this.dead) throw new Cancelled()
   }
 
   private async say(text: string, gen: number, caption = true) {
@@ -232,10 +238,10 @@ export class ExamRunner {
     return q.display[lang]
   }
 
+  /** "Option one: Gravity. Option two: Magnetism. …" so the child can answer with a number. */
   private choiceList(q: Question): string {
     if (q.kind !== 'mcq') return ''
-    const names = q.choices.map((c) => c.text[this.o.lang])
-    return names.slice(0, -1).join(', ') + AGENT.or[this.o.lang] + names[names.length - 1] + '?'
+    return q.choices.map((c, i) => AGENT.option(this.o.lang, i, c.text[this.o.lang])).join(' ')
   }
 
   private questionSpeech(q: Question, i: number): string {
@@ -320,13 +326,16 @@ export class ExamRunner {
     if (mode === 'practice') {
       if (verdict === 'correct') sfx.correct()
       else sfx.wrong()
-      const explain = q.explain ? ' ' + q.explain[lang] : ''
+      // Every answer, right or wrong, ends with why the right answer is right.
+      const explain = q.explain ? ` ${AGENT.why[lang]} ${q.explain[lang]}` : ''
+      const answer = this.answerText(q)
+      const said = q.kind === 'mcq' && picked !== null && picked !== q.answer ? q.choices[picked].text[lang] : ''
       text =
         verdict === 'correct'
-          ? AGENT.praise(lang)
+          ? AGENT.right(lang, AGENT.praise(lang), answer) + explain
           : verdict === 'wrong'
-            ? AGENT.wrong(lang, this.answerText(q)) + explain
-            : AGENT.skipped(lang, this.answerText(q)) + explain
+            ? (said ? AGENT.wrongPicked(lang, said, answer) : AGENT.wrong(lang, answer)) + explain
+            : AGENT.skipped(lang, answer) + explain
     } else {
       text = AGENT.neutral(lang)
     }

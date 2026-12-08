@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { motion } from 'motion/react'
 import type { Lang, SubjectId } from '../content/types'
 import { SUBJECTS, sampleQuestion } from '../content/session'
-import { AGENT, UI_TEXT } from '../lib/i18n'
-import { Nav } from '../components/Nav'
-import { Speaker as SpeakerIcon, Play } from '../components/Icons'
+import { AGENT, SUBJECT_TEXT, UI_TEXT } from '../lib/i18n'
+import { LangSwitch, Nav } from '../components/Nav'
+import { SubjectArt } from '../components/SubjectArt'
+import { ArrowRight, Bulb, ChevronDown, Globe, Hand, Hash, Mic, Speaker as SpeakerIcon, Play } from '../components/Icons'
 import type { Speaker } from '../voice/speaker'
 
 const SHORT: Record<SubjectId, Record<Lang, string>> = {
@@ -32,6 +34,7 @@ export function Home({
   const fx = useRef<HTMLCanvasElement>(null)
   const copy = useRef<HTMLDivElement>(null)
   const how = useRef<HTMLElement>(null)
+  const subjectsRef = useRef<HTMLElement>(null)
   const [tab, setTab] = useState<SubjectId>('physics')
   const [swap, setSwap] = useState(false)
   const [shown, setShown] = useState<SubjectId>('physics')
@@ -101,6 +104,14 @@ export function Home({
     void speaker.speak(sampleText, lang).then(() => setPlaying(false))
   }
 
+  const reveal = {
+    initial: { opacity: 0, y: 24 },
+    whileInView: { opacity: 1, y: 0 },
+    viewport: { once: true, margin: '-60px' },
+    transition: { duration: 0.6, ease: [0.2, 0.7, 0.2, 1] as const },
+  }
+  const PERK_ICONS = [Globe, Hash, Bulb, Hand]
+
   return (
     <div className="page">
       <section className="hero" aria-label="Vani Acharya">
@@ -145,21 +156,100 @@ export function Home({
             </button>
             <span className="cta-note">{t.heroLine2}</span>
           </div>
+          <div className="hero-lang rise">
+            <span className="hl-label">
+              <Globe size={15} /> {t.langLabel}
+            </span>
+            <LangSwitch lang={lang} onLang={onLang} long />
+          </div>
+        </div>
+        <button className="scroll-cue" onClick={() => subjectsRef.current?.scrollIntoView({ behavior: 'smooth' })} aria-label={t.scroll}>
+          <span>{t.scroll}</span>
+          <ChevronDown size={18} />
+        </button>
+      </section>
+
+      <section className="subjects-sec" ref={subjectsRef} aria-labelledby="subjects-title">
+        <motion.div className="sec-head" {...reveal}>
+          <h2 id="subjects-title">{t.subjectsTitle}</h2>
+          <p>{t.subjectsSub}</p>
+        </motion.div>
+        <div className="subject-cards">
+          {TAB_ORDER.map((id, i) => {
+            const hue = SUBJECTS.find((s) => s.id === id)!.hue
+            return (
+              <motion.button
+                key={id}
+                className="s-card"
+                style={{ ['--c' as string]: hue }}
+                onClick={() => onStart(id)}
+                {...reveal}
+                transition={{ ...reveal.transition, delay: i * 0.07 }}
+                whileHover={{ y: -6 }}
+              >
+                <span className="s-art">
+                  <SubjectArt subject={id} hue={hue} size={210} />
+                </span>
+                <span className="s-name">{SUBJECT_TEXT[id][lang].name}</span>
+                <span className="s-topics">{SUBJECT_TEXT[id][lang].topics}</span>
+                <span className="s-go">
+                  {t.start} <ArrowRight size={15} />
+                </span>
+              </motion.button>
+            )
+          })}
         </div>
       </section>
 
       <section className="how" ref={how} aria-labelledby="how-title">
         <div className="how-inner">
-          <h2 id="how-title">{t.nav.how}</h2>
+          <motion.h2 id="how-title" {...reveal}>
+            {t.nav.how}
+          </motion.h2>
           <ol>
-            {t.how.map(([title, body]) => (
-              <li key={title}>
+            {t.how.map(([title, body], i) => (
+              <motion.li key={title} {...reveal} transition={{ ...reveal.transition, delay: i * 0.08 }}>
                 <strong>{title}</strong>
                 <p>{body}</p>
-              </li>
+              </motion.li>
             ))}
           </ol>
         </div>
+      </section>
+
+      <section className="perks" aria-labelledby="perks-title">
+        <motion.h2 id="perks-title" {...reveal}>
+          {t.perksTitle}
+        </motion.h2>
+        <div className="perk-grid">
+          {t.perks.map(([title, body], i) => {
+            const Icon = PERK_ICONS[i]
+            return (
+              <motion.div key={title} className="perk" {...reveal} transition={{ ...reveal.transition, delay: i * 0.07 }}>
+                <span className="perk-icon" style={{ ['--c' as string]: SUBJECTS[i].hue }}>
+                  <Icon size={20} />
+                </span>
+                <strong>{title}</strong>
+                <p>{body}</p>
+              </motion.div>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="finale" aria-labelledby="finale-title">
+        <motion.div className="finale-card" {...reveal}>
+          <div className="finale-rays" aria-hidden="true" />
+          <h2 id="finale-title">{t.endTitle}</h2>
+          <p>{t.endSub}</p>
+          <button className="big-cta" onClick={() => onStart(tab)}>
+            <span className="big-cta-mic">
+              <Mic size={24} />
+            </span>
+            {t.start}
+            <ArrowRight size={22} />
+          </button>
+        </motion.div>
       </section>
       <footer className="foot">{t.foot}</footer>
     </div>

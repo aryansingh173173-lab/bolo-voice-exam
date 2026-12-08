@@ -161,3 +161,35 @@ describe('distinctive words', () => {
     expect(evaluate(ice, ['গলে যাবে'], 'bn')).toMatchObject({ picked: 0 })
   })
 })
+
+describe('answering by option number', () => {
+  const planets: McqQuestion = {
+    id: 'p', kind: 'mcq', prompt: tri('', '', ''), answer: 1,
+    choices: [
+      { text: tri('Venus', 'शुक्र', 'শুক্র'), alt: [] },
+      { text: tri('Mars', 'मंगल', 'মঙ্গল'), alt: [] },
+      { text: tri('Saturn', 'शनि', 'শনি'), alt: [] },
+    ],
+  }
+  it.each([
+    ['option two', 1], ['option 2', 1], ['I think option three', 2], ['my answer is option one', 0],
+    ['option one no option three', 2], ['number 2', 1], ['the second one', 1],
+    ['ऑप्शन टू', 1], ['विकल्प दो', 1], ['दो नंबर', 1], ['दूसरा वाला', 1], ['मेरा जवाब विकल्प तीन है', 2],
+    ['বিকল্প দুই', 1], ['অপশন থ্রি', 2], ['দুই নম্বর', 1], ['প্রথমটা', 0],
+  ])('%s -> option %s', (said, picked) => {
+    expect(evaluate(planets, [said], 'en')).toMatchObject({ type: 'answer', picked })
+  })
+  const counts: McqQuestion = {
+    id: 'c', kind: 'mcq', prompt: tri('', '', ''), answer: 2,
+    choices: [
+      { text: tri('3', '3', '৩'), alt: [] },
+      { text: tri('5', '5', '৫'), alt: [] },
+      { text: tri('8', '8', '৮'), alt: [] },
+    ],
+  }
+  it('reads "option three" as a position even when the options are numbers', () => {
+    expect(evaluate(counts, ['option three'], 'en')).toMatchObject({ picked: 2, correct: true })
+    expect(evaluate(counts, ['eight'], 'en')).toMatchObject({ picked: 2, correct: true })
+    expect(evaluate(counts, ['five'], 'en')).toMatchObject({ picked: 1, correct: false })
+  })
+})
