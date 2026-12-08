@@ -1,0 +1,56 @@
+export type Lang = 'en' | 'hi' | 'bn'
+export const LANGS: Lang[] = ['en', 'hi', 'bn']
+
+/** A string in all three languages. */
+export type Tri = Record<Lang, string>
+
+export type SubjectId = 'maths' | 'physics' | 'chemistry' | 'biology' | 'gk'
+export type Grade = 2 | 3 | 4 | 5 | 6
+export const GRADES: Grade[] = [2, 3, 4, 5, 6]
+
+export interface Choice {
+  text: Tri
+  /** Extra spoken forms the child might use (any language / script). */
+  alt: string[]
+}
+
+interface Base {
+  id: string
+  prompt: Tri
+  explain?: Tri
+}
+
+/** Multiple choice: the child says the option (or its number). */
+export interface McqQuestion extends Base {
+  kind: 'mcq'
+  choices: Choice[]
+  answer: number
+  /** The prompt already reads the choices out, so don't list them again. */
+  listed?: boolean
+}
+
+/** Numeric answer: the child says a number in any of the three languages. */
+export interface NumberQuestion extends Base {
+  kind: 'number'
+  answer: number
+}
+
+/** One-word answer: the child says the word; any accepted form counts. */
+export interface WordQuestion extends Base {
+  kind: 'word'
+  display: Tri
+  accept: string[]
+}
+
+export type Question = McqQuestion | NumberQuestion | WordQuestion
+
+export type Verdict = 'correct' | 'wrong' | 'skipped'
+
+export interface QuestionResult {
+  question: Question
+  verdict: Verdict
+  heard: string
+  /** Index of the choice the child picked (mcq only). */
+  picked: number | null
+  ms: number
+}

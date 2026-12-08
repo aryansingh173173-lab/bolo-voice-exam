@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-single
+*.log
+.DS_Store
+test-results
+screenshots
+# versions are pinned in package.json
+package-lock.json
