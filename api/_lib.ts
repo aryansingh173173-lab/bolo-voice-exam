@@ -20,7 +20,8 @@ export const localeOf = (lang: string | null): string | null => (has(LOCALES, la
  * voices. Override one with SARVAM_SPEAKER_<ID> (SARVAM_SPEAKER_MEERA=…), or Mahacharya
  * Ji's per language with SARVAM_SPEAKER_EN / _HI / _BN (or SARVAM_SPEAKER).
  */
-export const VOICES = { mahacharya: 'shubh', meera: 'roopa', tapan: 'ratan', dev: 'dev', ananya: 'priya' } as const
+// Not `dev` for Dev Acharya: that voice measures about 215 Hz, a woman's range; `aditya` is a man's.
+export const VOICES = { mahacharya: 'shubh', meera: 'roopa', tapan: 'ratan', dev: 'aditya', ananya: 'priya' } as const
 export type Who = keyof typeof VOICES
 
 /** The Acharya a request asks for: none means Mahacharya Ji; anything unknown is refused (null). */
