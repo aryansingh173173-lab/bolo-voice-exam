@@ -24,9 +24,17 @@ export const voiceTag = () => {
   return `${t.model}.${t.speaker}.${t.pace}`.replace(/[^a-z0-9.]/gi, '')
 }
 
+const isLocal = (host: string) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)
+
 /**
- * Only this app's own pages may spend the Sarvam credits: the same site, localhost,
- * this project's Vercel previews, or hosts listed in ALLOWED_ORIGINS (comma-separated).
+ * Only this app's own pages may spend the Sarvam credits. A browser on any other site
+ * sends its own address in Origin/Referer and is refused; it also gets no CORS headers,
+ * so it can't read a reply. Allowed: the site being called, this project's production
+ * and deployment addresses (Vercel's system variables), hosts in ALLOWED_ORIGINS, and
+ * localhost, but localhost only when the functions themselves run locally (npm run dev).
+ *
+ * Scripts can fake these headers, so this is the first wall, not the only one:
+ * `tooMany()` caps how much any one caller can spend.
  */
 export function allowedCaller(req: Request): boolean {
   const from = req.headers.get('origin') || req.headers.get('referer')
@@ -37,21 +45,40 @@ export function allowedCaller(req: Request): boolean {
   } catch {
     return false
   }
-  const name = host.split(':')[0]
-  const extra = env('ALLOWED_ORIGINS').split(',').map((s) => s.trim()).filter(Boolean)
-  return (
-    host === new URL(req.url).host ||
-    name === 'localhost' ||
-    name === '127.0.0.1' ||
-    (name.endsWith('.vercel.app') && name.startsWith('mahacharya')) ||
-    extra.includes(host)
-  )
+  const here = new URL(req.url).host
+  if (isLocal(here)) return isLocal(host)
+  const ok = [here, env('VERCEL_PROJECT_PRODUCTION_URL'), env('VERCEL_URL'), env('VERCEL_BRANCH_URL'), ...env('ALLOWED_ORIGINS').split(',')]
+    .map((h) => h.trim())
+    .filter(Boolean)
+  return !isLocal(host) && ok.includes(host)
+}
+
+// Recent paid calls per caller, kept in this server instance's memory.
+const hits = new Map<string, number[]>()
+
+/**
+ * True when a caller has made too many paid calls in the last minute: `perIp` from one
+ * address (Vercel sets x-real-ip itself, so it can't be faked) and ten times that from
+ * everyone together. Cached audio never reaches the function, so it doesn't count.
+ */
+export function tooMany(req: Request, kind: string, perIp: number): boolean {
+  const now = Date.now()
+  if (hits.size > 5000) hits.clear()
+  const ip = (req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',')[0] || 'unknown').trim()
+  const over = (key: string, limit: number) => {
+    const recent = (hits.get(key) ?? []).filter((t) => now - t < 60_000)
+    const full = recent.length >= limit
+    if (!full) recent.push(now)
+    hits.set(key, recent)
+    return full
+  }
+  return over(`${kind}:${ip}`, perIp) || over(`${kind}:*`, perIp * 10)
 }
 
 export function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
   })
 }
 

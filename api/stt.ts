@@ -1,4 +1,4 @@
-import { allowedCaller, env, json, localeOf, sarvamError, sarvamKey } from './_lib.js'
+import { allowedCaller, env, json, localeOf, sarvamError, sarvamKey, tooMany } from './_lib.js'
 
 /**
  * The child's answer: POST /api/stt?lang=hi&hints=["…"] with the recorded audio as the body
@@ -14,10 +14,14 @@ export async function POST(req: Request): Promise<Response> {
 
   const url = new URL(req.url)
   const locale = localeOf(url.searchParams.get('lang'))
-  if (!locale) return json({ error: 'bad-request' }, 400)
+  const type = (req.headers.get('content-type') || '').split(';')[0].trim()
+  if (!locale || !/^(audio|video)\/(webm|mp4|ogg|wav|x-m4a|aac|mpeg)$/.test(type)) return json({ error: 'bad-request' }, 400)
+  // The app records at most 15 seconds (well under 1 MB); refuse anything bigger before reading it.
+  if (Number(req.headers.get('content-length') || 0) > 1_000_000) return json({ error: 'too-long' }, 413)
+  if (tooMany(req, 'stt', 40)) return json({ error: 'busy' }, 429)
   const audio = await req.arrayBuffer()
   if (audio.byteLength < 200) return json({ transcript: '' })
-  if (audio.byteLength > 3_000_000) return json({ error: 'too-long' }, 413) // about a minute; answers are a few seconds
+  if (audio.byteLength > 1_000_000) return json({ error: 'too-long' }, 413)
 
   let hints: string[] = []
   try {
@@ -27,8 +31,7 @@ export async function POST(req: Request): Promise<Response> {
     /* no hints */
   }
 
-  const type = (req.headers.get('content-type') || 'audio/webm').split(';')[0]
-  const ext = type.includes('mp4') || type.includes('aac') ? 'm4a' : type.includes('ogg') ? 'ogg' : type.includes('wav') ? 'wav' : 'webm'
+  const ext = type.includes('mp4') || type.includes('aac') ? 'm4a' : type.includes('ogg') ? 'ogg' : type.includes('wav') ? 'wav' : type.includes('mpeg') ? 'mp3' : 'webm'
   const form = new FormData()
   form.append('file', new Blob([audio], { type }), `answer.${ext}`)
   form.append('model', env('SARVAM_STT_MODEL') || 'saaras:v4')

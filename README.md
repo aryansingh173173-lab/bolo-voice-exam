@@ -83,6 +83,8 @@ Mahacharya Ji's voice and listening can run on [Sarvam AI](https://www.sarvam.ai
 
 That's all. The app asks `/api/voice` when it opens; if Sarvam is set up it uses it, otherwise it keeps the browser's voice.
 
+**Keeping the key safe.** The key is only on Vercel's server, saved as a Secret (no one can read it back, not even in the dashboard). It is never sent to the browser, it is not in the code or on GitHub, and the server files themselves can't be downloaded. The functions only answer the site's own pages, check the size of every request, and limit how many paid calls one visitor can make per minute. Sarvam credit is prepaid, so with auto top-up off, the most anyone could ever spend is what's left in the account. If the key ever leaks, revoke it at [indus.sarvam.ai/key-management](https://indus.sarvam.ai/key-management) and add a new one in Vercel.
+
 | Server function | What it does |
 | --- | --- |
 | `api/voice.ts` | Tells the app whether Sarvam is set up |

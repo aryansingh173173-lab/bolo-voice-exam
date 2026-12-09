@@ -1,4 +1,4 @@
-import { allowedCaller, json, localeOf, sarvamError, sarvamKey, ttsSettings } from './_lib.js'
+import { allowedCaller, json, localeOf, sarvamError, sarvamKey, tooMany, ttsSettings } from './_lib.js'
 
 /**
  * Mahacharya Ji's voice: GET /api/tts?lang=hi&v=<voice tag>&text=... returns MP3 from Sarvam Bulbul.
@@ -14,7 +14,10 @@ export async function GET(req: Request): Promise<Response> {
   const url = new URL(req.url)
   const locale = localeOf(url.searchParams.get('lang'))
   const text = (url.searchParams.get('text') ?? '').trim()
-  if (!locale || !text || text.length > 600) return json({ error: 'bad-request' }, 400)
+  // Mahacharya's longest sentence is about 250 characters; anything far longer isn't from the quiz.
+  if (!locale || !text || text.length > 500) return json({ error: 'bad-request' }, 400)
+  // A class of 40 on one school connection fits well inside this; cached sentences don't count.
+  if (tooMany(req, 'tts', 120)) return json({ error: 'busy' }, 429)
 
   const t = ttsSettings()
   const r = await fetch('https://api.sarvam.ai/text-to-speech', {
@@ -45,6 +48,7 @@ export async function GET(req: Request): Promise<Response> {
       'content-type': 'audio/mpeg',
       // Browsers keep it a week; Vercel's CDN a year (the voice tag in the URL changes if the voice does).
       'cache-control': 'public, max-age=604800, s-maxage=31536000, immutable',
+      'x-content-type-options': 'nosniff',
     },
   })
 }
