@@ -6,14 +6,15 @@ import { SUBJECT_TEXT, UI_TEXT, num } from '../lib/i18n'
 import type { ExamRunner, RunnerState } from '../lib/runner'
 import { evaluate } from '../voice/match'
 import { matchGrade, matchSubject, SUBJECT_ORDER } from '../voice/choose'
-import { MAHACHARYA_NAME, Mahacharya, type Mood } from '../components/Mahacharya'
+import { Acharya, type Mood } from '../components/Acharya'
+import { ACHARYA, faceOf, teacherOf } from '../content/acharyas'
 import { Check, Close, Mic, Repeat, Skip, SubjectIcon } from '../components/Icons'
 
 const GRADE_HUES = ['#FF7A59', '#FFB020', '#3DBE6B', '#2FA4E7', '#9B6BFF']
 
 /**
- * The talking room. Mahacharya Ji asks for the class, then the subject, then
- * five questions. The child answers by speaking; the big button in the middle
+ * The talking room. Mahacharya Ji asks for the class, then the subject, then hands over:
+ * the subject's Acharya (his photo turns over to theirs) asks five questions. The child answers by speaking; the big button in the middle
  * of the bottom bar is the only control they need.
  */
 export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lang: Lang; onExit: () => void; onDone: () => void }) {
@@ -148,7 +149,18 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
         <div className="duo">
           <div className="duo-row">
             <div className="lead-wrap">
-              <Mahacharya mood={lead} level={(now) => runner.level(now)} className="lead" title={MAHACHARYA_NAME[lang]} />
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={s.who}
+                  initial={{ rotateY: -90, opacity: 0 }}
+                  animate={{ rotateY: 0, opacity: 1 }}
+                  exit={{ rotateY: 90, opacity: 0 }}
+                  transition={{ duration: 0.32, ease: 'easeInOut' }}
+                  style={{ transformPerspective: 900 }}
+                >
+                  <Acharya who={s.who} mood={lead} level={(now) => runner.level(now)} className="lead" title={ACHARYA[s.who].name[lang]} />
+                </motion.div>
+              </AnimatePresence>
               {s.phase === 'listening' && <Ears level={(now) => runner.level(now)} />}
             </div>
           </div>
@@ -211,6 +223,8 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
                     <span className="face">
                       <SubjectIcon subject={id} size={38} />
                     </span>
+                    {/* Who teaches it: Mahacharya Ji takes the child to this Acharya. */}
+                    <img className="tface" src={faceOf(teacherOf(id).id)} alt="" draggable={false} />
                     <span className="sname">{SUBJECT_TEXT[id][lang].name}</span>
                   </motion.button>
                 )

@@ -8,18 +8,28 @@ declare const process: { env: Record<string, string | undefined> }
 export const env = (name: string) => process.env[name]?.trim() || ''
 export const sarvamKey = () => env('SARVAM_API_KEY')
 
+/** Own keys only: "constructor" or "toString" must not count as a language or an Acharya. */
+const has = <T extends object>(o: T, k: string | null): k is Extract<keyof T, string> => k !== null && Object.prototype.hasOwnProperty.call(o, k)
+
 const LOCALES = { en: 'en-IN', hi: 'hi-IN', bn: 'bn-IN' } as const
-export const localeOf = (lang: string | null): string | null =>
-  lang && lang in LOCALES ? LOCALES[lang as keyof typeof LOCALES] : null
+export const localeOf = (lang: string | null): string | null => (has(LOCALES, lang) ? LOCALES[lang] : null)
 
 /**
- * The Sarvam voice for each language. Mahacharya Ji teaches in all three, so it is the
- * same man's voice (Bulbul v3 voices speak every Indian language). Override with
- * SARVAM_SPEAKER_EN / _HI / _BN (or SARVAM_SPEAKER for all), SARVAM_TTS_MODEL and SARVAM_PACE.
+ * Each Acharya's Sarvam Bulbul v3 voice (every v3 voice speaks all the Indian languages).
+ * Mahacharya Ji keeps his man's voice in all three languages; the women have women's
+ * voices. Override one with SARVAM_SPEAKER_<ID> (SARVAM_SPEAKER_MEERA=…), or Mahacharya
+ * Ji's per language with SARVAM_SPEAKER_EN / _HI / _BN (or SARVAM_SPEAKER).
  */
-const DEFAULT_SPEAKER = { en: 'shubh', hi: 'shubh', bn: 'shubh' } as const
-export const speakerFor = (lang: keyof typeof DEFAULT_SPEAKER) =>
-  env(`SARVAM_SPEAKER_${lang.toUpperCase()}`) || env('SARVAM_SPEAKER') || DEFAULT_SPEAKER[lang]
+export const VOICES = { mahacharya: 'shubh', meera: 'roopa', tapan: 'ratan', dev: 'dev', ananya: 'priya' } as const
+export type Who = keyof typeof VOICES
+
+/** The Acharya a request asks for: none means Mahacharya Ji; anything unknown is refused (null). */
+export const whoOf = (who: string | null): Who | null => (who === null || who === '' ? 'mahacharya' : has(VOICES, who) ? who : null)
+
+export const speakerFor = (lang: 'en' | 'hi' | 'bn', who: Who = 'mahacharya') =>
+  env(`SARVAM_SPEAKER_${who.toUpperCase()}`) ||
+  (who === 'mahacharya' ? env(`SARVAM_SPEAKER_${lang.toUpperCase()}`) || env('SARVAM_SPEAKER') : '') ||
+  VOICES[who]
 export const ttsSettings = () => ({
   model: env('SARVAM_TTS_MODEL') || 'bulbul:v3',
   pace: Number(env('SARVAM_PACE') || 0.92),
@@ -27,7 +37,8 @@ export const ttsSettings = () => ({
 /** Goes into every audio URL, so changing any voice never replays old cached audio. */
 export const voiceTag = () => {
   const t = ttsSettings()
-  return `${t.model}.${speakerFor('en')}.${speakerFor('hi')}.${speakerFor('bn')}.${t.pace}`.replace(/[^a-z0-9.]/gi, '')
+  const others = (Object.keys(VOICES) as Who[]).filter((w) => w !== 'mahacharya').map((w) => speakerFor('en', w))
+  return [t.model, speakerFor('en'), speakerFor('hi'), speakerFor('bn'), ...others, t.pace].join('.').replace(/[^a-z0-9.]/gi, '')
 }
 
 const isLocal = (host: string) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)

@@ -8,7 +8,7 @@ Reads:
 
 Writes to public/:
   acharyas/<id>.webp            4:5 portrait cards, all framed alike (head near the top, waist at the bottom)
-  acharyas/mahacharya-face.webp square head shot for round avatars
+  acharyas/<id>-face.webp       square head shots for round avatars (subject tiles, the brand)
   icon-512.png, icon-192.png, icon-maskable-512.png, apple-touch-icon.png, favicon.png
 
 Needs Pillow. The crop boxes below are placed for these particular photos; a new
@@ -30,6 +30,7 @@ MAHACHARYA_CARD = (316, 71, 701, 552)  # his face about a third of the width, li
 MAHACHARYA_HEAD = (373, 50, 643, 320)  # square, cloth to chin
 MAHACHARYA_ICON = (333, 20, 683, 370)  # square with room for the maskable safe zone
 HELPER_CARD = (0, 0, 1024, 1280)
+HELPER_HEAD = (222, 40, 802, 620)  # square, head cloth to chin
 
 HELPERS = ['meera', 'tapan', 'dev', 'ananya']
 
@@ -49,6 +50,7 @@ def main():
     for name in HELPERS:
         img = Image.open(ASSETS / 'acharyas' / f'{name}.jpg').convert('RGB')
         save_webp(img.crop(HELPER_CARD).resize(CARD, Image.LANCZOS), OUT / f'{name}.webp', 78)
+        save_webp(img.crop(HELPER_HEAD).resize((256, 256), Image.LANCZOS), OUT / f'{name}-face.webp', 80)
 
     # App icons: his real face. The OS rounds the corners; the maskable one keeps
     # the face inside the central safe circle.

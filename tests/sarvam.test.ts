@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { allowedCaller, localeOf, tooMany } from '../api/_lib'
+import { allowedCaller, localeOf, speakerFor, tooMany, voiceTag, whoOf } from '../api/_lib'
+import { ACHARYA, MEET, teacherOf } from '../src/content/acharyas'
+import { SUBJECT_TEXT } from '../src/lib/i18n'
 import { answerHints, gradeHints, subjectHints } from '../src/voice/hints'
 import { splitSentences } from '../src/voice/speaker'
 import { AGENT } from '../src/lib/i18n'
@@ -35,6 +37,40 @@ describe('who may spend the Sarvam credits', () => {
     expect(localeOf('en')).toBe('en-IN')
     expect(localeOf('ta')).toBeNull()
     expect(localeOf(null)).toBeNull()
+    expect(localeOf('constructor')).toBeNull()
+  })
+})
+
+describe('the Acharyas and their voices', () => {
+  it('has one Acharya per subject, Mahacharya Ji for general knowledge', () => {
+    expect(new Set(MEET.map((a) => a.subject)).size).toBe(5)
+    expect(teacherOf('gk').id).toBe('mahacharya')
+    expect(teacherOf('maths').id).toBe('tapan')
+    expect(teacherOf('physics').id).toBe('dev')
+    expect(teacherOf('chemistry').id).toBe('meera')
+    expect(teacherOf('biology').id).toBe('ananya')
+    expect(MEET.filter((a) => a.female).map((a) => a.id)).toEqual(['meera', 'ananya'])
+  })
+  it('gives each Acharya a voice and refuses unknown ones', () => {
+    expect(whoOf(null)).toBe('mahacharya')
+    expect(whoOf('')).toBe('mahacharya')
+    expect(whoOf('meera')).toBe('meera')
+    expect(whoOf('nobody')).toBeNull()
+    expect(whoOf('constructor')).toBeNull()
+    expect(whoOf('__proto__')).toBeNull()
+    expect(speakerFor('bn')).toBe('shubh')
+    expect(new Set(MEET.map((a) => speakerFor('hi', a.id))).size).toBe(5)
+    expect(voiceTag()).toMatch(/^bulbulv3(\.[a-z]+){7}\.0\.92$/)
+  })
+  it('hands over in words that fit each Acharya', () => {
+    const tapan = ACHARYA.tapan
+    const meera = ACHARYA.meera
+    expect(AGENT.handover('hi', tapan.name.hi, SUBJECT_TEXT.maths.hi.name, false)).toBe('अब सवाल तपन आचार्य पूछेंगे। गणित उनका विषय है।')
+    expect(AGENT.handover('hi', meera.name.hi, SUBJECT_TEXT.chemistry.hi.name, true)).toBe('अब सवाल मीरा आचार्य पूछेंगी। रसायन उनका विषय है।')
+    expect(AGENT.handover('en', meera.name.en, 'Chemistry', true)).toBe('Now Meera Acharya will ask the questions. Chemistry is her subject.')
+    expect(AGENT.brief('hi', '5', false, true)).toContain('पूछूँगी')
+    expect(AGENT.brief('hi', '5', false, false)).toContain('पूछूँगा')
+    expect(AGENT.sayAgain('hi', true)).toContain('पाई')
   })
 })
 
@@ -55,6 +91,7 @@ describe('limits on paid calls', () => {
         if (q.explain) lines.push(AGENT.why[lang] + ' ' + q.explain[lang])
       }
       lines.push(AGENT.brief(lang, '5', true), AGENT.askGrade[lang], AGENT.wait[lang])
+      for (const a of MEET) lines.push(AGENT.handover(lang, a.name[lang], SUBJECT_TEXT[a.subject][lang].name, a.female) + ' ' + AGENT.iAm(lang, a.name[lang]))
     }
     const longest = Math.max(...lines.flatMap((l) => splitSentences(l)).map((s) => s.length))
     expect(longest).toBeLessThanOrEqual(500)

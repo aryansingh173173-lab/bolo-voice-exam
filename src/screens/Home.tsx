@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { AnimatePresence, motion } from 'motion/react'
 import { LANGS, type Lang } from '../content/types'
 import { hueOf } from '../content/session'
-import { MEET, TEAM, photoOf, type Acharya, type AcharyaId } from '../content/acharyas'
+import { MEET, TEAM, photoOf, type Acharya as AcharyaInfo, type AcharyaId } from '../content/acharyas'
 import { LANG_NAMES, UI_TEXT } from '../lib/i18n'
-import { Mahacharya } from '../components/Mahacharya'
+import { Acharya } from '../components/Acharya'
 import { Close, Info, Mic, SpeakerOff, SubjectIcon } from '../components/Icons'
 
 const GLYPH: Record<Lang, string> = { en: 'Aa', hi: 'अ', bn: 'অ' }
@@ -25,9 +25,10 @@ const FAN = [
 
 /**
  * The landing screen. Real people, not drawings: Mahacharya Ji (his own photo) in the
- * middle, the one who teaches, and four Acharyas around him (two women, two men) in the
- * same head cloth and Karmyog polo, each in their own colour. He greets the child in
- * English, Hindi and Bangla in turn. Touching him or the big button starts the spoken
+ * middle, the guide, and four Acharyas around him (two women, two men) in the same head
+ * cloth and Karmyog polo, each in their own colour. There are five subjects and five
+ * Acharyas: each teaches one (the badge on their photo), Mahacharya Ji General
+ * knowledge. He greets the child in English, Hindi and Bangla in turn. Touching him or the big button starts the spoken
  * quiz; each language button starts it in that language. Below the first screen, a card
  * for each Acharya says what they do.
  */
@@ -78,7 +79,7 @@ export function Home({
     team.current?.style.setProperty('--py', '0')
   }
 
-  const tap = (a: Acharya) => {
+  const tap = (a: AcharyaInfo) => {
     if (a.id === 'mahacharya') return onStart(lang)
     document.getElementById(`ac-${a.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     setSpot(a.id)
@@ -90,7 +91,7 @@ export function Home({
       <header className="bar">
         <div className="brand">
           <span className="brand-face">
-            <Mahacharya crop="face" />
+            <Acharya crop="face" />
           </span>
           <span className="brand-name">Mahacharya</span>
         </div>
@@ -139,15 +140,11 @@ export function Home({
                   </span>
                   {main && <i className="sheen" />}
                   <span className="tplate">{a.name[lang]}</span>
-                  {!main && (
-                    <span className="tsubj">
-                      {a.subjects.map((s) => (
-                        <i key={s} style={{ ['--hue' as string]: hueOf(s) } as CSSProperties}>
-                          <SubjectIcon subject={s} size={13} />
-                        </i>
-                      ))}
-                    </span>
-                  )}
+                  <span className="tsubj">
+                    <i style={{ ['--hue' as string]: hueOf(a.subject) } as CSSProperties}>
+                      <SubjectIcon subject={a.subject} size={13} />
+                    </i>
+                  </span>
                 </span>
               </motion.button>
             )
@@ -220,11 +217,9 @@ export function Home({
                 <h3>{a.name[lang]}</h3>
                 <p className="mabout">{a.about[lang]}</p>
                 <p className="msubj" aria-hidden="true">
-                  {a.subjects.map((s) => (
-                    <i key={s} style={{ ['--hue' as string]: hueOf(s) } as CSSProperties}>
-                      <SubjectIcon subject={s} size={14} />
-                    </i>
-                  ))}
+                  <i style={{ ['--hue' as string]: hueOf(a.subject) } as CSSProperties}>
+                    <SubjectIcon subject={a.subject} size={14} />
+                  </i>
                 </p>
               </div>
             </motion.article>

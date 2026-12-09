@@ -5,10 +5,11 @@ import { hueOf } from '../content/session'
 import { SUBJECT_TEXT, UI_TEXT, num, praiseLevel } from '../lib/i18n'
 import type { ExamRunner } from '../lib/runner'
 import { SUBJECT_ORDER } from '../voice/choose'
-import { MAHACHARYA_NAME, Mahacharya } from '../components/Mahacharya'
+import { Acharya } from '../components/Acharya'
+import { teacherOf } from '../content/acharyas'
 import { Check, Close, Cross, Repeat, Sparkle, Star, SubjectIcon } from '../components/Icons'
 
-/** The end: a star for every right answer, Mahacharya Ji pleased, and the answers to look back at. */
+/** The end: a star for every right answer, the subject's Acharya pleased, and the answers to look back at. */
 export function Results({
   runner,
   lang,
@@ -60,7 +61,7 @@ export function Results({
                 <Sparkle size={20 + (i % 3) * 6} />
               </motion.span>
             ))}
-          <Mahacharya mood={good ? 'happy' : 'kind'} level={(now) => runner.level(now)} className="r-lead" title={MAHACHARYA_NAME[lang]} />
+          <Acharya who={teacherOf(subject).id} mood={good ? 'happy' : 'kind'} level={(now) => runner.level(now)} className="r-lead" title={teacherOf(subject).name[lang]} />
         </div>
 
         <div className="stars" aria-label={t.scoreOf(num(correct, lang), num(total, lang))}>

@@ -57,12 +57,12 @@ input { font: inherit; color: inherit; }
 .talk-btn .r2 { animation-delay: 1.2s; }
 @keyframes ring { from { transform: scale(1); opacity: 0.9; } to { transform: scale(1.75); opacity: 0; } }
 
-/* ---------- Mahacharya Ji (his photo, src/components/Mahacharya.tsx) ---------- */
-/* Framed like a teacher on a video call: the frame glows with his voice (--lv), green while he listens. */
+/* ---------- the Acharya talking (photo, src/components/Acharya.tsx) ---------- */
+/* Framed like a teacher on a video call: the frame glows in the Acharya's colour (--c) with their voice (--lv), green while they listen. */
 .guru { position: relative; transition: transform 0.4s; }
 .guru-face { display: block; width: 100%; height: 100%; object-fit: cover; }
-.guru .halo { position: absolute; inset: -16%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 200, 80, 0.7), rgba(255, 200, 80, 0)); opacity: calc(0.25 + var(--lv, 0) * 0.9); transform: scale(calc(0.92 + var(--lv, 0) * 0.16)); pointer-events: none; }
-.guru .frame { position: relative; overflow: hidden; aspect-ratio: 4 / 5; border-radius: 22px; border: 4px solid #fff; background: #e9dcc8; scale: calc(1 + var(--lv, 0) * 0.012); box-shadow: 0 0 0 calc(var(--lv, 0) * 9px) rgba(255, 176, 32, 0.55), 0 14px 30px rgba(120, 70, 20, 0.22); transition: transform 0.5s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.3s; }
+.guru .halo { position: absolute; inset: -16%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c, #ffc850) 55%, transparent), transparent); opacity: calc(0.25 + var(--lv, 0) * 0.9); transform: scale(calc(0.92 + var(--lv, 0) * 0.16)); pointer-events: none; }
+.guru .frame { position: relative; overflow: hidden; aspect-ratio: 4 / 5; border-radius: 22px; border: 4px solid #fff; background: #e9dcc8; scale: calc(1 + var(--lv, 0) * 0.012); box-shadow: 0 0 0 calc(var(--lv, 0) * 9px) color-mix(in srgb, var(--c, #ffb020) 60%, transparent), 0 14px 30px rgba(120, 70, 20, 0.22); transition: transform 0.5s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.3s; }
 .guru .frame img { display: block; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 28%; animation: kb 18s ease-in-out infinite alternate; }
 .guru .plate { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 16px); padding: 3px 11px 4px 8px; border-radius: 999px; background: rgba(30, 20, 10, 0.55); color: #fff; font-weight: 700; font-size: 14px; line-height: 1.1; white-space: nowrap; overflow: hidden; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .plate .bars { flex: none; display: flex; align-items: center; gap: 2px; height: 14px; }
@@ -192,6 +192,8 @@ input { font: inherit; color: inherit; }
 .tile.subject { width: 108px; padding: 10px 6px 12px; border-radius: 22px; display: flex; flex-direction: column; align-items: center; gap: 6px; background: #fff; border: 3px solid color-mix(in srgb, var(--c) 40%, #fff); box-shadow: 0 5px 0 color-mix(in srgb, var(--c) 45%, #fff); }
 .tile .face { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; color: #fff; background: var(--c); box-shadow: inset -6px -8px 0 rgba(0, 0, 0, 0.1); }
 .tile .sname { font-weight: 700; font-size: 16px; line-height: 1.15; text-align: center; }
+/* The Acharya who teaches the subject, on the tile's corner. */
+.tile .tface { position: absolute; top: -10px; right: -8px; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 3px solid #fff; background: #e9dcc8; box-shadow: 0 3px 8px rgba(45, 35, 64, 0.2); }
 .tile.hint { outline: 4px dashed var(--c); outline-offset: 4px; }
 .tile.picked { outline: 5px solid var(--c); outline-offset: 4px; }
 
@@ -302,6 +304,7 @@ input { font: inherit; color: inherit; }
   .tile.subject { padding: 8px 4px 9px; gap: 4px; }
   .tile .face { width: 58px; height: 58px; }
   .tile .sname { font-size: 15px; }
+  .tile .tface { width: 34px; height: 34px; top: -9px; right: -6px; border-width: 2px; }
   .tile.grade { width: 58px; height: 68px; font-size: 34px; }
   .question { font-size: 22px; }
   .say { font-size: 17px; }

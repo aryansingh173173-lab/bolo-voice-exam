@@ -1,12 +1,13 @@
 import type { SubjectId, Tri } from './types'
 
 /**
- * The Acharyas on the home page. Mahacharya Ji (his real photo) is the only one who
- * teaches: he asks every question and listens to every answer. The four around him
- * are characters made for the app (photos generated to match his look: the same
- * wrapped head cloth and Karmyog polo, each in their own colour); each one looks
- * after one kind of question. Photos are public/acharyas/<id>.webp, made by
- * scripts/acharya_photos.py from assets/.
+ * The five Acharyas, one per subject. Mahacharya Ji (his real photo) is the guide: he
+ * greets the child, asks the class and the subject, then hands over to that subject's
+ * Acharya, who asks the questions in their own voice. He teaches General knowledge
+ * himself. The other four are characters made for the app (photos generated to match
+ * his look: the same wrapped head cloth and Karmyog polo, each in their own colour).
+ * Photos are public/acharyas/<id>.webp, made by scripts/acharya_photos.py from assets/.
+ * Their Sarvam voices are in api/_lib.ts (VOICES).
  */
 export type AcharyaId = 'mahacharya' | 'meera' | 'tapan' | 'dev' | 'ananya'
 
@@ -17,73 +18,83 @@ export interface Acharya {
   about: Tri
   /** Their polo and head-cloth colour. */
   colour: string
-  subjects: SubjectId[]
+  /** The subject they teach. */
+  subject: SubjectId
+  /** For Hindi verbs ("पूछूँगी") and he/she in English. */
+  female: boolean
 }
 
 const MAHACHARYA: Acharya = {
   id: 'mahacharya',
   name: { en: 'Mahacharya Ji', hi: 'महाचार्य जी', bn: 'মহাচার্য জি' },
-  role: { en: 'Teaches every child', hi: 'हर बच्चे को पढ़ाते हैं', bn: 'প্রত্যেক শিশুকে পড়ান' },
+  role: { en: 'Guide · General knowledge', hi: 'मार्गदर्शक · सामान्य ज्ञान', bn: 'পথপ্রদর্শক · সাধারণ জ্ঞান' },
   about: {
-    en: "He asks every question and listens to every answer, in English, Hindi or Bangla. Patient when you're stuck, delighted when you're right. Touch the big button and talk to him.",
-    hi: 'हर सवाल वही पूछते हैं और हर जवाब ध्यान से सुनते हैं, अंग्रेज़ी, हिंदी या बांग्ला में। अटकने पर धीरज रखते हैं, सही जवाब पर खुश हो जाते हैं। बड़ा बटन दबाओ और उनसे बात करो।',
-    bn: 'প্রতিটি প্রশ্ন উনিই করেন, প্রতিটি উত্তর মন দিয়ে শোনেন, ইংরেজি, হিন্দি বা বাংলায়। আটকে গেলে ধৈর্য ধরেন, ঠিক উত্তরে খুশি হন। বড় বোতামটা ছুঁয়ে ওঁর সঙ্গে কথা বলো।',
+    en: 'He welcomes every child, asks your class and your subject, and takes you to the right Acharya. General knowledge he teaches himself: festivals, rivers, maps and the heroes of India.',
+    hi: 'हर बच्चे का स्वागत वही करते हैं, कक्षा और विषय पूछते हैं, और सही आचार्य के पास ले जाते हैं। सामान्य ज्ञान वे ख़ुद पढ़ाते हैं: त्योहार, नदियाँ, नक्शे और भारत के नायक।',
+    bn: 'প্রত্যেক শিশুকে উনিই স্বাগত জানান, ক্লাস আর বিষয় জিজ্ঞেস করেন, তারপর ঠিক আচার্যের কাছে নিয়ে যান। সাধারণ জ্ঞান উনি নিজেই পড়ান: উৎসব, নদী, মানচিত্র আর ভারতের বীরদের কথা।',
   },
   colour: '#F2B01E',
-  subjects: ['maths', 'physics', 'chemistry', 'biology', 'gk'],
+  subject: 'gk',
+  female: false,
 }
 
 const MEERA: Acharya = {
   id: 'meera',
   name: { en: 'Meera Acharya', hi: 'मीरा आचार्य', bn: 'মীরা আচার্য' },
-  role: { en: 'Stories & the world', hi: 'कहानियाँ और दुनिया', bn: 'গল্প আর পৃথিবী' },
+  role: { en: 'Chemistry', hi: 'रसायन', bn: 'রসায়ন' },
   about: {
-    en: "The Gunakul's librarian and storyteller. Festivals, rivers, maps and heroes: she gathers the general knowledge questions, with a story for each one.",
-    hi: 'गुणकुल की लाइब्रेरियन और कहानीकार। त्योहार, नदियाँ, नक्शे और नायक: सामान्य ज्ञान के सवाल वही जुटाती हैं, हर सवाल के साथ एक कहानी।',
-    bn: 'গুণকুলের গ্রন্থাগারিক আর গল্পকথক। উৎসব, নদী, মানচিত্র আর বীরদের কথা: সাধারণ জ্ঞানের প্রশ্নগুলো উনিই জোগাড় করেন, প্রতিটার সঙ্গে একটা গল্প।',
+    en: "Runs the Gunakul's kitchen lab. Lemon that fizzes with soda, ice that melts, milk that turns to curd: she shows how things change, safely.",
+    hi: 'गुणकुल की रसोई-प्रयोगशाला चलाती हैं। सोडा से झाग देता नींबू, पिघलती बर्फ़, दही बनता दूध: वे सुरक्षित तरीके से दिखाती हैं कि चीज़ें कैसे बदलती हैं।',
+    bn: 'গুণকুলের রান্নাঘর-ল্যাব চালান। সোডায় বুদবুদ তোলা লেবু, গলে যাওয়া বরফ, দই হয়ে যাওয়া দুধ: নিরাপদে দেখান জিনিস কীভাবে বদলায়।',
   },
   colour: '#8A2335',
-  subjects: ['gk'],
+  subject: 'chemistry',
+  female: true,
 }
 
 const TAPAN: Acharya = {
   id: 'tapan',
   name: { en: 'Tapan Acharya', hi: 'तपन आचार्य', bn: 'তপন আচার্য' },
-  role: { en: 'Numbers & puzzles', hi: 'अंक और पहेलियाँ', bn: 'সংখ্যা আর ধাঁধা' },
+  role: { en: 'Maths', hi: 'गणित', bn: 'গণিত' },
   about: {
-    en: 'Taught maths in village schools for thirty years. He turns sums into games with tamarind seeds, market prices and cricket scores, and checks every maths question.',
-    hi: 'तीस साल गाँव के स्कूलों में गणित पढ़ाया। इमली के बीज, बाज़ार के दाम और क्रिकेट के स्कोर से जोड़-घटाव को खेल बना देते हैं, और गणित का हर सवाल जाँचते हैं।',
-    bn: 'তিরিশ বছর গ্রামের স্কুলে অঙ্ক শিখিয়েছেন। তেঁতুলের বিচি, বাজারের দাম আর ক্রিকেটের স্কোর দিয়ে অঙ্ককে খেলা বানিয়ে ফেলেন, আর অঙ্কের প্রতিটা প্রশ্ন যাচাই করেন।',
+    en: 'Taught maths in village schools for thirty years. He turns sums into games with tamarind seeds, market prices and cricket scores.',
+    hi: 'तीस साल गाँव के स्कूलों में गणित पढ़ाया। इमली के बीज, बाज़ार के दाम और क्रिकेट के स्कोर से जोड़-घटाव को खेल बना देते हैं।',
+    bn: 'তিরিশ বছর গ্রামের স্কুলে অঙ্ক শিখিয়েছেন। তেঁতুলের বিচি, বাজারের দাম আর ক্রিকেটের স্কোর দিয়ে অঙ্ককে খেলা বানিয়ে ফেলেন।',
   },
   colour: '#EE7A1E',
-  subjects: ['maths'],
+  subject: 'maths',
+  female: false,
 }
 
 const DEV: Acharya = {
   id: 'dev',
   name: { en: 'Dev Acharya', hi: 'देव आचार्य', bn: 'দেব আচার্য' },
-  role: { en: 'Science lab', hi: 'विज्ञान प्रयोगशाला', bn: 'বিজ্ঞানের ল্যাব' },
+  role: { en: 'Physics', hi: 'भौतिकी', bn: 'পদার্থবিদ্যা' },
   about: {
-    en: "An engineer who came home to teach. Magnets, mirrors, ice and steam: he shows how things work with what's in the kitchen, and tries out every physics and chemistry question.",
-    hi: 'इंजीनियर, जो पढ़ाने के लिए घर लौट आए। चुंबक, दर्पण, बर्फ़ और भाप: रसोई की चीज़ों से दिखाते हैं कि चीज़ें कैसे काम करती हैं, और भौतिकी व रसायन का हर सवाल परखते हैं।',
-    bn: 'ইঞ্জিনিয়ার, পড়াতে ঘরে ফিরে এসেছেন। চুম্বক, আয়না, বরফ আর বাষ্প: রান্নাঘরের জিনিস দিয়েই দেখান সব কীভাবে কাজ করে, আর পদার্থবিদ্যা ও রসায়নের প্রতিটা প্রশ্ন পরখ করেন।',
+    en: "An engineer who came home to teach. Magnets, mirrors, light and sound: he shows how things move and work with what's in the kitchen.",
+    hi: 'इंजीनियर, जो पढ़ाने के लिए घर लौट आए। चुंबक, दर्पण, रोशनी और आवाज़: रसोई की चीज़ों से दिखाते हैं कि चीज़ें कैसे चलती और काम करती हैं।',
+    bn: 'ইঞ্জিনিয়ার, পড়াতে ঘরে ফিরে এসেছেন। চুম্বক, আয়না, আলো আর শব্দ: রান্নাঘরের জিনিস দিয়েই দেখান সব কীভাবে চলে আর কাজ করে।',
   },
   colour: '#2150D4',
-  subjects: ['physics', 'chemistry'],
+  subject: 'physics',
+  female: false,
 }
 
 const ANANYA: Acharya = {
   id: 'ananya',
   name: { en: 'Ananya Acharya', hi: 'अनन्या आचार्य', bn: 'অনন্যা আচার্য' },
-  role: { en: 'Plants & animals', hi: 'पेड़-पौधे और जीव', bn: 'গাছপালা আর প্রাণী' },
+  role: { en: 'Biology', hi: 'जीव विज्ञान', bn: 'জীববিদ্যা' },
   about: {
-    en: 'Looks after the Gunakul garden and fish pond. She knows every bird call, seed and leaf, and brings Mahacharya Ji the questions about living things.',
-    hi: 'गुणकुल के बगीचे और मछली-तालाब की देखभाल करती हैं। हर चिड़िया की आवाज़, हर बीज और पत्ती पहचानती हैं, और जीवों के सवाल महाचार्य जी तक लाती हैं।',
-    bn: 'গুণকুলের বাগান আর মাছের পুকুর দেখাশোনা করেন। প্রতিটা পাখির ডাক, বীজ আর পাতা চেনেন, আর জীবজগতের প্রশ্নগুলো মহাচার্য জির কাছে নিয়ে আসেন।',
+    en: 'Looks after the Gunakul garden and fish pond. She knows every bird call, seed and leaf, and how living things grow, eat and breathe.',
+    hi: 'गुणकुल के बगीचे और मछली-तालाब की देखभाल करती हैं। हर चिड़िया की आवाज़, हर बीज और पत्ती पहचानती हैं, और जानती हैं कि जीव कैसे बढ़ते, खाते और साँस लेते हैं।',
+    bn: 'গুণকুলের বাগান আর মাছের পুকুর দেখাশোনা করেন। প্রতিটা পাখির ডাক, বীজ আর পাতা চেনেন, আর জানেন জীবেরা কীভাবে বাড়ে, খায় আর শ্বাস নেয়।',
   },
   colour: '#4A8A3B',
-  subjects: ['biology'],
+  subject: 'biology',
+  female: true,
 }
+
+export const ACHARYA: Record<AcharyaId, Acharya> = { mahacharya: MAHACHARYA, meera: MEERA, tapan: TAPAN, dev: DEV, ananya: ANANYA }
 
 /** Left to right on the home page: two women and two men around Mahacharya Ji. */
 export const TEAM: Acharya[] = [MEERA, TAPAN, MAHACHARYA, DEV, ANANYA]
@@ -91,5 +102,8 @@ export const TEAM: Acharya[] = [MEERA, TAPAN, MAHACHARYA, DEV, ANANYA]
 /** Mahacharya Ji first, for the "Meet the Acharyas" cards. */
 export const MEET: Acharya[] = [MAHACHARYA, MEERA, TAPAN, DEV, ANANYA]
 
+/** Who teaches a subject. */
+export const teacherOf = (subject: SubjectId): Acharya => MEET.find((a) => a.subject === subject) ?? MAHACHARYA
+
 export const photoOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}.webp`
-export const MAHACHARYA_FACE = `${import.meta.env.BASE_URL}acharyas/mahacharya-face.webp`
+export const faceOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}-face.webp`

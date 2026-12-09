@@ -8,6 +8,7 @@ import { answerHints, gradeHints, subjectHints } from '../voice/hints'
 import { MicMeter } from '../voice/meter'
 import { sfx } from '../voice/sfx'
 import { AGENT, SUBJECT_TEXT, num, praiseLevel } from './i18n'
+import { ACHARYA, teacherOf, type AcharyaId } from '../content/acharyas'
 
 /**
  * The exam state machine. The questions and the marking are deterministic
@@ -39,6 +40,11 @@ export interface RunnerState {
   step: Step | null
   grade: Grade | null
   subject: SubjectId | null
+  /**
+   * The Acharya on screen and talking: Mahacharya Ji while the class and subject are
+   * chosen, then the subject's Acharya (he keeps General knowledge himself).
+   */
+  who: AcharyaId
 }
 
 type Input =
@@ -52,7 +58,8 @@ class Cancelled extends Error {}
 
 /** What speaks: the browser's own voice (voice/speaker.ts) or Sarvam (voice/cloud.ts). */
 export interface VoiceOut {
-  speak(text: string, lang: Lang): Promise<void>
+  /** `who` picks the Acharya's own voice where the voice service has one. */
+  speak(text: string, lang: Lang, who?: AcharyaId): Promise<void>
   cancel(): void
   unlock(): void
   hasVoice(lang: Lang): boolean
@@ -108,6 +115,7 @@ export class ExamRunner {
       phase: 'ready', index: 0, question: null, interim: '', heard: '', picked: null, verdict: null,
       caption: '', results: [], error: null, tapMode: o.tapMode,
       step: null, grade: o.grade ?? null, subject: o.subject ?? null,
+      who: o.subject ? teacherOf(o.subject).id : 'mahacharya',
     }
     // "Play again" or "Another subject": the child has already been greeted.
     this.greeted = o.grade !== undefined
@@ -135,7 +143,7 @@ export class ExamRunner {
     this.subs.forEach((fn) => fn())
   }
 
-  /** 0..1 loudness for the orb: Mahacharya's voice while speaking, the child's while listening. */
+  /** 0..1 loudness for the glow: the Acharya's voice while speaking, the child's while listening. */
   level(now: number): number {
     const p = this.state.phase
     if (this.speaking && this.o.speaker.level) return 0.3 + Math.min(0.7, this.o.speaker.level() * 1.2)
@@ -262,8 +270,13 @@ export class ExamRunner {
   private async say(text: string, gen: number, caption = true) {
     this.check(gen)
     if (caption) this.set({ caption: text })
-    await this.o.speaker.speak(text, this.o.lang)
+    await this.o.speaker.speak(text, this.o.lang, this.state.who)
     this.check(gen)
+  }
+
+  /** Whether the Acharya talking is a woman (for Hindi verb forms). */
+  private get fem() {
+    return ACHARYA[this.state.who].female
   }
 
   private async loop(from: number) {
@@ -281,10 +294,21 @@ export class ExamRunner {
       const subject = this.state.subject!
       if (!this.questions.length) this.questions = this.o.build(subject, grade)
       if (!this.briefed) {
-        this.set({ phase: 'intro', step: null })
+        // Mahacharya Ji has handed over: the subject's Acharya steps in and says hello.
+        const teacher = teacherOf(subject)
+        const fresh = this.state.who !== teacher.id
+        this.set({ phase: 'intro', step: null, who: teacher.id })
+        if (fresh) {
+          await sleep(700) // the photo turns over to the new Acharya
+          this.check(gen)
+        }
         const known = this.o.grade !== undefined && this.o.subject !== undefined
-        const lead = known ? AGENT.ready(lang, SUBJECT_TEXT[subject][lang].name, num(grade, lang)) + ' ' : ''
-        await this.say(lead + AGENT.brief(lang, num(this.total, lang), mode === 'test'), gen)
+        const lead = known
+          ? AGENT.ready(lang, SUBJECT_TEXT[subject][lang].name, num(grade, lang)) + ' '
+          : fresh
+            ? AGENT.iAm(lang, teacher.name[lang]) + ' '
+            : ''
+        await this.say(lead + AGENT.brief(lang, num(this.total, lang), mode === 'test', teacher.female), gen)
         this.briefed = true
       }
       for (let i = from; i < this.total; i++) {
@@ -358,8 +382,11 @@ export class ExamRunner {
           await this.say(AGENT.gradeOk(lang, num(grade, lang)), gen)
         } else {
           const subject = SUBJECT_ORDER[picked]
+          const teacher = teacherOf(subject)
+          const own = teacher.id === 'mahacharya'
           this.set({ subject })
-          await this.say(AGENT.subjectOk(lang, names[picked], subject === 'gk'), gen)
+          const pass = own ? '' : ' ' + AGENT.handover(lang, teacher.name[lang], names[picked], teacher.female)
+          await this.say(AGENT.subjectOk(lang, names[picked], own) + pass, gen)
         }
         this.set({ step: null, picked: null, heard: '' })
         return
@@ -447,7 +474,7 @@ export class ExamRunner {
           return
         }
         this.set({ phase: 'speaking' })
-        const again = q.kind === 'mcq' ? AGENT.chooseOne(lang, this.choiceList(q)) : q.kind === 'number' ? AGENT.sayNumber[lang] : AGENT.sayAgain[lang]
+        const again = q.kind === 'mcq' ? AGENT.chooseOne(lang, this.choiceList(q)) : q.kind === 'number' ? AGENT.sayNumber[lang] : AGENT.sayAgain(lang, this.fem)
         await this.say(again, gen)
         continue
       }
@@ -487,7 +514,7 @@ export class ExamRunner {
             ? (said ? AGENT.wrongPicked(lang, said, answer) : AGENT.wrong(lang, answer)) + explain
             : AGENT.skipped(lang, answer) + explain
     } else {
-      text = AGENT.neutral(lang)
+      text = AGENT.neutral(lang, this.fem)
     }
     await this.say(text, gen)
     await sleep(mode === 'practice' ? 700 : 250)

@@ -32,7 +32,7 @@ const en = {
   forParents: 'For parents',
   parentsNote: [
     'Mahacharya asks 5 questions out loud and your child answers by speaking, in English, Hindi or Bengali. Classes 2 to 6: maths, physics, chemistry, biology and general knowledge.',
-    'Mahacharya Ji asks every question himself. The four Acharyas beside him are characters made for this app; each one looks after one kind of question.',
+    'Mahacharya Ji welcomes your child, asks the class and the subject, and teaches general knowledge himself. Each of the other four Acharyas teaches one subject in their own voice: Tapan Acharya maths, Dev Acharya physics, Meera Acharya chemistry and Ananya Acharya biology. These four are characters made for this app.',
     "Mahacharya Ji's voice and the listening use Sarvam AI, an Indian speech service (or the browser's own speech when Sarvam isn't available). The child's spoken answers are sent only to be turned into text; Mahacharya keeps no recordings, and only best scores stay in this browser.",
   ],
   close: 'Close',
@@ -41,8 +41,8 @@ const en = {
   classN: (g: string) => `Class ${g}`,
   qOf: (i: string, n: string) => `Question ${i} of ${n}`,
   status: {
-    intro: 'Mahacharya is talking',
-    speaking: 'Mahacharya is talking',
+    intro: 'Listen',
+    speaking: 'Listen',
     listening: 'Your turn. Speak now',
     thinking: 'Checking',
     correct: 'Correct',
@@ -91,7 +91,7 @@ const hi: UI = {
   forParents: 'अभिभावकों के लिए',
   parentsNote: [
     'महाचार्य 5 सवाल बोलकर पूछते हैं और आपका बच्चा बोलकर जवाब देता है, हिन्दी, अंग्रेज़ी या बांग्ला में। कक्षा 2 से 6: गणित, भौतिकी, रसायन, जीव विज्ञान और सामान्य ज्ञान।',
-    'हर सवाल महाचार्य जी ख़ुद पूछते हैं। उनके साथ दिख रहे चार आचार्य इस ऐप के लिए बनाए गए पात्र हैं; हर एक किसी एक तरह के सवालों की देखभाल करता है।',
+    'महाचार्य जी बच्चे का स्वागत करते हैं, कक्षा और विषय पूछते हैं, और सामान्य ज्ञान ख़ुद पढ़ाते हैं। बाकी चार आचार्य अपनी-अपनी आवाज़ में एक-एक विषय पढ़ाते हैं: तपन आचार्य गणित, देव आचार्य भौतिकी, मीरा आचार्य रसायन और अनन्या आचार्य जीव विज्ञान। ये चारों इस ऐप के लिए बनाए गए पात्र हैं।',
     'महाचार्य जी की आवाज़ और सुनने का काम Sarvam AI करता है, जो एक भारतीय स्पीच सेवा है (Sarvam उपलब्ध न हो तो ब्राउज़र की अपनी स्पीच)। बच्चे के बोले गए जवाब सिर्फ़ टेक्स्ट में बदलने के लिए भेजे जाते हैं; महाचार्य कोई रिकॉर्डिंग नहीं रखते, सिर्फ़ सबसे अच्छे नंबर इसी ब्राउज़र में रहते हैं।',
   ],
   close: 'बंद करें',
@@ -100,8 +100,8 @@ const hi: UI = {
   classN: (g) => `कक्षा ${g}`,
   qOf: (i, n) => `सवाल ${i} / ${n}`,
   status: {
-    intro: 'महाचार्य बोल रहे हैं',
-    speaking: 'महाचार्य बोल रहे हैं',
+    intro: 'सुनो',
+    speaking: 'सुनो',
     listening: 'तुम्हारी बारी, अब बोलो',
     thinking: 'जाँच रहे हैं',
     correct: 'सही',
@@ -148,7 +148,7 @@ const bn: UI = {
   forParents: 'অভিভাবকদের জন্য',
   parentsNote: [
     'মহাচার্য ৫টা প্রশ্ন জোরে জিজ্ঞেস করেন আর আপনার সন্তান মুখে উত্তর দেয়, বাংলা, হিন্দি বা ইংরেজিতে। ক্লাস ২ থেকে ৬: গণিত, পদার্থবিদ্যা, রসায়ন, জীববিদ্যা আর সাধারণ জ্ঞান।',
-    'প্রতিটি প্রশ্ন মহাচার্য জি নিজেই করেন। ওঁর পাশের চারজন আচার্য এই অ্যাপের জন্য তৈরি চরিত্র; প্রত্যেকে এক ধরনের প্রশ্নের দেখাশোনা করেন।',
+    'মহাচার্য জি শিশুকে স্বাগত জানান, ক্লাস আর বিষয় জিজ্ঞেস করেন, আর সাধারণ জ্ঞান নিজেই পড়ান। বাকি চারজন আচার্য নিজের নিজের কণ্ঠে একটা করে বিষয় পড়ান: তপন আচার্য গণিত, দেব আচার্য পদার্থবিদ্যা, মীরা আচার্য রসায়ন আর অনন্যা আচার্য জীববিদ্যা। এই চারজন এই অ্যাপের জন্য তৈরি চরিত্র।',
     'মহাচার্য জির কণ্ঠ আর শোনার কাজ করে Sarvam AI, একটি ভারতীয় স্পিচ পরিষেবা (Sarvam না থাকলে ব্রাউজারের নিজস্ব স্পিচ)। শিশুর বলা উত্তর শুধু লেখায় বদলানোর জন্য পাঠানো হয়; মহাচার্য কোনো রেকর্ডিং রাখেন না, শুধু সেরা নম্বর এই ব্রাউজারে থাকে।',
   ],
   close: 'বন্ধ করো',
@@ -157,8 +157,8 @@ const bn: UI = {
   classN: (g) => `ক্লাস ${g}`,
   qOf: (i, n) => `প্রশ্ন ${i} / ${n}`,
   status: {
-    intro: 'মহাচার্য কথা বলছেন',
-    speaking: 'মহাচার্য কথা বলছেন',
+    intro: 'শোনো',
+    speaking: 'শোনো',
     listening: 'তোমার পালা, এবার বলো',
     thinking: 'দেখছি',
     correct: 'ঠিক',
@@ -212,9 +212,22 @@ const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)]
 
 const listOr = (lang: Lang, xs: string[]) => xs.slice(0, -1).join(', ') + AGENT.or[lang] + xs[xs.length - 1]
 
-/** Everything Mahacharya says out loud. */
+/**
+ * Everything the Acharyas say out loud. Mahacharya Ji says the greeting and the class
+ * and subject questions; the subject's Acharya says the rest. Lines a woman Acharya says
+ * in the first person take `fem` (Hindi verbs change: पूछूँगा → पूछूँगी).
+ */
 export const AGENT = {
   hello: { en: "Namaste! I'm Mahacharya.", hi: 'नमस्ते! मैं महाचार्य हूँ।', bn: 'নমস্কার! আমি মহাচার্য।' } as Record<Lang, string>,
+  /** Mahacharya Ji hands the child over to the subject's Acharya. */
+  handover: (lang: Lang, teacher: string, subject: string, fem: boolean) =>
+    ({
+      en: `Now ${teacher} will ask the questions. ${subject} is ${fem ? 'her' : 'his'} subject.`,
+      hi: `अब सवाल ${teacher} ${fem ? 'पूछेंगी' : 'पूछेंगे'}। ${subject} उनका विषय है।`,
+      bn: `এবার প্রশ্ন করবেন ${teacher}। ${subject} ওঁর বিষয়।`,
+    })[lang],
+  /** The subject's Acharya says hello. */
+  iAm: (lang: Lang, name: string) => ({ en: `Hello! I'm ${name}.`, hi: `नमस्ते! मैं ${name} हूँ।`, bn: `নমস্কার! আমি ${name}।` })[lang],
   askGrade: {
     en: 'Which class are you in? Two, three, four, five or six?',
     hi: 'तुम किस कक्षा में पढ़ते हो? दो, तीन, चार, पाँच या छह?',
@@ -238,7 +251,7 @@ export const AGENT = {
     hi: 'किसी विषय का नाम बोलो, जैसे गणित।',
     bn: 'একটা বিষয়ের নাম বলো, যেমন গণিত।',
   } as Record<Lang, string>,
-  /** General knowledge is Mahacharya's own favourite. */
+  /** General knowledge is Mahacharya's own subject and his favourite. */
   subjectOk: (lang: Lang, subject: string, favourite: boolean) =>
     favourite
       ? { en: `${subject}! That's my favourite.`, hi: `${subject}! यह तो मेरा पसंदीदा है।`, bn: `${subject}! এটা তো আমার প্রিয়।` }[lang]
@@ -256,10 +269,10 @@ export const AGENT = {
   /** "Play again": class and subject are already known. */
   ready: (lang: Lang, subject: string, g: string) =>
     ({ en: `Let's play ${subject} again, class ${g}.`, hi: `चलो, कक्षा ${g} का ${subject} फिर से करते हैं।`, bn: `চলো, ক্লাস ${g}-এর ${subject} আবার করি।` })[lang],
-  brief(lang: Lang, n: string, test: boolean) {
+  brief(lang: Lang, n: string, test: boolean, fem = false) {
     const t = {
       en: `I'll ask ${n} questions. When you hear the chime, say your answer out loud, or just its number, like option one.${test ? ' Grown-ups, please let the child answer alone.' : ''}`,
-      hi: `मैं ${n} सवाल पूछूँगा। घंटी सुनते ही अपना जवाब बोलना, या बस उसका नंबर, जैसे विकल्प एक।${test ? ' बड़ों से निवेदन है, बच्चे को खुद जवाब देने दें।' : ''}`,
+      hi: `मैं ${n} सवाल ${fem ? 'पूछूँगी' : 'पूछूँगा'}। घंटी सुनते ही अपना जवाब बोलना, या बस उसका नंबर, जैसे विकल्प एक।${test ? ' बड़ों से निवेदन है, बच्चे को खुद जवाब देने दें।' : ''}`,
       bn: `আমি ${n}টা প্রশ্ন করব। ঘণ্টা শুনলেই উত্তরটা জোরে বলবে, বা শুধু তার নম্বর, যেমন বিকল্প এক।${test ? ' বড়রা, অনুগ্রহ করে শিশুকে নিজে উত্তর দিতে দিন।' : ''}`,
     }
     return t[lang]
@@ -280,7 +293,8 @@ export const AGENT = {
   chooseOne: (lang: Lang, list: string) =>
     ({ en: `Say the option number, like option one. ${list}`, hi: `विकल्प का नंबर बोलो, जैसे विकल्प एक। ${list}`, bn: `বিকল্পের নম্বর বলো, যেমন বিকল্প এক। ${list}` })[lang],
   sayNumber: { en: 'Please say just the number.', hi: 'बस संख्या बोलो।', bn: 'শুধু সংখ্যাটা বলো।' } as Record<Lang, string>,
-  sayAgain: { en: "I'm not sure I heard that. Say it once more.", hi: 'मैं ठीक से समझ नहीं पाया। एक बार और बोलो।', bn: 'ঠিক বুঝতে পারিনি। আর একবার বলো।' } as Record<Lang, string>,
+  sayAgain: (lang: Lang, fem = false) =>
+    ({ en: "I'm not sure I heard that. Say it once more.", hi: `मैं ठीक से समझ नहीं ${fem ? 'पाई' : 'पाया'}। एक बार और बोलो।`, bn: 'ঠিক বুঝতে পারিনি। আর একবার বলো।' })[lang],
   /** Said before the explanation of an answer. */
   why: { en: "Here's why.", hi: 'ऐसा क्यों?', bn: 'কেন জানো?' } as Record<Lang, string>,
   right: (lang: Lang, praise: string, answer: string) =>
@@ -293,7 +307,7 @@ export const AGENT = {
     ({ en: `Not quite. The answer is ${answer}.`, hi: `थोड़ा चूक गए। सही जवाब है ${answer}।`, bn: `প্রায় হয়েছিল! সঠিক উত্তর হলো ${answer}।` })[lang],
   skipped: (lang: Lang, answer: string) =>
     ({ en: `That's okay. The answer is ${answer}.`, hi: `कोई बात नहीं। सही जवाब है ${answer}।`, bn: `কোনো ব্যাপার না। সঠিক উত্তর হলো ${answer}।` })[lang],
-  neutral: (lang: Lang) => pick({ en: ['Got it.', 'Okay, thank you.', 'Noted.'], hi: ['ठीक है।', 'समझ गया।', 'धन्यवाद।'], bn: ['আচ্ছা।', 'বুঝেছি।', 'ধন্যবাদ।'] }[lang]),
+  neutral: (lang: Lang, fem = false) => pick({ en: ['Got it.', 'Okay, thank you.', 'Noted.'], hi: ['ठीक है।', fem ? 'समझ गई।' : 'समझ गया।', 'धन्यवाद।'], bn: ['আচ্ছা।', 'বুঝেছি।', 'ধন্যবাদ।'] }[lang]),
   summary(lang: Lang, c: string, n: string, level: number) {
     const praise = UI_TEXT[lang].praise[level]
     return {

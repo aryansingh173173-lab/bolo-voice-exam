@@ -1,4 +1,5 @@
 import type { Lang } from '../content/types'
+import type { AcharyaId } from '../content/acharyas'
 import { Listener, ListenFailure, type Heard, type ListenOptions } from './listener'
 import { Speaker, splitSentences } from './speaker'
 
@@ -87,7 +88,7 @@ export class SarvamSpeaker {
     this.fallback.unlock()
   }
 
-  /** How loud Mahacharya Ji is right now, 0..1 (drives the glow and sound waves). */
+  /** How loud the Acharya talking is right now, 0..1 (drives the glow and the voice bars). */
   level(): number {
     if (!this.out || !this.source) return 0
     return Math.min(1, loudness(this.out, this.buf) * 4)
@@ -105,12 +106,13 @@ export class SarvamSpeaker {
     this.emit(false)
   }
 
-  async speak(text: string, lang: Lang): Promise<void> {
+  /** Says `text` in the voice of `who` (the Acharya talking; Mahacharya Ji by default). */
+  async speak(text: string, lang: Lang, who: AcharyaId = 'mahacharya'): Promise<void> {
     if (this.failures >= 2) return this.fallback.speak(text, lang)
     const ticket = this.ticket
     const chunks = splitSentences(text)
     // Fetch every sentence at once so there is no gap between them.
-    const loads = chunks.map((c) => this.load(c, lang))
+    const loads = chunks.map((c) => this.load(c, lang, who))
     loads.forEach((p) => p.catch(() => {}))
     this.emit(true)
     for (let i = 0; i < chunks.length; i++) {
@@ -131,8 +133,9 @@ export class SarvamSpeaker {
     if (ticket === this.ticket) this.emit(false)
   }
 
-  private async load(text: string, lang: Lang): Promise<AudioBuffer> {
-    const url = `${API}/tts?lang=${lang}&v=${encodeURIComponent(this.voice)}&text=${encodeURIComponent(text)}`
+  private async load(text: string, lang: Lang, who: AcharyaId): Promise<AudioBuffer> {
+    const as = who === 'mahacharya' ? '' : `&who=${who}`
+    const url = `${API}/tts?lang=${lang}${as}&v=${encodeURIComponent(this.voice)}&text=${encodeURIComponent(text)}`
     // A child shouldn't wait: if Sarvam is slow (a cold start, a busy moment), give up after
     // 8 seconds and let the browser's voice say it instead.
     const ctl = new AbortController()
