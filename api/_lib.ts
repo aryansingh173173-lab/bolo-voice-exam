@@ -12,16 +12,22 @@ const LOCALES = { en: 'en-IN', hi: 'hi-IN', bn: 'bn-IN' } as const
 export const localeOf = (lang: string | null): string | null =>
   lang && lang in LOCALES ? LOCALES[lang as keyof typeof LOCALES] : null
 
-/** Which Sarvam voice Mahacharya Ji uses (override with SARVAM_TTS_MODEL / SARVAM_SPEAKER / SARVAM_PACE). */
+/**
+ * The Sarvam voice for each language's Mahacharya: a man for English and Hindi, a woman
+ * for Bangla. Override with SARVAM_SPEAKER_EN / _HI / _BN (or SARVAM_SPEAKER for all),
+ * SARVAM_TTS_MODEL and SARVAM_PACE.
+ */
+const DEFAULT_SPEAKER = { en: 'shubh', hi: 'shubh', bn: 'roopa' } as const
+export const speakerFor = (lang: keyof typeof DEFAULT_SPEAKER) =>
+  env(`SARVAM_SPEAKER_${lang.toUpperCase()}`) || env('SARVAM_SPEAKER') || DEFAULT_SPEAKER[lang]
 export const ttsSettings = () => ({
   model: env('SARVAM_TTS_MODEL') || 'bulbul:v3',
-  speaker: env('SARVAM_SPEAKER') || 'shubh',
   pace: Number(env('SARVAM_PACE') || 0.92),
 })
-/** Goes into every audio URL, so changing the voice never replays old cached audio. */
+/** Goes into every audio URL, so changing any voice never replays old cached audio. */
 export const voiceTag = () => {
   const t = ttsSettings()
-  return `${t.model}.${t.speaker}.${t.pace}`.replace(/[^a-z0-9.]/gi, '')
+  return `${t.model}.${speakerFor('en')}.${speakerFor('hi')}.${speakerFor('bn')}.${t.pace}`.replace(/[^a-z0-9.]/gi, '')
 }
 
 const isLocal = (host: string) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)

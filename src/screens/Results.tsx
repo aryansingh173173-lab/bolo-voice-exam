@@ -60,7 +60,7 @@ export function Results({
                 <Sparkle size={20 + (i % 3) * 6} />
               </motion.span>
             ))}
-          <Mahacharya mood={good ? 'happy' : 'kind'} level={(now) => runner.level(now)} className="r-lead" title={MAHACHARYA_NAME[lang]} />
+          <Mahacharya look={lang} pose={good ? 'wave' : 'none'} mood={good ? 'happy' : 'kind'} level={(now) => runner.level(now)} className="r-lead" title={MAHACHARYA_NAME[lang]} />
         </div>
 
         <div className="stars" aria-label={t.scoreOf(num(correct, lang), num(total, lang))}>

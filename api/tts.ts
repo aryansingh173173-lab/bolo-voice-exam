@@ -1,4 +1,4 @@
-import { allowedCaller, json, localeOf, sarvamError, sarvamKey, tooMany, ttsSettings } from './_lib.js'
+import { allowedCaller, json, localeOf, sarvamError, sarvamKey, speakerFor, tooMany, ttsSettings } from './_lib.js'
 
 /**
  * Mahacharya Ji's voice: GET /api/tts?lang=hi&v=<voice tag>&text=... returns MP3 from Sarvam Bulbul.
@@ -12,7 +12,8 @@ export async function GET(req: Request): Promise<Response> {
   if (!allowedCaller(req)) return json({ error: 'forbidden' }, 403)
 
   const url = new URL(req.url)
-  const locale = localeOf(url.searchParams.get('lang'))
+  const lang = url.searchParams.get('lang')
+  const locale = localeOf(lang)
   const text = (url.searchParams.get('text') ?? '').trim()
   // Mahacharya's longest sentence is about 250 characters; anything far longer isn't from the quiz.
   if (!locale || !text || text.length > 500) return json({ error: 'bad-request' }, 400)
@@ -27,7 +28,7 @@ export async function GET(req: Request): Promise<Response> {
       text,
       language_code: locale,
       model: t.model,
-      speaker: t.speaker,
+      speaker: speakerFor(lang as 'en' | 'hi' | 'bn'),
       pace: t.pace,
       enable_preprocessing: true, // reads numbers and English words properly inside Hindi/Bengali
       output_audio_codec: 'mp3',

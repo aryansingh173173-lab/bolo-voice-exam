@@ -26,7 +26,7 @@ export const SUBJECT_TEXT: Record<SubjectId, Record<Lang, { name: string }>> = {
  * read yet, so everything that matters is also spoken.
  */
 const en = {
-  hello: 'Namaste!',
+  hello: 'Hello!',
   tapTalk: 'Tap and talk',
   forParents: 'For parents',
   parentsNote: [

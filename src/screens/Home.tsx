@@ -1,19 +1,27 @@
 import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
-import { LANGS, type Lang } from '../content/types'
+import { motion } from 'motion/react'
+import type { Lang } from '../content/types'
 import { hueOf } from '../content/session'
 import { LANG_NAMES, SUBJECT_TEXT, UI_TEXT, num } from '../lib/i18n'
 import { SUBJECT_ORDER } from '../voice/choose'
-import { MAHACHARYA_NAME, Mahacharya } from '../components/Mahacharya'
+import { MAHACHARYA_NAME, Mahacharya, type Pose } from '../components/Mahacharya'
 import { Close, Info, Mic, SpeakerOff, SubjectIcon } from '../components/Icons'
 
 const BALLOONS = [2, 3, 4, 5, 6]
 
+/** Three Mahacharyas, one per language, left to right. The middle one is the main Mahacharya Ji. */
+const TRIO: { lang: Lang; pose: Pose; glyph: string }[] = [
+  { lang: 'en', pose: 'waveLeft', glyph: 'Aa' },
+  { lang: 'hi', pose: 'namaste', glyph: 'अ' },
+  { lang: 'bn', pose: 'wave', glyph: 'অ' },
+]
+
 /**
- * The landing screen. Made for children who may not read yet: Mahacharya Ji
- * looking at them, the five subjects and five classes floating around him,
- * one big button to start talking, and the three languages, each of which
- * starts the spoken quiz straight away.
+ * The landing screen. Made for children who may not read yet: three Mahacharyas, each in
+ * their own colours and greeting the child in their own language: English (a man in blue),
+ * Hindi (the main Mahacharya Ji, in yellow) and Bangla (a woman in a red-bordered white sari). Touching one starts
+ * the spoken quiz in his language; the big button starts it in the last language used.
+ * Subjects and classes float in the sky around them.
  */
 export function Home({
   lang,
@@ -27,29 +35,20 @@ export function Home({
   note: string | null
 }) {
   const t = UI_TEXT[lang]
-  const [greet, setGreet] = useState<Lang>(lang)
-  const [hover, setHover] = useState<Lang | null>(null)
-  const [smile, setSmile] = useState(false)
+  const [turn, setTurn] = useState(0)
   const [info, setInfo] = useState(false)
 
-  // Mahacharya Ji says hello in each language in turn, with a little bounce.
+  // The three say hello in turn: whoever's turn it is smiles and his bubble pops.
   useEffect(() => {
-    if (hover) return
-    const id = setInterval(() => {
-      setGreet((g) => LANGS[(LANGS.indexOf(g) + 1) % LANGS.length])
-      setSmile(true)
-      setTimeout(() => setSmile(false), 900)
-    }, 2800)
+    const id = setInterval(() => setTurn((n) => (n + 1) % TRIO.length), 2200)
     return () => clearInterval(id)
-  }, [hover])
+  }, [])
   useEffect(() => {
     if (!info) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setInfo(false)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [info])
-
-  const shown = hover ?? greet
 
   return (
     <div className="home">
@@ -77,39 +76,50 @@ export function Home({
               <b>{num(g, lang)}</b>
             </span>
           ))}
+          {SUBJECT_ORDER.map((id, i) => (
+            <span key={id} className={`orbit o${i}`} style={{ ['--hue' as string]: hueOf(id) }} title={SUBJECT_TEXT[id][lang].name}>
+              <SubjectIcon subject={id} size={22} />
+            </span>
+          ))}
         </div>
 
-        <div className="hero-stage">
-          {SUBJECT_ORDER.map((id, i) => (
-            <motion.span
-              key={id}
-              className={`orbit o${i}`}
-              style={{ ['--hue' as string]: hueOf(id) }}
-              title={SUBJECT_TEXT[id][lang].name}
-              initial={{ scale: 0, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ delay: 0.3 + i * 0.08, type: 'spring', stiffness: 260, damping: 14 }}
+        <div className="trio" role="group" aria-label="Language">
+          {TRIO.map(({ lang: l, pose }, i) => (
+            <motion.button
+              key={l}
+              lang={l}
+              className={`trio-member t-${l} ${l === lang ? 'on' : ''}`}
+              onClick={() => onStart(l)}
+              aria-label={`${LANG_NAMES[l].long}: ${UI_TEXT[l].tapTalk}`}
+              title={hasVoice(l) ? undefined : UI_TEXT[l].textOnly}
+              whileTap={{ scale: 0.95 }}
+              initial={{ y: 30, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ delay: 0.1 + i * 0.12, type: 'spring', stiffness: 220, damping: 18 }}
             >
-              <SubjectIcon subject={id} size={24} />
-            </motion.span>
-          ))}
-          <figure className="hero-guru">
-            <Mahacharya mood={smile ? 'happy' : 'idle'} title={MAHACHARYA_NAME[lang]} />
-            <AnimatePresence mode="wait">
               <motion.span
-                key={shown}
-                lang={shown}
                 className="bubble"
-                initial={{ opacity: 0, scale: 0.7, y: 6 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.85 }}
-                transition={{ type: 'spring', stiffness: 380, damping: 22 }}
+                animate={{ scale: turn === i ? 1.12 : 1, y: turn === i ? -4 : 0 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 16 }}
               >
-                {UI_TEXT[shown].hello}
+                {UI_TEXT[l].hello}
               </motion.span>
-            </AnimatePresence>
-          </figure>
+              <Mahacharya look={l} pose={pose} mood={turn === i ? 'happy' : 'idle'} title={MAHACHARYA_NAME[l]} />
+            </motion.button>
+          ))}
           <div className="hill" />
+          {/* Each Mahacharya's language, standing on the hill in front of him (also a button). */}
+          {TRIO.map(({ lang: l, glyph }) => (
+            <button key={l} lang={l} className={`lang-tag g-${l} ${l === lang ? 'on' : ''}`} onClick={() => onStart(l)} tabIndex={-1} aria-hidden="true">
+              <span className="glyph">{glyph}</span>
+              <span className="lname">{LANG_NAMES[l].long}</span>
+              {!hasVoice(l) && (
+                <span className="novoice">
+                  <SpeakerOff size={14} />
+                </span>
+              )}
+            </button>
+          ))}
         </div>
 
         <section className="start">
@@ -120,65 +130,38 @@ export function Home({
             whileTap={{ scale: 0.92 }}
             initial={{ scale: 0.6, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.25 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.35 }}
           >
             <i className="ring r1" />
             <i className="ring r2" />
-            <Mic size={46} />
+            <Mic size={44} />
           </motion.button>
           <p className="talk-hint" lang={lang}>{t.tapTalk}</p>
-
-          <div className="lang-row" role="group" aria-label="Language">
-            {LANGS.map((l) => (
-              <button
-                key={l}
-                lang={l}
-                className={`lang-btn ${l === lang ? 'on' : ''}`}
-                onClick={() => onStart(l)}
-                onPointerEnter={() => setHover(l)}
-                onPointerLeave={() => setHover(null)}
-                onFocus={() => setHover(l)}
-                onBlur={() => setHover(null)}
-                title={hasVoice(l) ? undefined : UI_TEXT[l].textOnly}
-              >
-                <span className="glyph">{l === 'en' ? 'Aa' : l === 'hi' ? 'अ' : 'অ'}</span>
-                <span className="lname">{LANG_NAMES[l].long}</span>
-                {!hasVoice(l) && (
-                  <span className="novoice">
-                    <SpeakerOff size={14} />
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
           {note && <p className="note">{note}</p>}
         </section>
       </main>
 
-      <AnimatePresence>
-        {info && (
-          <motion.div className="sheet-wrap" onClick={() => setInfo(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <motion.div
-              className="sheet"
-              role="dialog"
-              aria-modal="true"
-              aria-label={t.forParents}
-              onClick={(e) => e.stopPropagation()}
-              initial={{ y: 40, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 30, opacity: 0 }}
-            >
-              <button className="round-btn sheet-close" onClick={() => setInfo(false)} aria-label={t.close}>
-                <Close size={18} />
-              </button>
-              <h2>{t.forParents}</h2>
-              {t.parentsNote.map((p) => (
-                <p key={p}>{p}</p>
-              ))}
-            </motion.div>
+      {info && (
+        <div className="sheet-wrap" onClick={() => setInfo(false)}>
+          <motion.div
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.forParents}
+            onClick={(e) => e.stopPropagation()}
+            initial={{ y: 40, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+          >
+            <button className="round-btn sheet-close" onClick={() => setInfo(false)} aria-label={t.close}>
+              <Close size={18} />
+            </button>
+            <h2>{t.forParents}</h2>
+            {t.parentsNote.map((p) => (
+              <p key={p}>{p}</p>
+            ))}
           </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   )
 }

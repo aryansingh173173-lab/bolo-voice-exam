@@ -1,0 +1,27 @@
+<svg viewBox="28 16 144 144" xmlns="http://www.w3.org/2000/svg">
+  <!-- Mahacharya Ji's face, the same drawing as src/components/Mahacharya.tsx (look "hi"). Tab icon and app icons. -->
+  <defs><clipPath id="c0"><ellipse cx="81" cy="102" rx="10" ry="10.5"/></clipPath><clipPath id="c1"><ellipse cx="119" cy="102" rx="10" ry="10.5"/></clipPath></defs>
+  <ellipse cx="47" cy="106" rx="9" ry="13" fill="#BC7B5F"/><ellipse cx="153" cy="106" rx="9" ry="13" fill="#BC7B5F"/>
+  <path d="M45 99q-3 7 1 14M155 99q3 7-1 14" fill="none" stroke="#97583F" stroke-width="2" stroke-linecap="round"/>
+  <path d="M100 42C134 42 152 64 152 100C152 135 130 158 100 158C70 158 48 135 48 100C48 64 66 42 100 42Z" fill="#BC7B5F"/>
+  <path d="M80 128C84 147 92 154 100 154C108 154 116 147 120 128C113 139 107 143 100 143C93 143 87 139 80 128Z" fill="#97583F" opacity="0.07"/>
+  <ellipse cx="100" cy="126.5" rx="13" ry="3.5" fill="#97583F" opacity="0.08"/>
+  <ellipse cx="69" cy="121" rx="8" ry="5" fill="#FF6F61" opacity="0.14"/><ellipse cx="131" cy="121" rx="8" ry="5" fill="#FF6F61" opacity="0.14"/>
+  <ellipse cx="81" cy="102" rx="10" ry="10.5" fill="#fff"/><ellipse cx="119" cy="102" rx="10" ry="10.5" fill="#fff"/>
+  <g clip-path="url(#c0)"><circle cx="81" cy="103" r="6.8" fill="#3B2216"/><circle cx="81" cy="103" r="3.5" fill="#110805"/><circle cx="83.3" cy="100.2" r="2.2" fill="#fff"/><circle cx="79" cy="105.4" r="1" fill="#fff"/></g>
+  <g clip-path="url(#c1)"><circle cx="119" cy="103" r="6.8" fill="#3B2216"/><circle cx="119" cy="103" r="3.5" fill="#110805"/><circle cx="121.3" cy="100.2" r="2.2" fill="#fff"/><circle cx="117" cy="105.4" r="1" fill="#fff"/></g>
+  <path d="M69.5 101Q81 81 92.5 101Q81 92.5 69.5 101Z" fill="#BC7B5F"/><path d="M107.5 101Q119 81 130.5 101Q119 92.5 107.5 101Z" fill="#BC7B5F"/>
+  <path d="M70 99.5Q81 92.5 92 99.5M108 99.5Q119 92.5 130 99.5" fill="none" stroke="#3A2418" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M73 112.5Q81 115.5 89 112.5M111 112.5Q119 115.5 127 112.5" fill="none" stroke="#97583F" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+  <path d="M67 90Q79 85 93 88.5M107 88.5Q121 85 133 90" fill="none" stroke="#2A1A13" stroke-width="5" stroke-linecap="round"/>
+  <path d="M97 102Q95 112 91 117Q95 121.5 100 120.5Q105 121.5 109 117Q105 112 103 102" fill="none" stroke="#97583F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M86 121Q81 129 84 137M114 121Q119 129 116 137" fill="none" stroke="#97583F" stroke-width="1.6" stroke-linecap="round" opacity="0.6"/>
+  <path d="M89 132Q100 137.1 111 132Q100 139.1 89 132Z" fill="#5A2424" stroke="#7A3A33" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M44 88C39 50 66 22 100 21C136 21 163 48 157 88C150 83 132 79.5 100 79.5C68 79.5 51 83 44 88Z" fill="#F9C431"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M45 79C80 64 124 58 156 64M47 63C80 49 122 43 154 48M55 47C84 35 118 31 146 34M70 33C92 26 114 24 132 26" stroke="#E2A21A" stroke-width="2.6"/>
+    <path d="M47 75C80 61 122 55 155 60M50 59C82 46 120 40 152 45M60 43C86 33 116 29 142 31" stroke="#FFE07C" stroke-width="1.7" opacity="0.85"/>
+  </g>
+  <path d="M128 24C140 26 150 34 154 46C146 40 137 36 127 34Z" fill="#E2A21A" opacity="0.7"/>
+  <path d="M44 88C51 80 68 75.5 100 75.5C132 75.5 150 80 157 88C150 84.5 132 82 100 82C68 82 51 84.5 44 88Z" fill="#E2A21A"/>
+</svg>
