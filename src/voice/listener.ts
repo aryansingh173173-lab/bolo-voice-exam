@@ -23,7 +23,7 @@ export class ListenFailure extends Error {
   }
 }
 
-interface Options {
+export interface ListenOptions {
   onInterim?: (text: string) => void
   onSound?: () => void
   /** Return true when the words so far already contain a complete answer. */
@@ -31,6 +31,8 @@ interface Options {
   silenceMs?: number
   noSpeechMs?: number
   maxMs?: number
+  /** Words the child is likely to say now (used by Sarvam listening; the browser ignores them). */
+  hints?: string[]
 }
 
 // Minimal typing for the Web Speech API (not in lib.dom for every TS version).
@@ -69,6 +71,11 @@ export function listenSupport(): 'ok' | 'no-api' | 'blocked' {
 export const canListen = () => listenSupport() === 'ok'
 
 export class Listener {
+  /** Does this browser have speech recognition (Chrome, Edge, Android)? */
+  static supported() {
+    return !!ctor()
+  }
+
   private rec: SR | null = null
   private settle: ((h: Heard | null) => void) | null = null
 
@@ -90,7 +97,7 @@ export class Listener {
     s?.(null)
   }
 
-  listen(lang: Lang, opts: Options = {}): Promise<Heard | null> {
+  listen(lang: Lang, opts: ListenOptions = {}): Promise<Heard | null> {
     const Ctor = ctor()
     if (!Ctor) return Promise.reject(new ListenFailure('unsupported'))
     const silenceMs = opts.silenceMs ?? 1700

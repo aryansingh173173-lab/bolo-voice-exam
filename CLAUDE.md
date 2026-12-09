@@ -12,7 +12,7 @@
 ## Commands
 ```bash
 npm install
-npm run dev           # http://localhost:5173  (use Chrome/Edge; mic works on localhost)
+npm run dev           # http://localhost:5173, also serves api/ (Sarvam) from .env.local; mic works on localhost
 npm test              # 122 Vitest tests: answer matcher + class/subject matcher; must pass
 npm run build         # tsc + vite → dist/
 npm run build:single  # one self-contained HTML → dist-single/index.html
@@ -23,16 +23,19 @@ python scripts/mahacharya_photo.py              # photo → public/mahacharya-bu
 The e2e script needs Python Playwright; set `CHROME=/path/to/chrome` if Chrome isn't at /usr/bin/google-chrome. Without Playwright, paste `scripts/speech-mock.js` into the page's console after load and it works the same (the runner looks up the recogniser at listen time).
 
 ## Stack
-Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev). Plain CSS in `src/styles.css`, no Tailwind. Fonts: Baloo 2 (Latin + Devanagari) and Baloo Da 2 (Bengali) from Google Fonts. Versions are pinned in package.json and there's no lockfile, on purpose. Voice uses the browser's Web Speech API (`en-IN`, `hi-IN`, `bn-IN`), so there are no API keys and no backend.
+Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev). Plain CSS in `src/styles.css`, no Tailwind. Fonts: Baloo 2 (Latin + Devanagari) and Baloo Da 2 (Bengali) from Google Fonts. Versions are pinned in package.json and there's no lockfile, on purpose. Voice: Sarvam AI (Bulbul TTS, Saaras STT) through Vercel Functions in `api/` when `SARVAM_API_KEY` is set on Vercel; otherwise, and as a fallback, the browser's Web Speech API (`en-IN`, `hi-IN`, `bn-IN`).
 
 ## Map
 - `src/lib/runner.ts`: `ExamRunner`, the state machine: hello → ask class → ask subject → brief → ask → listen → mark → feedback → next → done. Class and subject are optional constructor options ("Play again" passes both, "Another subject" passes the class), and `build(subject, grade)` makes the questions once both are known. Choosing never gives up: three silences → "I'll wait", paused until the big button. Question retries: two "didn't hear you" prompts before skipping, one "choose one of…" before marking an unclear answer wrong. `talk()` is the big button (cut Mahacharya short / end the child's turn / mic off / mic on again). Also pause/resume, tap fallback, best scores in localStorage. `window.__boloRunner` is exposed for tests.
 - `src/components/Mahacharya.tsx`: his photo (`crop="bust"` turban to chest, `crop="head"` for round avatars). Moods `idle | listen | happy | kind`; `level()` from the runner drives a glow behind him and sound waves by his head (`--lv`, styles under `.guru` in styles.css). The source photo is `assets/mahacharya-photo.jpg`; `scripts/mahacharya_photo.py` cuts it out with OpenCV GrabCut (seed shapes placed for this photo) and writes the web images and icons.
+- `api/` (Vercel Functions; `npm run dev` serves them too via the `dev-api` plugin in vite.config.ts): `voice.ts` says whether Sarvam is set up; `tts.ts` GET → MP3 per sentence, CDN-cached a year, the voice tag in the URL busts the cache when the voice changes; `stt.ts` POST recorded audio → transcript, with `hints` as Sarvam keyterms. `_lib.ts`: the key (server only), voice settings from env, and `allowedCaller()` (own site, `mahacharya*.vercel.app`, localhost, `ALLOWED_ORIGINS`).
 - `src/voice/`:
   - `speaker.ts`: TTS. Picks a voice, splits text into sentences, and has a timeout in case `onend` never fires. If there's no voice for a language, it shows the text instead.
   - `listener.ts`: STT. Continuous mode; finalises after about 1.7 s of quiet, or sooner once the answer looks complete; returns alternative transcripts; works around Android's duplicated results. `listenSupport()` detects a blocked microphone permission policy.
   - `normalize.ts`, `numbers.ts`, `match.ts`: the answer matcher. Covers spoken numbers in all three languages and mixes of them, Hindi/Bengali spelling variants, option matching ("option two" / "विकल्प दो" / "দুই নম্বর" first, then whole option, key word, word stem, position, self-correction) and the commands repeat / skip / don't know.
   - `choose.ts`: the class matcher (numbers, ordinals like चौथी/চতুর্থ, English number words written in Hindi/Bengali script, Bengali "-e" endings like ফোরে; last mention wins; flags out-of-range classes) and the subject matcher (names and spoken forms in all three scripts).
+  - `cloud.ts`: `SarvamSpeaker` (fetches every sentence at once, plays through WebAudio, reports loudness for the glow, falls back to the browser voice after failures) and `SarvamListener` (MediaRecorder + a simple voice detector: waits for speech above the room's noise, stops after 1.3 s of quiet or on "I'm done", then posts to `/api/stt`; on a server error it switches to browser recognition). `probeSarvam()` runs once on load in App.tsx.
+  - `hints.ts`: words to expect now (choices on screen, class numbers, subject names). Never the answer to an open question.
   - `sfx.ts` (chimes made with WebAudio) and `meter.ts` (mic level, desktop only).
 - `src/content/`: question banks. `physics|chemistry|biology|gk.ts` hold 6 questions per class each, 120 in total. `maths.ts` generates fresh numbers per class. `bank.ts` defines the row format `'en|hi|bn|aliases'`, where the first option is the correct one. `session.ts` builds quizzes of 5 questions and sets the subject colours.
 - `src/lib/i18n.ts`: all on-screen words (kept short) and everything Mahacharya says (`AGENT`), in three languages. Hindi lines use masculine forms for Mahacharya. `num()` turns digits into Bengali numerals for `bn`.
@@ -43,6 +46,7 @@ Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev). Pla
 
 ## State and known limits
 - Tested: unit tests; the full spoken flow (class, subject, five answers) with the speech mock in English (desktop) and Bengali (phone); tapping flow in Hindi; layouts at 375×812, 672×520 and 1280×800 with no console errors.
+- Sarvam: the key is set on Vercel (Production, Secret). The client path was tested with a fake server reply; real Sarvam speech and listening still need a check on the live site and a real phone. Children's voice recordings go to Sarvam for transcription: parental consent (DPDP Act) before a public launch.
 - Not yet tested with a real child's voice or on a real phone. Accuracy on kids' accents with Chrome's speech service needs a real trial (the handover's Week-1 benchmark).
 - The photo cut-out is automatic (GrabCut): a new photo needs the seed shapes in `scripts/mahacharya_photo.py` moved, or a PNG that already has a transparent background.
 - One voice reads everything (the device's TTS voice), so it may not match Mahacharya Ji's gender on some devices.
@@ -58,6 +62,7 @@ Vite 8, React 19, TypeScript 7, Motion 15 (`motion/react`, from motion.dev). Pla
 The same app is also on Vercel at https://mahacharya.vercel.app (project `mahacharya`, linked to this GitHub repo, so pushes to `main` deploy there too). Manual deploy: `npx vercel deploy --prod`.
 
 ## Next ideas
-- Better voices (Sarvam / ElevenLabs) behind the same `Speaker`/`Listener` interface, with questions and marking kept in the runner; could also give Mahacharya Ji a recorded male voice.
+- Sarvam Instant Voice Cloning: Mahacharya Ji's own voice from a short recording of him (with his consent).
+- Live (streaming) Sarvam listening so words appear while the child speaks; needs short-lived tokens so the key stays on the server.
 - More questions per class (aim for 15–20).
 - The handover's parental consent and data-retention steps (DPDP Act 2023) before a public launch.

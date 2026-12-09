@@ -1,0 +1,311 @@
+import type { Lang } from '../content/types'
+import { Listener, ListenFailure, type Heard, type ListenOptions } from './listener'
+import { Speaker, splitSentences } from './speaker'
+
+/**
+ * Sarvam AI voice, through this app's own server functions in /api (the key stays
+ * on the server). Mahacharya Ji speaks with Sarvam Bulbul; the child's answer is
+ * recorded and transcribed by Sarvam Saaras.
+ *
+ * Both fall back to the browser's own speech if Sarvam isn't set up, runs out of
+ * credits, or fails, so a quiz never stops because of the cloud.
+ */
+
+const API = ((import.meta.env.VITE_VOICE_API as string | undefined) ?? './api').replace(/\/$/, '')
+
+/** Is Sarvam set up on the server? Returns its voice tag (part of every audio URL, for caching). */
+export async function probeSarvam(): Promise<string | null> {
+  try {
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 3000)
+    const r = await fetch(`${API}/voice`, { signal: ctl.signal })
+    clearTimeout(timer)
+    if (!r.ok) return null
+    const d = (await r.json()) as { sarvam?: boolean; voice?: string }
+    return d.sarvam ? (d.voice ?? 'v') : null
+  } catch {
+    return null
+  }
+}
+
+/** RMS loudness of an analyser, about 0 (silence) to 1 (very loud). */
+function loudness(a: AnalyserNode, buf: Float32Array<ArrayBuffer>) {
+  a.getFloatTimeDomainData(buf)
+  let sum = 0
+  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i]
+  return Math.sqrt(sum / buf.length)
+}
+
+// ---- speaking --------------------------------------------------------------------
+
+export class SarvamSpeaker {
+  onWord: (() => void) | null = null
+  private ctx: AudioContext | null = null
+  private out: AnalyserNode | null = null
+  private buf = new Float32Array(new ArrayBuffer(1024 * 4))
+  private source: AudioBufferSourceNode | null = null
+  private ticket = 0
+  private listeners = new Set<(speaking: boolean) => void>()
+  private failures = 0
+
+  constructor(
+    private voice: string,
+    private fallback: Speaker,
+  ) {}
+
+  /** Sarvam speaks English, Hindi and Bengali on every device. */
+  hasVoice(_lang: Lang) {
+    return true
+  }
+
+  onSpeaking(fn: (speaking: boolean) => void) {
+    this.listeners.add(fn)
+    const off = this.fallback.onSpeaking(fn) // the fallback voice drives the same animation
+    return () => {
+      this.listeners.delete(fn)
+      off()
+    }
+  }
+
+  private emit(v: boolean) {
+    this.listeners.forEach((fn) => fn(v))
+  }
+
+  private audio() {
+    if (!this.ctx) {
+      this.ctx = new AudioContext()
+      this.out = this.ctx.createAnalyser()
+      this.out.fftSize = 1024
+      this.out.connect(this.ctx.destination)
+    }
+    return this.ctx
+  }
+
+  /** Call from a tap: phones only allow audio after the child has touched the page. */
+  unlock() {
+    void this.audio().resume()
+    this.fallback.unlock()
+  }
+
+  /** How loud Mahacharya Ji is right now, 0..1 (drives the glow and sound waves). */
+  level(): number {
+    if (!this.out || !this.source) return 0
+    return Math.min(1, loudness(this.out, this.buf) * 4)
+  }
+
+  cancel() {
+    this.ticket++
+    try {
+      this.source?.stop()
+    } catch {
+      /* already stopped */
+    }
+    this.source = null
+    this.fallback.cancel()
+    this.emit(false)
+  }
+
+  async speak(text: string, lang: Lang): Promise<void> {
+    if (this.failures >= 2) return this.fallback.speak(text, lang)
+    const ticket = this.ticket
+    const chunks = splitSentences(text)
+    // Fetch every sentence at once so there is no gap between them.
+    const loads = chunks.map((c) => this.load(c, lang))
+    loads.forEach((p) => p.catch(() => {}))
+    this.emit(true)
+    for (let i = 0; i < chunks.length; i++) {
+      if (ticket !== this.ticket) return
+      let buffer: AudioBuffer
+      try {
+        buffer = await loads[i]
+        this.failures = 0
+      } catch {
+        // Sarvam is unreachable or out of credits: say the rest with the browser's voice.
+        this.failures++
+        if (ticket === this.ticket) await this.fallback.speak(chunks.slice(i).join(' '), lang)
+        return
+      }
+      if (ticket !== this.ticket) return
+      await this.play(buffer, ticket)
+    }
+    if (ticket === this.ticket) this.emit(false)
+  }
+
+  private async load(text: string, lang: Lang): Promise<AudioBuffer> {
+    const url = `${API}/tts?lang=${lang}&v=${encodeURIComponent(this.voice)}&text=${encodeURIComponent(text)}`
+    const r = await fetch(url)
+    if (!r.ok) throw new Error(`tts ${r.status}`)
+    return await this.audio().decodeAudioData(await r.arrayBuffer())
+  }
+
+  private play(buffer: AudioBuffer, ticket: number) {
+    return new Promise<void>((resolve) => {
+      if (ticket !== this.ticket) return resolve()
+      const ctx = this.audio()
+      void ctx.resume()
+      const s = ctx.createBufferSource()
+      s.buffer = buffer
+      s.connect(this.out!)
+      this.source = s
+      let done = false
+      const finish = () => {
+        if (done) return
+        done = true
+        clearTimeout(guard)
+        if (this.source === s) this.source = null
+        resolve()
+      }
+      // Never hang if "ended" doesn't arrive (a suspended audio context, for example).
+      const guard = setTimeout(finish, buffer.duration * 1000 + 1500)
+      s.onended = finish
+      s.start()
+    })
+  }
+}
+
+// ---- listening -------------------------------------------------------------------
+
+/** Can this browser record the child (Sarvam listening)? Works in Safari and Firefox too. */
+export function canRecord() {
+  return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined'
+}
+
+function recordingType() {
+  for (const t of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']) {
+    if (MediaRecorder.isTypeSupported?.(t)) return t
+  }
+  return ''
+}
+
+/**
+ * Records the child's answer and sends it to Sarvam. Listens for the voice to start,
+ * then stops after a short silence (or when the big button says "I'm done").
+ */
+export class SarvamListener {
+  private stream: MediaStream | null = null
+  private ctx: AudioContext | null = null
+  private mic: AnalyserNode | null = null
+  private buf = new Float32Array(new ArrayBuffer(1024 * 4))
+  private stopNow: (() => void) | null = null
+  private dropNow: (() => void) | null = null
+  private fallback = new Listener()
+  private broken = false
+  /** Bumped by abort(), so a listen that was still opening the mic gives up. */
+  private gen = 0
+
+  private async open() {
+    if (this.stream?.active && this.mic) return
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      })
+    } catch (e) {
+      const name = (e as DOMException)?.name
+      throw new ListenFailure(name === 'NotFoundError' || name === 'OverconstrainedError' ? 'no-mic' : 'denied')
+    }
+    this.ctx = new AudioContext()
+    this.mic = this.ctx.createAnalyser()
+    this.mic.fftSize = 1024
+    this.ctx.createMediaStreamSource(this.stream).connect(this.mic)
+  }
+
+  /** The child's loudness while recording, 0..1. */
+  level(): number {
+    if (this.broken) return 0
+    return this.mic ? Math.min(1, loudness(this.mic, this.buf) * 5) : 0
+  }
+
+  finish() {
+    if (this.broken) return this.fallback.finish()
+    this.stopNow?.()
+  }
+
+  abort() {
+    this.gen++
+    if (this.broken) return this.fallback.abort()
+    this.dropNow?.()
+  }
+
+  async listen(lang: Lang, opts: ListenOptions = {}): Promise<Heard | null> {
+    if (this.broken) return this.fallback.listen(lang, opts)
+    const gen = this.gen
+    await this.open()
+    if (gen !== this.gen) return null
+    void this.ctx!.resume()
+    const silenceMs = opts.silenceMs ?? 1300
+    const noSpeechMs = opts.noSpeechMs ?? 9000
+    const maxMs = opts.maxMs ?? 15000
+    const type = recordingType()
+
+    const audio = await new Promise<Blob | null>((resolve) => {
+      const rec = new MediaRecorder(this.stream!, type ? { mimeType: type } : undefined)
+      const parts: Blob[] = []
+      rec.ondataavailable = (e) => e.data.size && parts.push(e.data)
+      const t0 = performance.now()
+      let floor = 0
+      let samples = 0
+      let spoke = false
+      let loudFor = 0
+      let lastLoud = 0
+      let keep = false
+      let ended = false
+      const end = (useIt: boolean) => {
+        if (ended) return
+        ended = true
+        keep = useIt
+        clearInterval(tick)
+        this.stopNow = this.dropNow = null
+        if (rec.state !== 'inactive') rec.stop()
+        else resolve(null)
+      }
+      rec.onstop = () => resolve(keep ? new Blob(parts, { type: rec.mimeType || type || 'audio/webm' }) : null)
+      this.stopNow = () => end(spoke)
+      this.dropNow = () => end(false)
+      const tick = setInterval(() => {
+        const now = performance.now()
+        const v = loudness(this.mic!, this.buf)
+        if (now - t0 < 300) {
+          // The first moment is the room's own noise: listen for a voice above it.
+          floor = (floor * samples + v) / ++samples
+          return
+        }
+        const threshold = Math.max(0.012, floor * 2.6)
+        if (v > threshold) {
+          loudFor += 50
+          lastLoud = now
+          opts.onSound?.()
+          if (!spoke && loudFor >= 100) {
+            spoke = true
+            opts.onInterim?.('…') // lets the big button turn into "I'm done"
+          }
+        } else loudFor = 0
+        if (!spoke && now - t0 > noSpeechMs) end(false)
+        else if (spoke && now - lastLoud > silenceMs) end(true)
+        else if (now - t0 > maxMs) end(spoke)
+      }, 50)
+      rec.start(250)
+    })
+    if (!audio || gen !== this.gen) return null
+
+    const hints = encodeURIComponent(JSON.stringify(opts.hints ?? []))
+    let r: Response
+    try {
+      r = await fetch(`${API}/stt?lang=${lang}&hints=${hints}`, {
+        method: 'POST',
+        headers: { 'content-type': audio.type },
+        body: audio,
+      })
+    } catch {
+      throw new ListenFailure('network')
+    }
+    if (!r.ok) {
+      // Out of credits, bad key, or Sarvam down: listen with the browser from now on
+      // (if it can), and ask the child again.
+      if (Listener.supported()) this.broken = true
+      return null
+    }
+    const { transcript } = (await r.json()) as { transcript?: string }
+    const text = (transcript ?? '').trim()
+    return text ? { alternatives: [text], text } : null
+  }
+}

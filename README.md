@@ -51,7 +51,7 @@ src/
 ```
 
 - **The exam is deterministic.** The state machine in `lib/runner.ts` owns the class and subject questions, the question order, the retries and the marking. The voice layer never improvises questions or grades. This follows the "deterministic backend state machine" rule in the screening-agent handover.
-- **Voice runs in the browser.** The Web Speech API does both speaking and listening (`en-IN`, `hi-IN`, `bn-IN`), so there are no API keys or servers. If a device has no voice for a language (Bengali on desktop Chrome, for example), the question text stays on screen while the app still listens.
+- **Voice: Sarvam AI, with the browser as backup.** When the site has a Sarvam key, Mahacharya Ji speaks with Sarvam's Bulbul voice and the child's answer is recorded and turned into text by Sarvam's Saaras model (see *Sarvam AI voice* below). Without a key, or if Sarvam fails or runs out of credit, the browser's own Web Speech API speaks and listens (`en-IN`, `hi-IN`, `bn-IN`). If a device has no browser voice for a language, the words stay on screen.
 - **Answer matching** (`voice/match.ts`, `voice/numbers.ts`):
   - Spoken numbers are understood in all three languages and in mixes of them. For example "अड़तालीस", "আটচল্লিশ", "forty-eight", "fifty six hobe" and "उन्नीस सौ सैंतालीस" (1947) all work.
   - Hindi and Bengali spelling variants are normalised (nukta, chandrabindu, half-nasals, native digits).
@@ -74,9 +74,26 @@ Each subject file (`src/content/physics.ts`, etc.) has one row per question:
 - The optional 4th part of an option, after the third `|`, lists other ways a child might say it, in any script.
 - After editing, run `npm test`.
 
-## Upgrade path: Gemini Live
+## Sarvam AI voice
 
-`ExamRunner` talks to two small interfaces: `Speaker.speak()` and `Listener.listen()`. To move to the Gemini Live examiner described in the handover, write a voice adapter with the same two methods. That adapter would stream audio to the model with ephemeral tokens and use its input transcription as the "heard" text. Questions and marking stay in the runner, so scores don't depend on the model.
+Mahacharya Ji's voice and listening can run on [Sarvam AI](https://www.sarvam.ai), an Indian speech service. The key stays on the server:
+
+1. Create a key at [indus.sarvam.ai/key-management](https://indus.sarvam.ai/key-management).
+2. In Vercel, open the project's **Settings → Environment Variables**, add `SARVAM_API_KEY` as a **Secret**, and redeploy.
+
+That's all. The app asks `/api/voice` when it opens; if Sarvam is set up it uses it, otherwise it keeps the browser's voice.
+
+| Server function | What it does |
+| --- | --- |
+| `api/voice.ts` | Tells the app whether Sarvam is set up |
+| `api/tts.ts` | Mahacharya Ji's voice: one sentence → MP3 from Sarvam Bulbul. Vercel's CDN keeps every sentence, so a question or explanation is paid for once |
+| `api/stt.ts` | The child's answer: recorded audio → text from Sarvam Saaras, told which words to expect (the choices on screen, the subject names, the class numbers) |
+
+Optional settings (environment variables): `SARVAM_SPEAKER` (voice, default `shubh`), `SARVAM_TTS_MODEL` (default `bulbul:v3`), `SARVAM_PACE` (default `0.92`), `SARVAM_STT_MODEL` (default `saaras:v4`), `ALLOWED_ORIGINS` (extra sites allowed to use the functions; the app's own site, its Vercel previews and localhost always are).
+
+**Cost** (Sarvam's pay-as-you-go prices, December 2026, before GST): speaking ₹3 per 1,000 characters (Bulbul v3) and listening ₹0.49 per minute. A fresh quiz speaks roughly 2,000 characters and listens for well under a minute, so about ₹5–6; repeated sentences come from the cache for free. New accounts get ₹100 of free credit.
+
+**Local testing:** `npm run dev` serves the same functions. Put the key in `.env.local` (`SARVAM_API_KEY=…`, never committed) to test Sarvam on localhost; a Vercel *Secret* can't be pulled down, so this means pasting a key yourself.
 
 ## Deploy
 
@@ -89,4 +106,4 @@ The site then goes live at **https://aryansingh173173-lab.github.io/bolo-voice-e
 
 ## Privacy
 
-Mahacharya stores no audio. The browser's speech service turns speech into text. Only the language choice and best scores are kept, and only in that browser's `localStorage`. Before launching to real families, add the parental-consent and data-retention steps listed in the handover (DPDP Act 2023).
+Mahacharya stores no audio. The child's spoken answers are sent to Sarvam AI (or the browser's speech service) only to turn them into text. Only the language choice and best scores are kept, and only in that browser's `localStorage`. Before launching to real families, add the parental-consent and data-retention steps listed in the handover (DPDP Act 2023).

@@ -31,7 +31,7 @@ const en = {
   forParents: 'For parents',
   parentsNote: [
     'Mahacharya asks 5 questions out loud and your child answers by speaking, in English, Hindi or Bengali. Classes 2 to 6: maths, physics, chemistry, biology and general knowledge.',
-    "Speech is turned into text by your browser's own speech service, so Chrome or Edge work best. No recordings are kept; only best scores stay in this browser.",
+    "Mahacharya Ji's voice and the listening use Sarvam AI, an Indian speech service (or the browser's own speech when Sarvam isn't available). The child's spoken answers are sent only to be turned into text; Mahacharya keeps no recordings, and only best scores stay in this browser.",
   ],
   close: 'Close',
   whichClass: 'Which class?',
@@ -88,7 +88,7 @@ const hi: UI = {
   forParents: 'अभिभावकों के लिए',
   parentsNote: [
     'महाचार्य 5 सवाल बोलकर पूछते हैं और आपका बच्चा बोलकर जवाब देता है, हिन्दी, अंग्रेज़ी या बांग्ला में। कक्षा 2 से 6: गणित, भौतिकी, रसायन, जीव विज्ञान और सामान्य ज्ञान।',
-    'आवाज़ को टेक्स्ट में आपके ब्राउज़र की स्पीच सेवा बदलती है, इसलिए Chrome या Edge सबसे अच्छे हैं। कोई रिकॉर्डिंग नहीं रखी जाती; सिर्फ़ सबसे अच्छे नंबर इसी ब्राउज़र में रहते हैं।',
+    'महाचार्य जी की आवाज़ और सुनने का काम Sarvam AI करता है, जो एक भारतीय स्पीच सेवा है (Sarvam उपलब्ध न हो तो ब्राउज़र की अपनी स्पीच)। बच्चे के बोले गए जवाब सिर्फ़ टेक्स्ट में बदलने के लिए भेजे जाते हैं; महाचार्य कोई रिकॉर्डिंग नहीं रखते, सिर्फ़ सबसे अच्छे नंबर इसी ब्राउज़र में रहते हैं।',
   ],
   close: 'बंद करें',
   whichClass: 'कौन सी कक्षा?',
@@ -143,7 +143,7 @@ const bn: UI = {
   forParents: 'অভিভাবকদের জন্য',
   parentsNote: [
     'মহাচার্য ৫টা প্রশ্ন জোরে জিজ্ঞেস করেন আর আপনার সন্তান মুখে উত্তর দেয়, বাংলা, হিন্দি বা ইংরেজিতে। ক্লাস ২ থেকে ৬: গণিত, পদার্থবিদ্যা, রসায়ন, জীববিদ্যা আর সাধারণ জ্ঞান।',
-    'কথাকে লেখায় বদলায় আপনার ব্রাউজারের নিজস্ব স্পিচ পরিষেবা, তাই Chrome বা Edge সবচেয়ে ভালো। কোনো রেকর্ডিং রাখা হয় না; শুধু সেরা নম্বর এই ব্রাউজারে থাকে।',
+    'মহাচার্য জির কণ্ঠ আর শোনার কাজ করে Sarvam AI, একটি ভারতীয় স্পিচ পরিষেবা (Sarvam না থাকলে ব্রাউজারের নিজস্ব স্পিচ)। শিশুর বলা উত্তর শুধু লেখায় বদলানোর জন্য পাঠানো হয়; মহাচার্য কোনো রেকর্ডিং রাখেন না, শুধু সেরা নম্বর এই ব্রাউজারে থাকে।',
   ],
   close: 'বন্ধ করো',
   whichClass: 'কোন ক্লাস?',

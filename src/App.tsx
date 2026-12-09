@@ -6,13 +6,19 @@ import { ExamRunner } from './lib/runner'
 import { UI_TEXT } from './lib/i18n'
 import { Speaker } from './voice/speaker'
 import { listenSupport } from './voice/listener'
+import { SarvamListener, SarvamSpeaker, canRecord, probeSarvam } from './voice/cloud'
 import { unlockAudio } from './voice/sfx'
 import { Home } from './screens/Home'
 import { Exam } from './screens/Exam'
 import { Results } from './screens/Results'
 
 type View = 'home' | 'talk' | 'results'
-const speaker = new Speaker()
+/** The browser's own voice: used until Sarvam AI answers, and whenever it can't. */
+const browserVoice = new Speaker()
+interface Sarvam {
+  speaker: SarvamSpeaker
+  listener: SarvamListener
+}
 
 function initialLang(): Lang {
   try {
@@ -30,7 +36,24 @@ export default function App() {
   const [view, setView] = useState<View>('home')
   const [runner, setRunner] = useState<ExamRunner | null>(null)
   const support = useRef(listenSupport()).current
-  const listen = support === 'ok'
+  // Sarvam AI voice, if the server has a key (see api/). Until then, and without it, the browser's voice.
+  const [sarvam, setSarvam] = useState<Sarvam | null>(null)
+  useEffect(() => {
+    let live = true
+    void probeSarvam().then((voice) => {
+      if (live && voice) setSarvam({ speaker: new SarvamSpeaker(voice, browserVoice), listener: new SarvamListener() })
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+  const speaker = sarvam?.speaker ?? browserVoice
+  const sarvamEars = !!sarvam && canRecord() && support !== 'blocked'
+  const listen = support === 'ok' || sarvamEars
+  const quiet = useCallback(() => {
+    browserVoice.cancel()
+    sarvam?.speaker.cancel()
+  }, [sarvam])
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -48,41 +71,49 @@ export default function App() {
 
   const goHome = useCallback(() => {
     runner?.exit()
-    speaker.cancel()
+    quiet()
     setView('home')
     // Leaving the quiz replaces its history entry, so Back doesn't reopen it.
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     window.scrollTo(0, 0)
-  }, [runner])
+  }, [runner, quiet])
 
   useEffect(() => {
-    const quiet = () => speaker.cancel()
     window.addEventListener('pagehide', quiet)
     return () => window.removeEventListener('pagehide', quiet)
-  }, [])
+  }, [quiet])
 
   // Phone back button: leave the quiz and go home, quietly.
   useEffect(() => {
     const onPop = () => {
       runner?.exit()
-      speaker.cancel()
+      quiet()
       setView('home')
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [runner])
+  }, [runner, quiet])
 
   /** Start talking. Called inside a tap, so phones allow speech and the mic. */
   const start = (l: Lang, known: { grade?: Grade; subject?: SubjectId } = {}) => {
     runner?.exit()
-    speaker.cancel()
+    quiet()
     unlockAudio()
     setLang(l)
     // Once the child has switched to tapping (mic blocked), keep tapping for the next round.
     const tapMode = !listen || (runner?.getState().tapMode ?? false)
-    const r = new ExamRunner({ lang: l, mode: 'practice', speaker, tapMode, build: (s, g) => buildQuiz(s, g), ...known })
+    const r = new ExamRunner({
+      lang: l,
+      mode: 'practice',
+      speaker,
+      listener: sarvamEars ? sarvam!.listener : undefined,
+      tapMode,
+      build: (s, g) => buildQuiz(s, g),
+      ...known,
+    })
     setRunner(r)
-    ;(window as unknown as { __boloRunner?: ExamRunner }).__boloRunner = r // handy for tests and debugging
+    // Handy for tests and debugging: which runner, and which voice it uses.
+    Object.assign(window, { __boloRunner: r, __boloVoice: sarvam ? 'sarvam' : 'browser' })
     setView('talk')
     if (location.hash !== '#talk') history.pushState(null, '', '#talk') // so the back button leaves the quiz
     window.scrollTo(0, 0)
@@ -91,7 +122,7 @@ export default function App() {
 
   const onDone = useCallback(() => setView('results'), [])
 
-  const note = support === 'blocked' ? UI_TEXT[lang].micBlocked : support === 'no-api' ? UI_TEXT[lang].noListen : null
+  const note = support === 'blocked' ? UI_TEXT[lang].micBlocked : !listen ? UI_TEXT[lang].noListen : null
 
   return (
     <AnimatePresence mode="wait">

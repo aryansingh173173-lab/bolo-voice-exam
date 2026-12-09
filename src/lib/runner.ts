@@ -2,8 +2,9 @@ import type { Lang, Question, QuestionResult, SubjectId, Grade, Verdict } from '
 import { GRADES } from '../content/types'
 import { evaluate, detectCommand, type Command, type Evaluation } from '../voice/match'
 import { matchGrade, matchSubject, SUBJECT_ORDER } from '../voice/choose'
-import { Listener, ListenFailure, type Heard, type ListenError } from '../voice/listener'
-import { Speaker, sleep } from '../voice/speaker'
+import { Listener, ListenFailure, type Heard, type ListenError, type ListenOptions } from '../voice/listener'
+import { sleep } from '../voice/speaker'
+import { answerHints, gradeHints, subjectHints } from '../voice/hints'
 import { MicMeter } from '../voice/meter'
 import { sfx } from '../voice/sfx'
 import { AGENT, SUBJECT_TEXT, num, praiseLevel } from './i18n'
@@ -49,10 +50,33 @@ type Input =
 
 class Cancelled extends Error {}
 
+/** What speaks: the browser's own voice (voice/speaker.ts) or Sarvam (voice/cloud.ts). */
+export interface VoiceOut {
+  speak(text: string, lang: Lang): Promise<void>
+  cancel(): void
+  unlock(): void
+  hasVoice(lang: Lang): boolean
+  onSpeaking(fn: (speaking: boolean) => void): () => void
+  onWord: (() => void) | null
+  /** Loudness of the voice right now, 0..1, when it is known. */
+  level?(): number
+}
+
+/** What listens: the browser's speech recognition or Sarvam. */
+export interface VoiceIn {
+  listen(lang: Lang, opts?: ListenOptions): Promise<Heard | null>
+  finish(): void
+  abort(): void
+  /** The child's loudness right now, 0..1, when it is known. */
+  level?(): number
+}
+
 export interface RunnerOptions {
   lang: Lang
   mode: Mode
-  speaker: Speaker
+  speaker: VoiceOut
+  /** Defaults to the browser's speech recognition. */
+  listener?: VoiceIn
   tapMode: boolean
   /** Already known ("play again"): Mahacharya doesn't ask for it. */
   grade?: Grade
@@ -64,7 +88,7 @@ export interface RunnerOptions {
 export class ExamRunner {
   private state: RunnerState
   private subs = new Set<() => void>()
-  private listener = new Listener()
+  private listener: VoiceIn
   private meter = new MicMeter()
   private gen = 0
   private greeted = false
@@ -87,6 +111,7 @@ export class ExamRunner {
     }
     // "Play again" or "Another subject": the child has already been greeted.
     this.greeted = o.grade !== undefined
+    this.listener = o.listener ?? new Listener()
     this.unsubSpeaker = o.speaker.onSpeaking((v) => (this.speaking = v))
     o.speaker.onWord = () => (this.wordAt = performance.now())
   }
@@ -113,12 +138,13 @@ export class ExamRunner {
   /** 0..1 loudness for the orb: Mahacharya's voice while speaking, the child's while listening. */
   level(now: number): number {
     const p = this.state.phase
+    if (this.speaking && this.o.speaker.level) return 0.3 + Math.min(0.7, this.o.speaker.level() * 1.2)
     if (this.speaking) {
       const word = Math.exp(-(now - this.wordAt) / 180)
       return 0.38 + 0.22 * Math.abs(Math.sin(now / 95) * Math.sin(now / 37)) + 0.3 * word
     }
     if (p === 'listening') {
-      const mic = this.meter.level()
+      const mic = this.listener.level ? this.listener.level() : this.meter.level()
       const sound = Math.exp(-(now - this.soundAt) / 350) * 0.55
       return Math.max(0.08, mic, sound)
     }
@@ -135,7 +161,7 @@ export class ExamRunner {
   start() {
     if (this.dead) return
     this.o.speaker.unlock()
-    if (!this.state.tapMode) void this.meter.start()
+    if (!this.state.tapMode && !this.listener.level) void this.meter.start()
     void this.loop(0)
   }
 
@@ -289,7 +315,11 @@ export class ExamRunner {
     await this.say(prompt, gen)
     let silent = 0
     for (;;) {
-      const input = await this.listenOrTap((t) => (step === 'grade' ? matchGrade([t]).grade !== null : matchSubject([t]).subject !== null), gen)
+      const input = await this.listenOrTap(
+        (t) => (step === 'grade' ? matchGrade([t]).grade !== null : matchSubject([t]).subject !== null),
+        gen,
+        step === 'grade' ? gradeHints(lang) : subjectHints(lang),
+      )
       let picked: number | null = null
       let retry = step === 'grade' ? AGENT.sayGrade[lang] : AGENT.saySubject[lang]
       if (input.kind === 'tap') picked = input.index
@@ -368,10 +398,14 @@ export class ExamRunner {
     let silent = 0
     let unclear = 0
     for (;;) {
-      const input = await this.listenOrTap((t) => {
-        const ev = evaluate(q, [t], lang)
-        return ev.type === 'answer' && (q.kind !== 'number' || ev.correct)
-      }, gen)
+      const input = await this.listenOrTap(
+        (t) => {
+          const ev = evaluate(q, [t], lang)
+          return ev.type === 'answer' && (q.kind !== 'number' || ev.correct)
+        },
+        gen,
+        answerHints(q, lang),
+      )
       let ev: Evaluation
       if (input.kind === 'none') {
         silent++
@@ -460,7 +494,7 @@ export class ExamRunner {
     this.check(gen)
   }
 
-  private listenOrTap(isComplete: (said: string) => boolean, gen: number): Promise<Input> {
+  private listenOrTap(isComplete: (said: string) => boolean, gen: number, hints: string[] = []): Promise<Input> {
     this.check(gen)
     if (this.queued) {
       const x = this.queued
@@ -484,6 +518,7 @@ export class ExamRunner {
             onInterim: (t) => this.set({ interim: t }),
             onSound: () => (this.soundAt = performance.now()),
             isComplete,
+            hints,
           })
           .then((h) => {
             const p = this.pending
