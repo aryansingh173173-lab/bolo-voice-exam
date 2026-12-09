@@ -13,11 +13,11 @@ export const localeOf = (lang: string | null): string | null =>
   lang && lang in LOCALES ? LOCALES[lang as keyof typeof LOCALES] : null
 
 /**
- * The Sarvam voice for each language's Mahacharya: a man for English and Hindi, a woman
- * for Bangla. Override with SARVAM_SPEAKER_EN / _HI / _BN (or SARVAM_SPEAKER for all),
- * SARVAM_TTS_MODEL and SARVAM_PACE.
+ * The Sarvam voice for each language. Mahacharya Ji teaches in all three, so it is the
+ * same man's voice (Bulbul v3 voices speak every Indian language). Override with
+ * SARVAM_SPEAKER_EN / _HI / _BN (or SARVAM_SPEAKER for all), SARVAM_TTS_MODEL and SARVAM_PACE.
  */
-const DEFAULT_SPEAKER = { en: 'shubh', hi: 'shubh', bn: 'roopa' } as const
+const DEFAULT_SPEAKER = { en: 'shubh', hi: 'shubh', bn: 'shubh' } as const
 export const speakerFor = (lang: keyof typeof DEFAULT_SPEAKER) =>
   env(`SARVAM_SPEAKER_${lang.toUpperCase()}`) || env('SARVAM_SPEAKER') || DEFAULT_SPEAKER[lang]
 export const ttsSettings = () => ({

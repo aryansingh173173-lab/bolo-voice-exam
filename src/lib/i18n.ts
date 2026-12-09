@@ -28,9 +28,11 @@ export const SUBJECT_TEXT: Record<SubjectId, Record<Lang, { name: string }>> = {
 const en = {
   hello: 'Hello!',
   tapTalk: 'Tap and talk',
+  meet: 'Meet the Acharyas',
   forParents: 'For parents',
   parentsNote: [
     'Mahacharya asks 5 questions out loud and your child answers by speaking, in English, Hindi or Bengali. Classes 2 to 6: maths, physics, chemistry, biology and general knowledge.',
+    'Mahacharya Ji asks every question himself. The four Acharyas beside him are characters made for this app; each one looks after one kind of question.',
     "Mahacharya Ji's voice and the listening use Sarvam AI, an Indian speech service (or the browser's own speech when Sarvam isn't available). The child's spoken answers are sent only to be turned into text; Mahacharya keeps no recordings, and only best scores stay in this browser.",
   ],
   close: 'Close',
@@ -85,9 +87,11 @@ export type UI = typeof en
 const hi: UI = {
   hello: 'नमस्ते!',
   tapTalk: 'दबाओ और बोलो',
+  meet: 'आचार्यों से मिलो',
   forParents: 'अभिभावकों के लिए',
   parentsNote: [
     'महाचार्य 5 सवाल बोलकर पूछते हैं और आपका बच्चा बोलकर जवाब देता है, हिन्दी, अंग्रेज़ी या बांग्ला में। कक्षा 2 से 6: गणित, भौतिकी, रसायन, जीव विज्ञान और सामान्य ज्ञान।',
+    'हर सवाल महाचार्य जी ख़ुद पूछते हैं। उनके साथ दिख रहे चार आचार्य इस ऐप के लिए बनाए गए पात्र हैं; हर एक किसी एक तरह के सवालों की देखभाल करता है।',
     'महाचार्य जी की आवाज़ और सुनने का काम Sarvam AI करता है, जो एक भारतीय स्पीच सेवा है (Sarvam उपलब्ध न हो तो ब्राउज़र की अपनी स्पीच)। बच्चे के बोले गए जवाब सिर्फ़ टेक्स्ट में बदलने के लिए भेजे जाते हैं; महाचार्य कोई रिकॉर्डिंग नहीं रखते, सिर्फ़ सबसे अच्छे नंबर इसी ब्राउज़र में रहते हैं।',
   ],
   close: 'बंद करें',
@@ -140,9 +144,11 @@ const hi: UI = {
 const bn: UI = {
   hello: 'নমস্কার!',
   tapTalk: 'চাপো আর কথা বলো',
+  meet: 'আচার্যদের সঙ্গে আলাপ',
   forParents: 'অভিভাবকদের জন্য',
   parentsNote: [
     'মহাচার্য ৫টা প্রশ্ন জোরে জিজ্ঞেস করেন আর আপনার সন্তান মুখে উত্তর দেয়, বাংলা, হিন্দি বা ইংরেজিতে। ক্লাস ২ থেকে ৬: গণিত, পদার্থবিদ্যা, রসায়ন, জীববিদ্যা আর সাধারণ জ্ঞান।',
+    'প্রতিটি প্রশ্ন মহাচার্য জি নিজেই করেন। ওঁর পাশের চারজন আচার্য এই অ্যাপের জন্য তৈরি চরিত্র; প্রত্যেকে এক ধরনের প্রশ্নের দেখাশোনা করেন।',
     'মহাচার্য জির কণ্ঠ আর শোনার কাজ করে Sarvam AI, একটি ভারতীয় স্পিচ পরিষেবা (Sarvam না থাকলে ব্রাউজারের নিজস্ব স্পিচ)। শিশুর বলা উত্তর শুধু লেখায় বদলানোর জন্য পাঠানো হয়; মহাচার্য কোনো রেকর্ডিং রাখেন না, শুধু সেরা নম্বর এই ব্রাউজারে থাকে।',
   ],
   close: 'বন্ধ করো',

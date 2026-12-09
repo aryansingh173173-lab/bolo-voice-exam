@@ -148,7 +148,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
         <div className="duo">
           <div className="duo-row">
             <div className="lead-wrap">
-              <Mahacharya look={lang} mood={lead} level={(now) => runner.level(now)} className="lead" title={MAHACHARYA_NAME[lang]} />
+              <Mahacharya mood={lead} level={(now) => runner.level(now)} className="lead" title={MAHACHARYA_NAME[lang]} />
               {s.phase === 'listening' && <Ears level={(now) => runner.level(now)} />}
             </div>
           </div>

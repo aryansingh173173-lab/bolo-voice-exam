@@ -1,27 +1,35 @@
-import { useEffect, useState } from 'react'
-import { motion } from 'motion/react'
-import type { Lang } from '../content/types'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { LANGS, type Lang } from '../content/types'
 import { hueOf } from '../content/session'
-import { LANG_NAMES, SUBJECT_TEXT, UI_TEXT, num } from '../lib/i18n'
-import { SUBJECT_ORDER } from '../voice/choose'
-import { MAHACHARYA_NAME, Mahacharya, type Pose } from '../components/Mahacharya'
+import { MEET, TEAM, photoOf, type Acharya, type AcharyaId } from '../content/acharyas'
+import { LANG_NAMES, UI_TEXT } from '../lib/i18n'
+import { Mahacharya } from '../components/Mahacharya'
 import { Close, Info, Mic, SpeakerOff, SubjectIcon } from '../components/Icons'
 
-const BALLOONS = [2, 3, 4, 5, 6]
+const GLYPH: Record<Lang, string> = { en: 'Aa', hi: 'अ', bn: 'অ' }
 
-/** Three Mahacharyas, one per language, left to right. The middle one is the main Mahacharya Ji. */
-const TRIO: { lang: Lang; pose: Pose; glyph: string }[] = [
-  { lang: 'en', pose: 'waveLeft', glyph: 'Aa' },
-  { lang: 'hi', pose: 'namaste', glyph: 'अ' },
-  { lang: 'bn', pose: 'wave', glyph: 'অ' },
+/**
+ * How each photo sits in the fan, left to right: its tilt (degrees) and how far it drifts
+ * with the pointer (px). Positions and widths are in styles.css (.p0 to .p4, wider in the
+ * middle on phones). The middle one is Mahacharya Ji, in front and biggest; the cards
+ * overlap only at their edges, so every face stays clear.
+ */
+const FAN = [
+  { x: 10.5, w: 21, tilt: -7, depth: 14 },
+  { x: 27, w: 25, tilt: -3.5, depth: 9 },
+  { x: 50, w: 36, tilt: 0, depth: 4 },
+  { x: 73, w: 25, tilt: 3.5, depth: 9 },
+  { x: 89.5, w: 21, tilt: 7, depth: 14 },
 ]
 
 /**
- * The landing screen. Made for children who may not read yet: three Mahacharyas, each in
- * their own colours and greeting the child in their own language: English (a man in blue),
- * Hindi (the main Mahacharya Ji, in yellow) and Bangla (a woman in a red-bordered white sari). Touching one starts
- * the spoken quiz in his language; the big button starts it in the last language used.
- * Subjects and classes float in the sky around them.
+ * The landing screen. Real people, not drawings: Mahacharya Ji (his own photo) in the
+ * middle, the one who teaches, and four Acharyas around him (two women, two men) in the
+ * same head cloth and Karmyog polo, each in their own colour. He greets the child in
+ * English, Hindi and Bangla in turn. Touching him or the big button starts the spoken
+ * quiz; each language button starts it in that language. Below the first screen, a card
+ * for each Acharya says what they do.
  */
 export function Home({
   lang,
@@ -35,12 +43,14 @@ export function Home({
   note: string | null
 }) {
   const t = UI_TEXT[lang]
-  const [turn, setTurn] = useState(0)
+  const [turn, setTurn] = useState(() => LANGS.indexOf(lang))
   const [info, setInfo] = useState(false)
+  const [spot, setSpot] = useState<AcharyaId | null>(null)
+  const team = useRef<HTMLDivElement>(null)
 
-  // The three say hello in turn: whoever's turn it is smiles and his bubble pops.
+  // Mahacharya Ji says hello in each language in turn; that language's button lights up.
   useEffect(() => {
-    const id = setInterval(() => setTurn((n) => (n + 1) % TRIO.length), 2200)
+    const id = setInterval(() => setTurn((n) => (n + 1) % LANGS.length), 2400)
     return () => clearInterval(id)
   }, [])
   useEffect(() => {
@@ -49,13 +59,38 @@ export function Home({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [info])
+  useEffect(() => {
+    if (!spot) return
+    const id = setTimeout(() => setSpot(null), 1800)
+    return () => clearTimeout(id)
+  }, [spot])
+
+  // The photos drift a little with the pointer, the outer ones more: a gentle sense of depth.
+  const tilt = (e: PointerEvent) => {
+    const el = team.current
+    if (!el || e.pointerType === 'touch') return
+    const r = el.getBoundingClientRect()
+    el.style.setProperty('--px', (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3))
+    el.style.setProperty('--py', (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3))
+  }
+  const untilt = () => {
+    team.current?.style.setProperty('--px', '0')
+    team.current?.style.setProperty('--py', '0')
+  }
+
+  const tap = (a: Acharya) => {
+    if (a.id === 'mahacharya') return onStart(lang)
+    document.getElementById(`ac-${a.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setSpot(a.id)
+  }
+  const greet = LANGS[turn]
 
   return (
     <div className="home">
       <header className="bar">
         <div className="brand">
           <span className="brand-face">
-            <Mahacharya crop="head" />
+            <Mahacharya crop="face" />
           </span>
           <span className="brand-name">Mahacharya</span>
         </div>
@@ -66,59 +101,81 @@ export function Home({
       </header>
 
       <main className="landing">
-        <div className="sky" aria-hidden="true">
-          <div className="sun" />
-          <div className="cloud c1" />
-          <div className="cloud c2" />
-          <div className="cloud c3" />
-          {BALLOONS.map((g, i) => (
-            <span key={g} className={`balloon b${i}`}>
-              <b>{num(g, lang)}</b>
-            </span>
-          ))}
-          {SUBJECT_ORDER.map((id, i) => (
-            <span key={id} className={`orbit o${i}`} style={{ ['--hue' as string]: hueOf(id) }} title={SUBJECT_TEXT[id][lang].name}>
-              <SubjectIcon subject={id} size={22} />
-            </span>
-          ))}
+        <div className="team" ref={team} onPointerMove={tilt} onPointerLeave={untilt}>
+          <i className="team-glow" aria-hidden="true" />
+          <AnimatePresence mode="popLayout">
+            <motion.span
+              key={greet}
+              lang={greet}
+              className="bubble"
+              initial={{ scale: 0.5, opacity: 0, y: 8 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.8, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+              aria-hidden="true"
+            >
+              {UI_TEXT[greet].hello}
+            </motion.span>
+          </AnimatePresence>
+          {TEAM.map((a, i) => {
+            const f = FAN[i]
+            const main = a.id === 'mahacharya'
+            return (
+              <motion.button
+                key={a.id}
+                className={`tcard p${i} ${main ? 'main' : i < 2 ? 'left' : 'right'}`}
+                style={{ zIndex: main ? 3 : i === 1 || i === 3 ? 2 : 1, ['--c' as string]: a.colour, ['--d' as string]: f.depth } as CSSProperties}
+                initial={{ opacity: 0, x: `${((50 - f.x) / f.w) * 100}%`, rotate: 0, scale: 0.85 }}
+                animate={{ opacity: 1, x: 0, rotate: f.tilt, scale: 1 }}
+                transition={{ delay: 0.15 + Math.abs(i - 2) * 0.12, type: 'spring', stiffness: 130, damping: 16 }}
+                whileHover={{ y: -10, rotate: f.tilt * 0.4, scale: 1.04 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={() => tap(a)}
+                aria-label={main ? `${a.name[lang]}: ${t.tapTalk}` : `${a.name[lang]}: ${a.role[lang]}`}
+              >
+                <span className="tfloat" style={{ animationDelay: `${-i * 1.7}s` }}>
+                  <span className="tphoto">
+                    <img src={photoOf(a.id)} alt="" draggable={false} fetchPriority={main ? 'high' : 'auto'} />
+                  </span>
+                  {main && <i className="sheen" />}
+                  <span className="tplate">{a.name[lang]}</span>
+                  {!main && (
+                    <span className="tsubj">
+                      {a.subjects.map((s) => (
+                        <i key={s} style={{ ['--hue' as string]: hueOf(s) } as CSSProperties}>
+                          <SubjectIcon subject={s} size={13} />
+                        </i>
+                      ))}
+                    </span>
+                  )}
+                </span>
+              </motion.button>
+            )
+          })}
         </div>
 
-        <div className="trio" role="group" aria-label="Language">
-          {TRIO.map(({ lang: l, pose }, i) => (
+        <div className="langs" role="group" aria-label="Language">
+          {LANGS.map((l, i) => (
             <motion.button
               key={l}
               lang={l}
-              className={`trio-member t-${l} ${l === lang ? 'on' : ''}`}
+              className={`lang-btn ${l === lang ? 'on' : ''} ${l === greet ? 'lit' : ''}`}
               onClick={() => onStart(l)}
-              aria-label={`${LANG_NAMES[l].long}: ${UI_TEXT[l].tapTalk}`}
               title={hasVoice(l) ? undefined : UI_TEXT[l].textOnly}
-              whileTap={{ scale: 0.95 }}
-              initial={{ y: 30, opacity: 0 }}
+              aria-label={`${LANG_NAMES[l].long}: ${UI_TEXT[l].tapTalk}`}
+              whileTap={{ scale: 0.94 }}
+              initial={{ y: 16, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.1 + i * 0.12, type: 'spring', stiffness: 220, damping: 18 }}
+              transition={{ delay: 0.55 + i * 0.08 }}
             >
-              <motion.span
-                className="bubble"
-                animate={{ scale: turn === i ? 1.12 : 1, y: turn === i ? -4 : 0 }}
-                transition={{ type: 'spring', stiffness: 380, damping: 16 }}
-              >
-                {UI_TEXT[l].hello}
-              </motion.span>
-              <Mahacharya look={l} pose={pose} mood={turn === i ? 'happy' : 'idle'} title={MAHACHARYA_NAME[l]} />
-            </motion.button>
-          ))}
-          <div className="hill" />
-          {/* Each Mahacharya's language, standing on the hill in front of him (also a button). */}
-          {TRIO.map(({ lang: l, glyph }) => (
-            <button key={l} lang={l} className={`lang-tag g-${l} ${l === lang ? 'on' : ''}`} onClick={() => onStart(l)} tabIndex={-1} aria-hidden="true">
-              <span className="glyph">{glyph}</span>
+              <span className="glyph">{GLYPH[l]}</span>
               <span className="lname">{LANG_NAMES[l].long}</span>
               {!hasVoice(l) && (
                 <span className="novoice">
                   <SpeakerOff size={14} />
                 </span>
               )}
-            </button>
+            </motion.button>
           ))}
         </div>
 
@@ -130,7 +187,7 @@ export function Home({
             whileTap={{ scale: 0.92 }}
             initial={{ scale: 0.6, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.35 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.45 }}
           >
             <i className="ring r1" />
             <i className="ring r2" />
@@ -140,6 +197,40 @@ export function Home({
           {note && <p className="note">{note}</p>}
         </section>
       </main>
+
+      <section className="meet" aria-labelledby="meet-h">
+        <h2 id="meet-h">{t.meet}</h2>
+        <div className="meet-grid">
+          {MEET.map((a, i) => (
+            <motion.article
+              key={a.id}
+              id={`ac-${a.id}`}
+              className={`mcard ${a.id === 'mahacharya' ? 'main' : ''} ${spot === a.id ? 'spot' : ''}`}
+              style={{ ['--c' as string]: a.colour } as CSSProperties}
+              initial={{ opacity: 0, y: 28 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: '-30px' }}
+              transition={{ delay: (i % 5) * 0.07, duration: 0.45 }}
+            >
+              <div className="mphoto">
+                <img src={photoOf(a.id)} alt={a.name[lang]} loading="lazy" draggable={false} />
+              </div>
+              <div className="mtext">
+                <p className="mrole">{a.role[lang]}</p>
+                <h3>{a.name[lang]}</h3>
+                <p className="mabout">{a.about[lang]}</p>
+                <p className="msubj" aria-hidden="true">
+                  {a.subjects.map((s) => (
+                    <i key={s} style={{ ['--hue' as string]: hueOf(s) } as CSSProperties}>
+                      <SubjectIcon subject={s} size={14} />
+                    </i>
+                  ))}
+                </p>
+              </div>
+            </motion.article>
+          ))}
+        </div>
+      </section>
 
       {info && (
         <div className="sheet-wrap" onClick={() => setInfo(false)}>

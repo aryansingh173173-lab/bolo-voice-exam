@@ -2,7 +2,7 @@
 
 **Mahacharya** (महाचार्य / মহাচার্য, "the great teacher") is a quiz that children take entirely by voice. A spoken examiner reads each question aloud in **English, Hindi or Bengali**. The child answers out loud and gets marked straight away. It covers **classes 2 to 6** in five subjects: **Maths, Physics, Chemistry, Biology and General Knowledge**.
 
-It is made for children who may not read yet, so everything that matters is spoken. On screen there are three animated Mahacharyas, one for each language, each in their own colours and all wearing the same wrapped head cloth: **English** (a man in blue), **Hindi** (the main Mahacharya Ji, drawn from his photo: yellow head cloth and the yellow Karmyog polo) and **Bangla** (a woman in red, with a red-bordered white sari). They look straight at the child, blink, wave, and the one running the quiz moves their lips with the voice, smiles at right answers and tilts their head to listen. Touching one starts the quiz in their language. Subjects and classes float in the sky as pictures and numbered balloons.
+It is made for children who may not read yet, so everything that matters is spoken. The home page shows real people, not drawings: **Mahacharya Ji** (his own photo) in front, the one who teaches, who asks every question and listens to every answer, and four Acharyas fanned round him like photo cards: Meera (stories and the world), Tapan (numbers and puzzles), Dev (science lab) and Ananya (plants and animals). All five wear the same wrapped head cloth and Karmyog polo, each in their own colour. The photos float gently and drift with the mouse, and Mahacharya Ji greets the child in English, Hindi and Bangla in turn. Touching him or the big button starts the quiz; each language button starts it in that language. Further down, a card for each Acharya says what they do. In the quiz his photo is framed like a video call: it glows while he speaks and turns green while he listens.
 
 ## What a child does
 
@@ -36,17 +36,19 @@ npm run build:single # one self-contained HTML file in dist-single/
 
 Use **Chrome or Edge**, on desktop or Android. Speech recognition needs the internet, because Chrome sends the audio to its own speech service. The microphone only works on `https://` or `localhost`.
 
+The photos: `assets/mahacharya-photo.jpg` is Mahacharya Ji's own photo; `assets/acharyas/*.jpg` are the four other Acharyas, generated to match his look. `python scripts/acharya_photos.py` crops them all alike into `public/acharyas/*.webp` and makes the app icons from his face.
+
 To test the whole flow without a microphone, run `python3 scripts/e2e.py http://localhost:4173/` against `npm run preview`. It uses `scripts/speech-mock.js` as a fake child and voice, and saves screenshots for all three languages.
 
 ## How it works
 
 ```
 src/
-  content/      question banks (trilingual) + maths generators + quiz builder
+  content/      question banks (trilingual) + maths generators + quiz builder + acharyas.ts (who is who on the home page)
   voice/        speaker (TTS), listener (STT), answer matcher, class/subject matcher, number parser, sound cues
   lib/          runner.ts (exam state machine: class → subject → ask → listen → mark → feedback → next),
                 i18n.ts (every word shown and spoken)
-  components/   Mahacharya.tsx (the three animated Mahacharyas, drawn in SVG), Icons.tsx
+  components/   Mahacharya.tsx (Mahacharya Ji's photo, framed like a video call), Icons.tsx
   screens/      Home, Exam (the talking room), Results
 ```
 
@@ -91,7 +93,7 @@ That's all. The app asks `/api/voice` when it opens; if Sarvam is set up it uses
 | `api/tts.ts` | Mahacharya Ji's voice: one sentence → MP3 from Sarvam Bulbul. Vercel's CDN keeps every sentence, so a question or explanation is paid for once |
 | `api/stt.ts` | The child's answer: recorded audio → text from Sarvam Saaras, told which words to expect (the choices on screen, the subject names, the class numbers) |
 
-Optional settings (environment variables): `SARVAM_SPEAKER_EN` / `_HI` / `_BN` (each language's voice; defaults `shubh`, `shubh` and the woman's voice `roopa`; `SARVAM_SPEAKER` sets all three), `SARVAM_TTS_MODEL` (default `bulbul:v3`), `SARVAM_PACE` (default `0.92`), `SARVAM_STT_MODEL` (default `saaras:v4`), `ALLOWED_ORIGINS` (extra sites allowed to use the functions; the app's own site, its Vercel previews and localhost always are).
+Optional settings (environment variables): `SARVAM_SPEAKER_EN` / `_HI` / `_BN` (each language's voice; default `shubh` for all three, since Mahacharya Ji teaches in every language; `SARVAM_SPEAKER` sets all three), `SARVAM_TTS_MODEL` (default `bulbul:v3`), `SARVAM_PACE` (default `0.92`), `SARVAM_STT_MODEL` (default `saaras:v4`), `ALLOWED_ORIGINS` (extra sites allowed to use the functions; the app's own site, its Vercel previews and localhost always are).
 
 **Cost** (Sarvam's pay-as-you-go prices, December 2026, before GST): speaking ₹3 per 1,000 characters (Bulbul v3) and listening ₹0.49 per minute. A fresh quiz speaks roughly 2,000 characters and listens for well under a minute, so about ₹5–6; repeated sentences come from the cache for free. New accounts get ₹100 of free credit.
 
