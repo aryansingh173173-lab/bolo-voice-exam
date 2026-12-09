@@ -133,9 +133,17 @@ export class SarvamSpeaker {
 
   private async load(text: string, lang: Lang): Promise<AudioBuffer> {
     const url = `${API}/tts?lang=${lang}&v=${encodeURIComponent(this.voice)}&text=${encodeURIComponent(text)}`
-    const r = await fetch(url)
-    if (!r.ok) throw new Error(`tts ${r.status}`)
-    return await this.audio().decodeAudioData(await r.arrayBuffer())
+    // A child shouldn't wait: if Sarvam is slow (a cold start, a busy moment), give up after
+    // 8 seconds and let the browser's voice say it instead.
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 8000)
+    try {
+      const r = await fetch(url, { signal: ctl.signal })
+      if (!r.ok) throw new Error(`tts ${r.status}`)
+      return await this.audio().decodeAudioData(await r.arrayBuffer())
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   private play(buffer: AudioBuffer, ticket: number) {
