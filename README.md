@@ -2,21 +2,13 @@
 
 **Mahacharya** (महाचार्य / মহাচার্য, "the great teacher") is a quiz that children take entirely by voice. A spoken examiner reads each question aloud in **English, Hindi or Bengali**. The child answers out loud and gets marked straight away. It covers **classes 2 to 6** in five subjects: **Maths, Physics, Chemistry, Biology and General Knowledge**.
 
-It is made for children who may not read yet, so everything that matters is spoken. On screen they see **Mahacharya Ji and four acharyas**: friendly teacher characters of different ages who look straight at the child, blink, smile at right answers, and whose lips move when Mahacharya Ji talks.
-
-| Character | Looks after | Looks like |
-| --- | --- | --- |
-| **Mahacharya Ji** | Asks every question; also General Knowledge | Elder with a white beard, round glasses and a saffron shawl |
-| **Meera Didi** | Maths | Young woman, long hair, teal kurta |
-| **Arjun Bhaiya** | Physics | Young man, curly hair, mustard kurta |
-| **Rekha Ma'am** | Chemistry | Middle-aged, bob with a grey streak, lab coat |
-| **Dadi Maa** | Biology | Grandmother, grey bun with a flower, green saree |
+It is made for children who may not read yet, so everything that matters is spoken. On screen there is one person: **Mahacharya Ji**, from a real photo, looking straight at the child. While he talks, a warm glow behind him and sound waves beside his head follow his voice; he tilts his head to listen and bounces when the child is right. The five subjects float around him as pictures, and the classes as numbered balloons.
 
 ## What a child does
 
 1. Taps the **big talk button**, or the button for their language (English, हिन्दी, বাংলা). That is the only tap needed.
 2. Mahacharya Ji says hello and asks which class they are in. The child says it ("four", "चौथी", "ক্লাস ফোরে") or touches the number.
-3. He asks which subject. The child says it ("maths", "जीव विज्ञान", "রসায়ন") or touches the acharya who teaches it. That acharya joins him on screen.
+3. He asks which subject. The child says it ("maths", "जीव विज्ञान", "রসায়ন") or touches its picture.
 4. He reads each question and its choices aloud. After the chime, the child says the answer, or just its number ("option two").
 5. After every answer he says whether it was right and explains why. At the end there is a star for every right answer.
 
@@ -53,8 +45,8 @@ src/
   content/      question banks (trilingual) + maths generators + quiz builder
   voice/        speaker (TTS), listener (STT), answer matcher, class/subject matcher, number parser, sound cues
   lib/          runner.ts (exam state machine: class → subject → ask → listen → mark → feedback → next),
-                cast.ts (the acharyas), i18n.ts (every word shown and spoken)
-  components/   Acharya.tsx (the characters, drawn in SVG), Icons.tsx
+                i18n.ts (every word shown and spoken)
+  components/   Mahacharya.tsx (his photo, with the voice glow and sound waves), Icons.tsx
   screens/      Home, Exam (the talking room), Results
 ```
 

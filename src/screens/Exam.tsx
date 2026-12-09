@@ -4,10 +4,9 @@ import { GRADES, type Lang } from '../content/types'
 import { hueOf } from '../content/session'
 import { SUBJECT_TEXT, UI_TEXT, num } from '../lib/i18n'
 import type { ExamRunner, RunnerState } from '../lib/runner'
-import { CAST_NAMES, acharyaOf } from '../lib/cast'
 import { evaluate } from '../voice/match'
 import { matchGrade, matchSubject, SUBJECT_ORDER } from '../voice/choose'
-import { Acharya, type Mood } from '../components/Acharya'
+import { MAHACHARYA_NAME, Mahacharya, type Mood } from '../components/Mahacharya'
 import { Check, Close, Mic, Repeat, Skip, SubjectIcon } from '../components/Icons'
 
 const GRADE_HUES = ['#FF7A59', '#FFB020', '#3DBE6B', '#2FA4E7', '#9B6BFF']
@@ -22,7 +21,6 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
   const t = UI_TEXT[lang]
   const q = s.question
   const hue = s.subject ? hueOf(s.subject) : '#FF8A3D'
-  const side = s.subject ? acharyaOf(s.subject) : null
   const [typed, setTyped] = useState('')
   const revealRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLElement>(null)
@@ -96,7 +94,6 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
 
   const fb = s.phase === 'feedback'
   const lead: Mood = s.phase === 'listening' ? 'listen' : fb && s.verdict === 'correct' ? 'happy' : fb && s.verdict ? 'kind' : fb && s.step ? 'happy' : 'idle'
-  const helper: Mood = s.phase === 'listening' ? 'listen' : fb && s.verdict !== 'wrong' ? 'happy' : fb ? 'kind' : 'idle'
 
   // While the child is talking, light up the tile or option they seem to be saying.
   const preview = useMemo(() => {
@@ -151,16 +148,9 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
         <div className="duo">
           <div className="duo-row">
             <div className="lead-wrap">
-              <Acharya id="mahacharya" mood={lead} level={(now) => runner.level(now)} className="lead" title={CAST_NAMES.mahacharya[lang]} />
+              <Mahacharya mood={lead} level={(now) => runner.level(now)} className="lead" title={MAHACHARYA_NAME[lang]} />
               {s.phase === 'listening' && <Ears level={(now) => runner.level(now)} />}
             </div>
-            <AnimatePresence>
-              {side && side !== 'mahacharya' && (
-                <motion.div className="side-wrap" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 20 }}>
-                  <Acharya id={side} mood={helper} className="side" title={CAST_NAMES[side][lang]} />
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
           <AnimatePresence mode="wait">
             {bubble && (
@@ -207,7 +197,6 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
           ) : s.step === 'subject' ? (
             <Choices key="subject" title={t.whichSubject}>
               {SUBJECT_ORDER.map((id, i) => {
-                const who = acharyaOf(id)
                 return (
                   <motion.button
                     key={id}
@@ -220,10 +209,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
                     transition={{ delay: s.picked === null ? i * 0.05 : 0, type: 'spring', stiffness: 300, damping: 18 }}
                   >
                     <span className="face">
-                      <Acharya id={who} crop="head" mood={s.picked === i ? 'happy' : 'idle'} />
-                    </span>
-                    <span className="sicon">
-                      <SubjectIcon subject={id} size={16} />
+                      <SubjectIcon subject={id} size={38} />
                     </span>
                     <span className="sname">{SUBJECT_TEXT[id][lang].name}</span>
                   </motion.button>

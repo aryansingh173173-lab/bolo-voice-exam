@@ -2,23 +2,16 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { LANGS, type Lang } from '../content/types'
 import { hueOf } from '../content/session'
-import { LANG_NAMES, UI_TEXT, num } from '../lib/i18n'
-import { CAST_NAMES, subjectOf, type CastId } from '../lib/cast'
-import { Acharya, type Mood, type Pose } from '../components/Acharya'
+import { LANG_NAMES, SUBJECT_TEXT, UI_TEXT, num } from '../lib/i18n'
+import { SUBJECT_ORDER } from '../voice/choose'
+import { MAHACHARYA_NAME, Mahacharya } from '../components/Mahacharya'
 import { Close, Info, Mic, SpeakerOff, SubjectIcon } from '../components/Icons'
 
-/** Left to right: Mahacharya Ji in the middle, the acharyas around him. */
-const LINEUP: { id: CastId; pose: Pose }[] = [
-  { id: 'dadi', pose: 'none' },
-  { id: 'meera', pose: 'wave' },
-  { id: 'mahacharya', pose: 'namaste' },
-  { id: 'arjun', pose: 'none' },
-  { id: 'rekha', pose: 'none' },
-]
 const BALLOONS = [2, 3, 4, 5, 6]
 
 /**
- * The landing screen. Made for children who may not read yet: the acharyas,
+ * The landing screen. Made for children who may not read yet: Mahacharya Ji
+ * looking at them, the five subjects and five classes floating around him,
  * one big button to start talking, and the three languages, each of which
  * starts the spoken quiz straight away.
  */
@@ -36,26 +29,19 @@ export function Home({
   const t = UI_TEXT[lang]
   const [greet, setGreet] = useState<Lang>(lang)
   const [hover, setHover] = useState<Lang | null>(null)
-  const [cheer, setCheer] = useState<CastId | null>(null)
+  const [smile, setSmile] = useState(false)
   const [info, setInfo] = useState(false)
 
-  // Mahacharya Ji says hello in each language in turn.
+  // Mahacharya Ji says hello in each language in turn, with a little bounce.
   useEffect(() => {
     if (hover) return
-    const id = setInterval(() => setGreet((g) => LANGS[(LANGS.indexOf(g) + 1) % LANGS.length]), 2600)
+    const id = setInterval(() => {
+      setGreet((g) => LANGS[(LANGS.indexOf(g) + 1) % LANGS.length])
+      setSmile(true)
+      setTimeout(() => setSmile(false), 900)
+    }, 2800)
     return () => clearInterval(id)
   }, [hover])
-  // Now and then one of the acharyas breaks into a smile.
-  useEffect(() => {
-    const ids: CastId[] = ['dadi', 'meera', 'arjun', 'rekha', 'mahacharya']
-    let i = 0
-    const id = setInterval(() => {
-      setCheer(ids[i++ % ids.length])
-      setTimeout(() => setCheer(null), 1500)
-    }, 3200)
-    return () => clearInterval(id)
-  }, [])
-
   useEffect(() => {
     if (!info) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setInfo(false)
@@ -70,7 +56,7 @@ export function Home({
       <header className="bar">
         <div className="brand">
           <span className="brand-face">
-            <Acharya id="mahacharya" crop="head" />
+            <Mahacharya crop="head" />
           </span>
           <span className="brand-name">Mahacharya</span>
         </div>
@@ -93,34 +79,36 @@ export function Home({
           ))}
         </div>
 
-        <div className="cast">
-          {LINEUP.map(({ id, pose }) => {
-            const subject = subjectOf(id)
-            const mood: Mood = cheer === id ? 'happy' : 'idle'
-            return (
-              <figure key={id} className={`member m-${id}`}>
-                <Acharya id={id} pose={pose} mood={mood} title={CAST_NAMES[id][lang]} />
-                <span className="badge" style={{ ['--hue' as string]: hueOf(subject) }}>
-                  <SubjectIcon subject={subject} size={18} />
-                </span>
-                {id === 'mahacharya' && (
-                  <AnimatePresence mode="wait">
-                    <motion.span
-                      key={shown}
-                      lang={shown}
-                      className="bubble"
-                      initial={{ opacity: 0, scale: 0.7, y: 6 }}
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.85 }}
-                      transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-                    >
-                      {UI_TEXT[shown].hello}
-                    </motion.span>
-                  </AnimatePresence>
-                )}
-              </figure>
-            )
-          })}
+        <div className="hero-stage">
+          {SUBJECT_ORDER.map((id, i) => (
+            <motion.span
+              key={id}
+              className={`orbit o${i}`}
+              style={{ ['--hue' as string]: hueOf(id) }}
+              title={SUBJECT_TEXT[id][lang].name}
+              initial={{ scale: 0, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.3 + i * 0.08, type: 'spring', stiffness: 260, damping: 14 }}
+            >
+              <SubjectIcon subject={id} size={24} />
+            </motion.span>
+          ))}
+          <figure className="hero-guru">
+            <Mahacharya mood={smile ? 'happy' : 'idle'} title={MAHACHARYA_NAME[lang]} />
+            <AnimatePresence mode="wait">
+              <motion.span
+                key={shown}
+                lang={shown}
+                className="bubble"
+                initial={{ opacity: 0, scale: 0.7, y: 6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.85 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 22 }}
+              >
+                {UI_TEXT[shown].hello}
+              </motion.span>
+            </AnimatePresence>
+          </figure>
           <div className="hill" />
         </div>
 

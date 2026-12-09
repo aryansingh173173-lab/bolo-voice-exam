@@ -2,7 +2,6 @@ import type { Lang, Question, QuestionResult, SubjectId, Grade, Verdict } from '
 import { GRADES } from '../content/types'
 import { evaluate, detectCommand, type Command, type Evaluation } from '../voice/match'
 import { matchGrade, matchSubject, SUBJECT_ORDER } from '../voice/choose'
-import { CAST_NAMES, acharyaOf } from './cast'
 import { Listener, ListenFailure, type Heard, type ListenError } from '../voice/listener'
 import { Speaker, sleep } from '../voice/speaker'
 import { MicMeter } from '../voice/meter'
@@ -288,10 +287,9 @@ export class ExamRunner {
     const prompt = step === 'grade' ? AGENT.askGrade[lang] : AGENT.askSubject(lang, names)
     this.set({ step, question: null, phase: 'speaking', heard: '', interim: '', picked: null, verdict: null, caption: '' })
     await this.say(prompt, gen)
-    const extra = Object.fromEntries(SUBJECT_ORDER.map((id) => [id, Object.values(CAST_NAMES[acharyaOf(id)])]))
     let silent = 0
     for (;;) {
-      const input = await this.listenOrTap((t) => (step === 'grade' ? matchGrade([t]).grade !== null : matchSubject([t], extra).subject !== null), gen)
+      const input = await this.listenOrTap((t) => (step === 'grade' ? matchGrade([t]).grade !== null : matchSubject([t]).subject !== null), gen)
       let picked: number | null = null
       let retry = step === 'grade' ? AGENT.sayGrade[lang] : AGENT.saySubject[lang]
       if (input.kind === 'tap') picked = input.index
@@ -303,7 +301,7 @@ export class ExamRunner {
           if (m.grade !== null) picked = GRADES.indexOf(m.grade)
           else if (m.outOfRange) retry = AGENT.gradeRange[lang]
         } else {
-          const m = matchSubject(heard, extra)
+          const m = matchSubject(heard)
           this.set({ heard: m.said, interim: '' })
           if (m.subject !== null) picked = SUBJECT_ORDER.indexOf(m.subject)
         }
@@ -331,8 +329,7 @@ export class ExamRunner {
         } else {
           const subject = SUBJECT_ORDER[picked]
           this.set({ subject })
-          const who = acharyaOf(subject)
-          await this.say(AGENT.subjectOk(lang, names[picked], who === 'mahacharya' ? null : CAST_NAMES[who][lang]), gen)
+          await this.say(AGENT.subjectOk(lang, names[picked], subject === 'gk'), gen)
         }
         this.set({ step: null, picked: null, heard: '' })
         return

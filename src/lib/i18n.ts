@@ -232,11 +232,11 @@ export const AGENT = {
     hi: 'किसी विषय का नाम बोलो, जैसे गणित।',
     bn: 'একটা বিষয়ের নাম বলো, যেমন গণিত।',
   } as Record<Lang, string>,
-  /** `acharya` is null for general knowledge, which Mahacharya teaches himself. */
-  subjectOk: (lang: Lang, subject: string, acharya: string | null) =>
-    acharya
-      ? { en: `${subject}! ${acharya} is here with us.`, hi: `${subject}! आज ${acharya} भी हमारे साथ हैं।`, bn: `${subject}! আজ ${acharya}ও আমাদের সঙ্গে আছেন।` }[lang]
-      : { en: `${subject}! That's my favourite.`, hi: `${subject}! यह तो मेरा पसंदीदा है।`, bn: `${subject}! এটা তো আমার প্রিয়।` }[lang],
+  /** General knowledge is Mahacharya's own favourite. */
+  subjectOk: (lang: Lang, subject: string, favourite: boolean) =>
+    favourite
+      ? { en: `${subject}! That's my favourite.`, hi: `${subject}! यह तो मेरा पसंदीदा है।`, bn: `${subject}! এটা তো আমার প্রিয়।` }[lang]
+      : { en: `${subject}! Good choice.`, hi: `${subject}! बढ़िया चुनाव।`, bn: `${subject}! দারুণ পছন্দ।` }[lang],
   noHearChoice: {
     en: "I didn't hear you. Say it again, or touch one.",
     hi: 'मुझे सुनाई नहीं दिया। फिर से बोलो, या किसी एक को छुओ।',

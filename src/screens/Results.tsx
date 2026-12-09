@@ -4,11 +4,11 @@ import type { Lang } from '../content/types'
 import { hueOf } from '../content/session'
 import { SUBJECT_TEXT, UI_TEXT, num, praiseLevel } from '../lib/i18n'
 import type { ExamRunner } from '../lib/runner'
-import { CAST_NAMES, acharyaOf } from '../lib/cast'
-import { Acharya } from '../components/Acharya'
+import { SUBJECT_ORDER } from '../voice/choose'
+import { MAHACHARYA_NAME, Mahacharya } from '../components/Mahacharya'
 import { Check, Close, Cross, Repeat, Sparkle, Star, SubjectIcon } from '../components/Icons'
 
-/** The end: a star for every right answer, the acharyas cheering, and the answers to look back at. */
+/** The end: a star for every right answer, Mahacharya Ji pleased, and the answers to look back at. */
 export function Results({
   runner,
   lang,
@@ -26,7 +26,6 @@ export function Results({
   const t = UI_TEXT[lang]
   const subject = s.subject ?? 'gk'
   const hue = hueOf(subject)
-  const side = acharyaOf(subject)
   const total = runner.total
   const correct = s.results.filter((r) => r?.verdict === 'correct').length
   const good = correct >= Math.ceil(total * 0.6)
@@ -61,8 +60,7 @@ export function Results({
                 <Sparkle size={20 + (i % 3) * 6} />
               </motion.span>
             ))}
-          <Acharya id="mahacharya" mood={good ? 'happy' : 'kind'} level={(now) => runner.level(now)} className="r-lead" title={CAST_NAMES.mahacharya[lang]} />
-          {side !== 'mahacharya' && <Acharya id={side} mood={good ? 'happy' : 'kind'} pose={good ? 'wave' : 'none'} className="r-side" title={CAST_NAMES[side][lang]} />}
+          <Mahacharya mood={good ? 'happy' : 'kind'} level={(now) => runner.level(now)} className="r-lead" title={MAHACHARYA_NAME[lang]} />
         </div>
 
         <div className="stars" aria-label={t.scoreOf(num(correct, lang), num(total, lang))}>
@@ -89,10 +87,14 @@ export function Results({
             <Repeat size={22} /> {t.playAgain}
           </motion.button>
           <motion.button className="soft-btn big" onClick={onAnother} whileTap={{ scale: 0.95 }}>
-            <span className="mini-faces" aria-hidden="true">
-              {(['meera', 'arjun', 'dadi'] as const).map((id) => (
-                <Acharya key={id} id={id} crop="head" />
-              ))}
+            <span className="mini-subjects" aria-hidden="true">
+              {SUBJECT_ORDER.filter((id) => id !== subject)
+                .slice(0, 3)
+                .map((id) => (
+                  <i key={id} style={{ ['--hue' as string]: hueOf(id) }}>
+                    <SubjectIcon subject={id} size={14} />
+                  </i>
+                ))}
             </span>
             {t.otherSubject}
           </motion.button>

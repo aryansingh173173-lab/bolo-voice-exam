@@ -6,7 +6,7 @@ import { phraseScore } from './match'
 /**
  * Understanding the two choices a child makes by voice before the quiz:
  * which class they are in ("four", "चौथी", "ক্লাস ফোরে") and which subject
- * ("maths", "गणित", "পদার্থবিদ্যা", or the name of that subject's acharya).
+ * ("maths", "गणित", "পদার্থবিদ্যা").
  */
 
 /** Ordinals and English number words written in Hindi/Bengali script. */
@@ -85,10 +85,7 @@ export interface SubjectMatch {
   said: string
 }
 
-/**
- * Which subject the child said. `extra` adds more names per subject (the
- * acharya who teaches it), so "Meera Didi" picks maths.
- */
+/** Which subject the child said. `extra` adds more spoken names per subject. */
 export function matchSubject(heard: string[], extra: Partial<Record<SubjectId, string[]>> = {}): SubjectMatch {
   const alts = heard.map((h) => h.trim()).filter(Boolean)
   for (const h of alts) {

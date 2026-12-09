@@ -13,7 +13,7 @@ export interface SubjectMeta {
   hue: string
 }
 
-// Each subject has one bright colour, used for its badge, tiles and its acharya.
+// Each subject has one bright colour, used for its icon and tiles.
 export const SUBJECTS: SubjectMeta[] = [
   { id: 'gk', hue: '#ff6b57' },
   { id: 'maths', hue: '#ffb224' },

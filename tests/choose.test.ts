@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { matchGrade, matchSubject } from '../src/voice/choose'
-import { CAST_NAMES, acharyaOf } from '../src/lib/cast'
-import { SUBJECT_ORDER } from '../src/voice/choose'
 
 describe('which class the child says', () => {
   it.each([
@@ -31,22 +29,20 @@ describe('which class the child says', () => {
 })
 
 describe('which subject the child says', () => {
-  const extra = Object.fromEntries(SUBJECT_ORDER.map((id) => [id, Object.values(CAST_NAMES[acharyaOf(id)])]))
   it.each([
     ['maths', 'maths'], ['math', 'maths'], ['I want maths', 'maths'], ['गणित', 'maths'], ['গণিত', 'maths'], ['অঙ্ক', 'maths'],
     ['physics', 'physics'], ['फिजिक्स', 'physics'], ['भौतिकी', 'physics'], ['পদার্থবিদ্যা', 'physics'],
     ['chemistry', 'chemistry'], ['रसायन', 'chemistry'], ['রসায়ন', 'chemistry'],
     ['biology', 'biology'], ['जीव विज्ञान', 'biology'], ['জীববিদ্যা', 'biology'],
     ['general knowledge', 'gk'], ['GK', 'gk'], ['g.k.', 'gk'], ['सामान्य ज्ञान', 'gk'], ['সাধারণ জ্ঞান', 'gk'],
-    ['Meera Didi', 'maths'], ['अर्जुन भैया', 'physics'], ['দিদা', 'biology'],
     ['not maths, physics', 'physics'],
   ])('%s -> %s', (said, subject) => {
-    expect(matchSubject([said], extra).subject).toBe(subject)
+    expect(matchSubject([said]).subject).toBe(subject)
   })
 
   it('does not guess from chatter or a class number', () => {
-    expect(matchSubject(['hello'], extra).subject).toBeNull()
-    expect(matchSubject(['four'], extra).subject).toBeNull()
-    expect(matchSubject(['विज्ञान'], extra).subject).toBeNull()
+    expect(matchSubject(['hello']).subject).toBeNull()
+    expect(matchSubject(['four']).subject).toBeNull()
+    expect(matchSubject(['विज्ञान']).subject).toBeNull()
   })
 })
