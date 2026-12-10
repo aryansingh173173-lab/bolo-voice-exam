@@ -150,7 +150,10 @@ export function systemPrompt(t: Talk): string {
   const p = PEOPLE[t.who]
   const name = p.name.en
   const verbs =
-    t.lang === 'hi' ? (p.female ? ' In Hindi, use feminine verbs for yourself (मैं पूछूँगी, मैं समझ गई).' : ' In Hindi, use masculine verbs for yourself (मैं पूछूँगा, मैं समझ गया).') : ''
+    t.lang === 'hi'
+      ? (p.female ? ' In Hindi, use feminine verbs for yourself (मैं पूछूँगी, मैं समझ गई).' : ' In Hindi, use masculine verbs for yourself (मैं पूछूँगा, मैं समझ गया).') +
+        ' When you speak TO the child in Hindi, use only forms that do not show whether they are a boy or a girl: commands (बताओ, सोचो, एक बार और कोशिश करो) or "we" forms (चलो, और बातें करें?). Never सकती हो or सकते हो, चाहोगी or चाहोगे, रही हो or रहे हो.'
+      : ''
   return [
     `You are ${name}, a teacher in Mahacharya, a voice app where children in India, class 2 to 6, answer questions out loud. ${p.world}`,
     `You are talking with a child in class ${t.grade} (about ${age(t.grade)} years old) about ${SUBJECT_NAME[t.subject]}. You are a ${p.female ? 'woman' : 'man'}.${verbs}`,
@@ -232,9 +235,28 @@ export function saysAnswer(line: string, answer: string): boolean {
 }
 
 /**
+ * Words that guess whether the child is a boy or a girl. The written lines never do, so a
+ * line that does is dropped and the written one is said. Hindi: "you" verb forms that end
+ * in ी/े हो (बता सकती हो, सोच रहे हो, अच्छी हो) or in -ओगी/-ओगे (चाहोगी, बताओगे), and
+ * बेटी/बच्ची. Not होगी, which is about a thing (उम्र कितनी होगी?), nor उपयोगी, योगी. The Acharya's own verbs (मैं समझ गई) are fine: that is their gender, not
+ * the child's. English: "good girl", "clever boy".
+ */
+const HI_LETTER = '[\\u0900-\\u0963\\u0970-\\u097F]' // letters and signs, not the danda । or the digits
+const HI_YOU_ARE = new RegExp(`[ीेईए]\\s+हो(?!${HI_LETTER})(?!\\s+(?:सक|गा|गी|गे|जा|चुक|ता|ती|ते|ना|रहा|रही|रहे|तो)${HI_LETTER}*)`, 'u')
+const HI_YOU_WILL = new RegExp(`(?<!${HI_LETTER})(?!(?:होगी|योगी|रोगी|उपयोगी|सहयोगी|उद्योगी|भोगी)(?!${HI_LETTER}))${HI_LETTER}*(?:ोग[ीे]|ओग[ीे])(?!${HI_LETTER})`, 'u')
+const HI_GIRL = new RegExp(`(?<!${HI_LETTER})(?:बेटी|बिटिया|बच्ची)(?!${HI_LETTER})`, 'u')
+const EN_GENDER = /\b(?:good|clever|smart|brave|sweet|dear|little)\s+(?:girl|boy)\b/i
+export function guessesGender(line: string, lang: Lang): boolean {
+  if (lang === 'hi') return HI_YOU_ARE.test(line) || HI_YOU_WILL.test(line) || HI_GIRL.test(line)
+  if (lang === 'en') return EN_GENDER.test(line)
+  return false
+}
+
+/**
  * The model's reply made safe to speak to a child, or null if it isn't usable:
- * empty, the wrong script, a link or long number, a hint that gives the answer away,
- * a follow-up that doesn't end with a question, or a closing line that asks one.
+ * empty, the wrong script, a link or long number, a guess at the child's gender, a hint
+ * that gives the answer away, a follow-up that doesn't end with a question, or a closing
+ * line that asks one.
  */
 export function cleanLine(raw: string, t: Talk): string | null {
   const name = PEOPLE[t.who].name
@@ -269,6 +291,7 @@ export function cleanLine(raw: string, t: Talk): string | null {
   }
   const line = keep.join(' ')
   if (line.length > (t.kind === 'close' ? 380 : 300)) return null
+  if (guessesGender(line, t.lang)) return null
   if (t.kind === 'hint' && saysAnswer(line, t.answer)) return null
   return line
 }

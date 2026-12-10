@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cleanLine, parseTalk, saysAnswer, systemPrompt, userPrompt, type Talk } from '../api/_talk'
+import { cleanLine, guessesGender, parseTalk, saysAnswer, systemPrompt, userPrompt, type Talk } from '../api/_talk'
 import { ExamRunner, type VoiceIn, type VoiceOut } from '../src/lib/runner'
 import type { Chat, TalkRequest } from '../src/voice/talk'
 import type { Lang, McqQuestion, NumberQuestion, Question } from '../src/content/types'
@@ -78,6 +78,31 @@ describe('what may be spoken back to a child', () => {
     const reply = talk({ kind: 'reply', asked: 'Why?', said: 'it is hot' })
     expect(cleanLine('Yes, it is very hot. Do you like summer?', reply)).toBe('Yes, it is very hot.')
     expect(cleanLine('Do you like summer?', reply)).toBeNull()
+  })
+  it('never guesses whether the child is a boy or a girl', () => {
+    // Lines Sarvam's model really said on the live site (10 Dec 2026): dropped, so the written line is said.
+    const close = parseTalk({ ...base, lang: 'hi', who: 'ananya', kind: 'close', knew: 'दूध देने वाले जानवर', back: 'पौधे' })!
+    expect(cleanLine('तुमने दूध देने वाले जानवरों की बात बहुत सही कही। अगली बार हम पौधे देखेंगे। क्या तुम और बातें करना चाहोगी?', close)).toBeNull()
+    expect(guessesGender('क्या तुम एक बार फिर से सोचकर बता सकती हो?', 'hi')).toBe(true)
+    expect(guessesGender('क्या तुम अपने साथ और भी बातें करना चाहोगे?', 'hi')).toBe(true)
+    expect(guessesGender('तुम सही सोच रहे हो।', 'hi')).toBe(true)
+    expect(guessesGender('शाबाश बेटी!', 'hi')).toBe(true)
+    expect(guessesGender('Well done, good girl!', 'en')).toBe(true)
+    // Fine: the Acharya's own verbs, commands, "we", and words that only look alike.
+    for (const ok of [
+      'मैं समझ गई। यह बड़ा और सीधा जानवर है। अब तुम एक बार फिर से सोचकर बताओ।',
+      'चलो, और बातें करें?',
+      'तुम बहुत होशियार हो!',
+      'ऐसे हो सकता है।',
+      'इतनी लंबी छुट्टी हो तो मज़ा आ जाए।',
+      'और अगले जन्मदिन पर तुम्हारी उम्र कितनी होगी?',
+      'पौधे हमारे लिए बहुत उपयोगी हैं, और योगी जी भी यही कहते हैं।',
+      'हाँ, तुम्हारे गाँव में गाय है, यह सुनकर मैं बहुत खुश हुई।',
+      'शाबाश बेटा!',
+    ])
+      expect(guessesGender(ok, 'hi'), ok).toBe(false)
+    expect(guessesGender('A boy kicks the ball and it rolls.', 'en')).toBe(false)
+    expect(systemPrompt(close)).toContain('do not show whether they are a boy or a girl')
   })
   it('a closing turn may end on its invitation to talk more', () => {
     const close = parseTalk({ ...base, kind: 'close', knew: 'the Sun', back: 'shadows', notes: ['kites'] })!

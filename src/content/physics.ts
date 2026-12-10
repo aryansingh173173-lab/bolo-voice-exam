@@ -225,7 +225,7 @@ export default compile('physics', {
       {
         ask: 'Far above the sky, beyond the clouds, there is a place so empty that nobody can hear a shout. Where can sound not travel?|आसमान के बहुत ऊपर, बादलों के पार, एक ऐसी सूनी जगह है जहाँ चीख भी सुनाई नहीं देती। आवाज़ कहाँ नहीं चल सकती?|আকাশের অনেক ওপরে, মেঘ ছাড়িয়ে, এমন শূন্য জায়গা আছে যেখানে চিৎকারও শোনা যায় না। শব্দ কোথায় চলতে পারে না?',
         right: 'Yes, empty space! Out there, everything is perfectly silent. You knew it!|हाँ, खाली अंतरिक्ष! वहाँ सब कुछ एकदम चुप रहता है। तुम्हें पता था!|হ্যাঁ, ফাঁকা মহাকাশ! সেখানে সব একদম চুপচাপ। তুমি জানতে!',
-        clue: 'Fish hear sounds under water, and you hear me through the air. Think of where rockets fly, far above the clouds. Where is that?|मछलियाँ पानी के अंदर आवाज़ सुनती हैं, और तुम हवा से मेरी बात सुनते हो। सोचो, रॉकेट बादलों से बहुत ऊपर कहाँ जाते हैं?|মাছ জলের নিচে শব্দ শোনে, আর তুমি বাতাসে আমার কথা শোনো। রকেট মেঘের অনেক ওপরে কোথায় যায়, ভাবো তো?',
+        clue: 'Fish hear sounds under water, and you hear me through the air. Think of where rockets fly, far above the clouds. Where is that?|मछलियाँ पानी के अंदर आवाज़ सुनती हैं, और मेरी बात हवा से तुम तक पहुँचती है। सोचो, रॉकेट बादलों से बहुत ऊपर कहाँ जाते हैं?|মাছ জলের নিচে শব্দ শোনে, আর তুমি বাতাসে আমার কথা শোনো। রকেট মেঘের অনেক ওপরে কোথায় যায়, ভাবো তো?',
         follow: 'How do you think astronauts talk to each other up there?|तुम्हें क्या लगता है, अंतरिक्ष यात्री वहाँ आपस में बात कैसे करते होंगे?|তোমার কী মনে হয়, মহাকাশচারীরা ওখানে নিজেদের মধ্যে কথা বলেন কীভাবে?',
         topic: 'where sound can travel|आवाज़ कहाँ चलती है|শব্দ কোথায় চলে',
       }],

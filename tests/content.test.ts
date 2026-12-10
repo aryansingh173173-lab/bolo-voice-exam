@@ -6,6 +6,8 @@ import biology from '../src/content/biology'
 import gk from '../src/content/gk'
 import { mathsQuestions } from '../src/content/maths'
 import { evaluate } from '../src/voice/match'
+import { AGENT } from '../src/lib/i18n'
+import { guessesGender } from '../api/_talk'
 
 /**
  * Every question carries the Acharya's own lines (QuestionTalk): how they ask it, what they
@@ -46,6 +48,8 @@ function checkTalk(q: Question, where: string) {
       expect(v!.length, `${where} ${k}.${lang} is too long: ${v}`).toBeLessThanOrEqual(LIMITS[k])
       expect(v, `${where} ${k}.${lang} has a stray "|"`).not.toContain('|')
       if (lang !== 'en') expect(SCRIPT[lang].test(v!), `${where} ${k}.${lang} is not in its script: ${v}`).toBe(true)
+      // Never a guess at whether the child is a boy or a girl (the model's lines are held to the same rule).
+      expect(guessesGender(v!, lang), `${where} ${k}.${lang} guesses the child's gender: ${v}`).toBe(false)
     }
     // The clue narrows the question; it never says the answer.
     expect(has(t.clue[lang], answerOf(q, lang)), `${where} clue.${lang} gives the answer away: ${t.clue[lang]}`).toBe(false)
@@ -75,6 +79,16 @@ describe('the Acharyas talk about every question', () => {
         }
     })
   }
+  it("the Acharyas' own lines never guess whether the child is a boy or a girl", () => {
+    for (const [key, v] of Object.entries(AGENT) as [string, unknown][]) {
+      if (!v || typeof v !== 'object') continue
+      for (const lang of LANGS) {
+        const line = (v as Record<string, unknown>)[lang]
+        const lines = typeof line === 'string' ? [line] : Array.isArray(line) ? line.filter((x): x is string => typeof x === 'string') : []
+        for (const l of lines) expect(guessesGender(l, lang), `AGENT.${key}.${lang}: ${l}`).toBe(false)
+      }
+    }
+  })
   it('maths: every generated question has its own lines', () => {
     for (const g of GRADES) for (let k = 0; k < 40; k++) mathsQuestions(g, 5).forEach((q) => checkTalk(q, `maths class ${g}: ${q.prompt.en}`))
   })
