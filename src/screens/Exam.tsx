@@ -6,16 +6,19 @@ import { SUBJECT_TEXT, UI_TEXT, num } from '../lib/i18n'
 import type { ExamRunner, RunnerState } from '../lib/runner'
 import { evaluate } from '../voice/match'
 import { matchGrade, matchSubject, SUBJECT_ORDER } from '../voice/choose'
-import { Acharya, type Mood } from '../components/Acharya'
-import { ACHARYA, faceOf, teacherOf } from '../content/acharyas'
+import { AcharyaStage, type Mood } from '../components/Acharya'
+import { ACHARYA, faceOf, sceneOf, tallOf, teacherOf } from '../content/acharyas'
 import { Check, Close, Mic, Repeat, Skip, SubjectIcon } from '../components/Icons'
 
 const GRADE_HUES = ['#FF7A59', '#FFB020', '#3DBE6B', '#2FA4E7', '#9B6BFF']
 
 /**
- * The talking room. Mahacharya Ji asks for the class, then the subject, then hands over:
- * the subject's Acharya (his photo turns over to theirs) asks five questions. The child answers by speaking; the big button in the middle
- * of the bottom bar is the only control they need.
+ * The talk screen: the Acharya standing large in their own world, and the conversation
+ * as it happens, their lines and the child's own words. Mahacharya Ji asks the class and
+ * the subject (the balloons and tiles are there to touch, never read out), then the
+ * scene turns to the subject's Acharya. No question card: the questions are asked aloud
+ * and answered aloud; the choices appear only to tap (no microphone) or after a clue.
+ * The big button in the middle of the bottom bar is the only control a child needs.
  */
 export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lang: Lang; onExit: () => void; onDone: () => void }) {
   const s = useSyncExternalStore(runner.subscribe, runner.getState)
@@ -23,28 +26,25 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
   const q = s.question
   const hue = s.subject ? hueOf(s.subject) : '#FF8A3D'
   const [typed, setTyped] = useState('')
-  const revealRef = useRef<HTMLDivElement>(null)
-  const stageRef = useRef<HTMLElement>(null)
+  const convoRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (s.phase === 'done') onDone()
   }, [s.phase, onDone])
+  useEffect(() => setTyped(''), [s.index, s.step])
+  // The newest line is always in view.
   useEffect(() => {
-    setTyped('')
-    stageRef.current?.scrollTo({ top: 0 }) // each new question starts at the top on small phones
-  }, [s.index, s.step])
-  // On small phones the explanation can land below the fold: scroll it into view once it has laid out.
-  useEffect(() => {
-    if (s.phase !== 'feedback' || !q) return
-    const id = setTimeout(() => {
-      const box = stageRef.current
-      const el = revealRef.current
-      if (!box || !el) return
-      const over = el.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom + 12
-      if (over > 0) box.scrollBy({ top: over, behavior: 'smooth' })
-    }, 350)
+    const down = () => convoRef.current?.scrollTo({ top: convoRef.current.scrollHeight, behavior: 'smooth' })
+    down()
+    const id = setTimeout(down, 320) // again once the new bubble has grown in
     return () => clearTimeout(id)
-  }, [s.phase, q])
+  }, [s.turns, s.interim, s.phase])
+  // Fetch the next Acharya's world while Mahacharya Ji is still handing over.
+  useEffect(() => {
+    if (!s.subject) return
+    const id = teacherOf(s.subject).id
+    new Image().src = matchMedia('(orientation: portrait)').matches ? tallOf(id) : sceneOf(id)
+  }, [s.subject])
 
   // Keep the phone screen on while the child is answering.
   useEffect(() => {
@@ -71,6 +71,8 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
     }
   }, [])
 
+  const chips = q?.kind === 'mcq' && !s.settled && (s.tapMode || s.clued)
+
   // Keyboard: 1–6 pick, R repeat, S skip, space = the big button.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -81,7 +83,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
           const i = GRADES.indexOf(n as never)
           if (i >= 0) runner.tap(i)
         } else if (s.step === 'subject' && n <= SUBJECT_ORDER.length) runner.tap(n - 1)
-        else if (q?.kind === 'mcq' && n <= q.choices.length) runner.tap(n - 1)
+        else if (chips && q?.kind === 'mcq' && n <= q.choices.length && !s.tried.includes(n - 1)) runner.tap(n - 1)
       } else if (e.key === 'r' || e.key === 'R') runner.repeat()
       else if ((e.key === 's' || e.key === 'S') && !s.step) runner.skip()
       else if (e.key === ' ') {
@@ -91,14 +93,16 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [runner, q, s.step])
+  }, [runner, q, s.step, s.tried, chips])
 
-  const fb = s.phase === 'feedback'
-  const lead: Mood = s.phase === 'listening' ? 'listen' : fb && s.verdict === 'correct' ? 'happy' : fb && s.verdict ? 'kind' : fb && s.step ? 'happy' : 'idle'
+  const listening = s.phase === 'listening'
+  const lead: Mood = listening ? 'listen' : (s.mood ?? 'idle')
+  const active = s.phase === 'speaking' || listening
+  const thinking = s.phase === 'thinking'
 
-  // While the child is talking, light up the tile or option they seem to be saying.
+  // While the child is talking, light up the tile or choice they seem to be saying.
   const preview = useMemo(() => {
-    if (s.phase !== 'listening' || !s.interim) return null
+    if (!listening || !s.interim) return null
     if (s.step === 'grade') {
       const g = matchGrade([s.interim]).grade
       return g === null ? null : GRADES.indexOf(g)
@@ -110,15 +114,14 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
     if (q?.kind !== 'mcq') return null
     const ev = evaluate(q, [s.interim], lang)
     return ev.type === 'answer' ? ev.picked : null
-  }, [s.phase, s.interim, s.step, q, lang])
-
-  const answerText = q ? (q.kind === 'mcq' ? q.choices[q.answer].text[lang] : q.kind === 'number' ? num(q.answer, lang) : q.display[lang]) : ''
-  const active = s.phase === 'speaking' || s.phase === 'listening'
-  // During feedback on a question the answer box already says it, so no bubble.
-  const bubble = s.phase === 'error' || (q && fb) ? '' : s.caption
+  }, [listening, s.interim, s.step, q, lang])
 
   return (
-    <div className={`room ${s.step ? "choosing" : ""}`} style={{ ["--hue" as string]: hue }}>
+    <div className={`room ${s.step ? 'choosing' : ''}`} style={{ ['--hue' as string]: hue }}>
+      <AcharyaStage who={s.who} mood={lead} level={(now) => runner.level(now)} title={ACHARYA[s.who].name[lang]}>
+        {listening && <Ears level={(now) => runner.level(now)} />}
+      </AcharyaStage>
+
       <header className="room-bar">
         <button className="round-btn" onClick={onExit} aria-label={t.home}>
           <Close size={20} />
@@ -139,41 +142,40 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
         <div className="dots" aria-label={runner.total ? t.qOf(num(s.index + 1, lang), num(runner.total, lang)) : undefined}>
           {Array.from({ length: runner.total }, (_, i) => {
             const r = s.results[i]
-            const cls = r ? (r.verdict === 'correct' ? 'ok' : 'no') : i === s.index && q ? 'now' : ''
+            const cls = r ? (r.verdict === 'correct' ? 'ok' : r.verdict === 'helped' ? 'help' : 'no') : i === s.index && q ? 'now' : ''
             return <i key={i} className={cls} />
           })}
         </div>
       </header>
 
-      <main className="room-stage" ref={stageRef}>
-        <div className="duo">
-          <div className="duo-row">
-            <div className="lead-wrap">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={s.who}
-                  initial={{ rotateY: -90, opacity: 0 }}
-                  animate={{ rotateY: 0, opacity: 1 }}
-                  exit={{ rotateY: 90, opacity: 0 }}
-                  transition={{ duration: 0.32, ease: 'easeInOut' }}
-                  style={{ transformPerspective: 900 }}
-                >
-                  <Acharya who={s.who} mood={lead} level={(now) => runner.level(now)} className="lead" title={ACHARYA[s.who].name[lang]} />
-                </motion.div>
-              </AnimatePresence>
-              {s.phase === 'listening' && <Ears level={(now) => runner.level(now)} />}
-            </div>
-          </div>
-          <AnimatePresence mode="wait">
-            {bubble && (
-              <motion.p key={bubble} className="say" initial={{ opacity: 0, y: 8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
-                {bubble}
+      <section className="talk">
+        <div className="convo" ref={convoRef} aria-live="polite">
+          <AnimatePresence initial={false}>
+            {s.turns.map((turn) => (
+              <motion.p
+                key={turn.n}
+                className={`line ${turn.by}`}
+                layout="position"
+                initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.25 }}
+              >
+                {turn.text}
               </motion.p>
-            )}
+            ))}
           </AnimatePresence>
+          {listening && s.interim && <p className="line child live">{s.interim}</p>}
+          {thinking && (
+            <p className="line acharya thinking" aria-label={t.status.thinking}>
+              <i />
+              <i />
+              <i />
+            </p>
+          )}
         </div>
 
-        <div className="card-area">
+        <div className="answers">
           {s.phase === 'error' && s.error ? (
             <div className="errorbox">
               <p>{t.errors[s.error]}</p>
@@ -189,7 +191,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
               </div>
             </div>
           ) : s.step === 'grade' ? (
-            <Choices key="grade" title={t.whichClass}>
+            <Tiles key="grade" label={t.whichClass}>
               {GRADES.map((g, i) => (
                 <motion.button
                   key={g}
@@ -205,117 +207,63 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
                   <b>{num(g, lang)}</b>
                 </motion.button>
               ))}
-            </Choices>
+            </Tiles>
           ) : s.step === 'subject' ? (
-            <Choices key="subject" title={t.whichSubject}>
-              {SUBJECT_ORDER.map((id, i) => {
+            <Tiles key="subject" label={t.whichSubject}>
+              {SUBJECT_ORDER.map((id, i) => (
+                <motion.button
+                  key={id}
+                  className={`tile subject ${s.picked === i ? 'picked' : ''} ${preview === i ? 'hint' : ''}`}
+                  style={{ ['--c' as string]: hueOf(id) }}
+                  onClick={() => runner.tap(i)}
+                  disabled={!active}
+                  initial={{ y: 20, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1, scale: s.picked === i ? 1.08 : 1 }}
+                  transition={{ delay: s.picked === null ? i * 0.05 : 0, type: 'spring', stiffness: 300, damping: 18 }}
+                >
+                  <span className="face">
+                    <SubjectIcon subject={id} size={34} />
+                  </span>
+                  {/* Who teaches it: Mahacharya Ji takes the child to this Acharya. */}
+                  <img className="tface" src={faceOf(teacherOf(id).id)} alt="" draggable={false} />
+                  <span className="sname">{SUBJECT_TEXT[id][lang].name}</span>
+                </motion.button>
+              ))}
+            </Tiles>
+          ) : chips && q?.kind === 'mcq' ? (
+            <motion.div key={`chips-${q.id}-${s.index}`} className="reply-chips" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+              {q.choices.map((c, i) => {
+                const tried = s.tried.includes(i)
                 return (
-                  <motion.button
-                    key={id}
-                    className={`tile subject ${s.picked === i ? 'picked' : ''} ${preview === i ? 'hint' : ''}`}
-                    style={{ ['--c' as string]: hueOf(id) }}
-                    onClick={() => runner.tap(i)}
-                    disabled={!active}
-                    initial={{ y: 20, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1, scale: s.picked === i ? 1.08 : 1 }}
-                    transition={{ delay: s.picked === null ? i * 0.05 : 0, type: 'spring', stiffness: 300, damping: 18 }}
-                  >
-                    <span className="face">
-                      <SubjectIcon subject={id} size={38} />
-                    </span>
-                    {/* Who teaches it: Mahacharya Ji takes the child to this Acharya. */}
-                    <img className="tface" src={faceOf(teacherOf(id).id)} alt="" draggable={false} />
-                    <span className="sname">{SUBJECT_TEXT[id][lang].name}</span>
-                  </motion.button>
+                  <button key={i} className={`reply-chip ${tried ? 'tried' : ''} ${preview === i ? 'hint' : ''}`} onClick={() => runner.tap(i)} disabled={!active || tried}>
+                    {c.text[lang]}
+                  </button>
                 )
               })}
-            </Choices>
-          ) : q && s.phase !== 'intro' ? (
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={q.id + s.index}
-                className="qcard"
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.3, ease: [0.2, 0.7, 0.2, 1] }}
-              >
-                <p className="qnum">{t.qOf(num(s.index + 1, lang), num(runner.total, lang))}</p>
-                <h1 className="question">{q.prompt[lang]}</h1>
-
-                {q.kind === 'mcq' && (
-                  <div className="options">
-                    {q.choices.map((c, i) => {
-                      let cls = 'option'
-                      if (fb) {
-                        if (i === q.answer) cls += ' right'
-                        else if (i === s.picked) cls += ' wrongpick'
-                        else cls += ' faded'
-                      } else if (preview === i) cls += ' hint'
-                      return (
-                        <motion.button
-                          key={i}
-                          className={cls}
-                          onClick={() => runner.tap(i)}
-                          disabled={!active}
-                          animate={fb && i === q.answer ? { scale: [1, 1.05, 1] } : { scale: 1 }}
-                          transition={{ duration: 0.4 }}
-                        >
-                          <span className="n">{num(i + 1, lang)}</span>
-                          <span className="txt">{c.text[lang]}</span>
-                          {fb && i === q.answer && (
-                            <span className="mk">
-                              <Check size={18} />
-                            </span>
-                          )}
-                        </motion.button>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {q.kind !== 'mcq' && s.tapMode && active && (
-                  <form className="answerbox" onSubmit={(e) => (e.preventDefault(), runner.type(typed))}>
-                    <input
-                      value={typed}
-                      onChange={(e) => setTyped(e.target.value)}
-                      inputMode={q.kind === 'number' ? 'numeric' : 'text'}
-                      placeholder={t.typeHere}
-                      aria-label={t.typeHere}
-                      autoFocus
-                    />
-                    <button className="soft-btn strong" type="submit">
-                      {t.submit}
-                    </button>
-                  </form>
-                )}
-
-                {fb && (
-                  <motion.div ref={revealRef} className={`reveal ${s.verdict === 'correct' ? 'ok' : ''}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                    <p>
-                      {t.answer}: <b>{answerText}</b>
-                    </p>
-                    {q.explain && (
-                      <p className="why">
-                        <span className="k">{t.why}</span>
-                        {q.explain[lang]}
-                      </p>
-                    )}
-                  </motion.div>
-                )}
-              </motion.div>
-            </AnimatePresence>
+            </motion.div>
+          ) : q && q.kind !== 'mcq' && s.tapMode && active && !s.settled ? (
+            <form className="answerbox" onSubmit={(e) => (e.preventDefault(), runner.type(typed))}>
+              <input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                inputMode={q.kind === 'number' ? 'numeric' : 'text'}
+                placeholder={t.typeHere}
+                aria-label={t.typeHere}
+                autoFocus
+              />
+              <button className="soft-btn strong" type="submit">
+                {t.submit}
+              </button>
+            </form>
           ) : null}
-
-          <Heard s={s} youSaid={t.youSaid} />
         </div>
-      </main>
+      </section>
 
       <footer className="dock">
         <button className="round-btn big" onClick={() => runner.repeat()} disabled={!active || s.tapMode} aria-label={t.repeat} title={t.repeat}>
           <Repeat size={22} />
         </button>
-        <TalkButton s={s} runner={runner} label={s.tapMode ? t.repeat : t.status[s.phase === 'listening' ? 'listening' : s.phase === 'paused' || s.phase === 'error' ? 'paused' : 'speaking']} />
+        <TalkButton s={s} runner={runner} label={s.tapMode ? t.repeat : t.status[listening ? 'listening' : s.phase === 'paused' || s.phase === 'error' ? 'paused' : thinking ? 'thinking' : 'speaking']} />
         <button className="round-btn big" onClick={() => runner.skip()} disabled={!active || !!s.step} aria-label={t.skip} title={t.skip}>
           <Skip size={22} />
         </button>
@@ -324,35 +272,15 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
   )
 }
 
-function Choices({ title, children }: { title: string; children: ReactNode }) {
+function Tiles({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="choices">
-      <p className="choices-title">{title}</p>
-      <div className="tiles">{children}</div>
+    <div className="tiles" role="group" aria-label={label}>
+      {children}
     </div>
   )
 }
 
-function Heard({ s, youSaid }: { s: RunnerState; youSaid: string }) {
-  if (s.phase === 'listening' && s.interim) {
-    return (
-      <p className="heard live" aria-live="polite">
-        <q>{s.interim}</q>
-      </p>
-    )
-  }
-  if (s.heard) {
-    return (
-      <p className="heard" aria-live="polite">
-        <span className="k">{youSaid}</span>
-        <q>{s.heard}</q>
-      </p>
-    )
-  }
-  return null
-}
-
-/** Little sound waves beside Mahacharya Ji's ear while the child speaks. */
+/** Little sound waves on the Acharya's side of the screen while the child speaks. */
 function Ears({ level }: { level: (now: number) => number }) {
   const ref = useRef<HTMLDivElement>(null)
   const sm = useRef(0)
@@ -372,7 +300,7 @@ function Ears({ level }: { level: (now: number) => number }) {
 
 /**
  * The one big button. Green and breathing with the child's voice while the mic is
- * open; tapping it then means "I'm done". While Mahacharya talks, tapping lets the
+ * open; tapping it then means "I'm done". While the Acharya talks, tapping lets the
  * child answer straight away. When paused, tapping opens the mic again.
  */
 function TalkButton({ s, runner, label }: { s: RunnerState; runner: ExamRunner; label: string }) {

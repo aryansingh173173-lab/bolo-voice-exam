@@ -27,11 +27,11 @@ function devApi(mode: string): Plugin {
     apply: 'serve',
     configureServer(server) {
       const env = loadEnv(mode, process.cwd(), '')
-      for (const k of ['SARVAM_API_KEY', 'SARVAM_TTS_MODEL', 'SARVAM_SPEAKER', 'SARVAM_PACE', 'SARVAM_STT_MODEL']) {
+      for (const k of ['SARVAM_API_KEY', 'SARVAM_TTS_MODEL', 'SARVAM_SPEAKER', 'SARVAM_PACE', 'SARVAM_STT_MODEL', 'SARVAM_CHAT_MODEL']) {
         if (env[k] && !process.env[k]) process.env[k] = env[k]
       }
       server.middlewares.use(async (req, res, next) => {
-        const route = req.url?.match(/^\/api\/(voice|tts|stt)(?:\?|$)/)?.[1]
+        const route = req.url?.match(/^\/api\/(voice|tts|stt|talk)(?:\?|$)/)?.[1]
         if (!route) return next()
         try {
           const mod = await server.ssrLoadModule(`/api/${route}.ts`)

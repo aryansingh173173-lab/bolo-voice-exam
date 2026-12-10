@@ -193,3 +193,10 @@ describe('answering by option number', () => {
     expect(evaluate(counts, ['five'], 'en')).toMatchObject({ picked: 1, correct: false })
   })
 })
+
+describe('Bengali counting words stuck to a number', () => {
+  it('hears "২২টা", "বাইশটা" and "দুজন" as numbers', () => {
+    const cases: [string, number][] = [['২২টা', 22], ['বাইশটা', 22], ['২২টা বিচি', 22], ['দুজন', 2], ['তিনটি', 3], ['একটা', 1], ['২২ টা', 22], ['৩৫০টা', 350]]
+    for (const [said, n] of cases) expect(finalNumber(said), said).toBe(n)
+  })
+})

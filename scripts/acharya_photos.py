@@ -1,21 +1,31 @@
-"""Make the web portraits and app icons from the Acharya photos.
+"""Put each Acharya in their own scene, and make the web pictures and app icons.
 
+    python scripts/acharya_masks.py     # once, or after changing a photo: the cut-outs
     python scripts/acharya_photos.py
 
 Reads:
   assets/mahacharya-photo.jpg   Mahacharya Ji's real photo (1024x1280, standing, centred)
   assets/acharyas/<id>.jpg      the four other Acharyas (1024x1280 waist-up portraits)
+  assets/masks/<id>.png         each one cut out of their photo (scripts/acharya_masks.py)
+  assets/scenes/<id>.jpg        each one's world, empty, 1536x1024, all made to one brief:
+                                same warm morning light from the left, camera at chest height,
+                                a table across the bottom with their things at its two ends,
+                                and a soft, out-of-focus middle distance behind
 
 Writes to public/:
-  acharyas/<id>.webp            4:5 portrait cards, all framed alike (head near the top, waist at the bottom)
+  acharyas/<id>.webp            4:5 cards (home page fan, Meet the Acharyas): the Acharya in their scene
+  acharyas/<id>-scene.webp      3:2 wide view: the talk screen on a wide screen, the closing turn
+  acharyas/<id>-tall.webp       4:5 upright view: the talk screen on a phone held upright
+  acharyas/<id>-wash.webp       a tiny blurred scene, stretched behind the quiz room
   acharyas/<id>-face.webp       square head shots for round avatars (subject tiles, the brand)
   icon-512.png, icon-192.png, icon-maskable-512.png, apple-touch-icon.png, favicon.png
 
-Needs Pillow. The crop boxes below are placed for these particular photos; a new
-photo needs its box moved so the head sits where the others' do.
+Every Acharya is placed alike: eyes on the same line, faces the same width, standing
+just behind the table (the table is drawn back over them). Needs Pillow and numpy.
 """
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,16 +33,30 @@ ASSETS = ROOT / 'assets'
 PUBLIC = ROOT / 'public'
 OUT = PUBLIC / 'acharyas'
 
-CARD = (560, 700)  # 4:5
+W, H = 1536, 1024  # the scenes
+EYE_Y, FACE_X, FACE_W = 372, 768, 180  # where every Acharya's eyes go, and how wide their face is
 
-# Crop boxes (left, top, right, bottom) in source pixels, all 4:5.
-MAHACHARYA_CARD = (316, 71, 701, 552)  # his face about a third of the width, like the others
+# In each photo: eye line y, face centre x, face width (cheek to cheek).
+# In each scene: y of the table's back edge (the Acharya stands just behind it).
+PLACE = {
+    'mahacharya': dict(eye=192, cx=510, face=112, table=790),
+    'meera': dict(eye=380, cx=520, face=290, table=762),
+    'tapan': dict(eye=360, cx=516, face=300, table=737),
+    'dev': dict(eye=375, cx=517, face=295, table=678),
+    'ananya': dict(eye=400, cx=525, face=300, table=745),
+}
+
+CARD_W, CARD_H = 656, 820  # 4:5 round the Acharya, down to a strip of their table
+CARD = (560, 700)
+WIDE_BOX = (128, 20, 1408, 873)  # 3:2, a little in from the scene's edges so the face reads bigger
+WIDE = (1600, 1066)
+TALL_W, TALL_H, TALL = 720, 900, (800, 1000)  # the Acharya large, with their world above and around
+WASH = (96, 64)
+
+# Head shots for the round avatars, from the original photos (left, top, right, bottom).
 MAHACHARYA_HEAD = (373, 50, 643, 320)  # square, cloth to chin
 MAHACHARYA_ICON = (333, 20, 683, 370)  # square with room for the maskable safe zone
-HELPER_CARD = (0, 0, 1024, 1280)
-HELPER_HEAD = (222, 40, 802, 620)  # square, head cloth to chin
-
-HELPERS = ['meera', 'tapan', 'dev', 'ananya']
+HELPER_HEAD = (222, 40, 802, 620)
 
 
 def save_webp(img, path, quality=80):
@@ -41,19 +65,64 @@ def save_webp(img, path, quality=80):
     print(f'{path.relative_to(ROOT)}  {img.size[0]}x{img.size[1]}  {path.stat().st_size // 1024} KB')
 
 
-def main():
-    photo = Image.open(ASSETS / 'mahacharya-photo.jpg').convert('RGB')
-    card = photo.crop(MAHACHARYA_CARD).resize(CARD, Image.LANCZOS)  # a full-length photo, so this one is enlarged
-    save_webp(card.filter(ImageFilter.UnsharpMask(radius=1.2, percent=60, threshold=2)), OUT / 'mahacharya.webp', 84)
-    save_webp(photo.crop(MAHACHARYA_HEAD).resize((256, 256), Image.LANCZOS), OUT / 'mahacharya-face.webp', 82)
+def photo_of(name):
+    return ASSETS / ('mahacharya-photo.jpg' if name == 'mahacharya' else f'acharyas/{name}.jpg')
 
-    for name in HELPERS:
-        img = Image.open(ASSETS / 'acharyas' / f'{name}.jpg').convert('RGB')
-        save_webp(img.crop(HELPER_CARD).resize(CARD, Image.LANCZOS), OUT / f'{name}.webp', 78)
-        save_webp(img.crop(HELPER_HEAD).resize((256, 256), Image.LANCZOS), OUT / f'{name}-face.webp', 80)
+
+def compose(name):
+    """The Acharya standing in their scene, behind their table."""
+    p = PLACE[name]
+    scene = Image.open(ASSETS / 'scenes' / f'{name}.jpg').convert('RGB').resize((W, H), Image.LANCZOS)
+    person = Image.open(photo_of(name)).convert('RGB')
+    person.putalpha(Image.open(ASSETS / 'masks' / f'{name}.png').convert('L'))
+
+    s = FACE_W / p['face']
+    size = (round(person.width * s), round(person.height * s))
+    person = person.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA')  # premultiplied: no dark fringe
+    x0, y0 = round(FACE_X - p['cx'] * s), round(EYE_Y - p['eye'] * s)
+    layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    layer.alpha_composite(person, (max(x0, 0), max(y0, 0)), (max(-x0, 0), max(-y0, 0)))
+
+    rgb = np.asarray(layer.convert('RGB'), np.float32)
+    # Pull the cut in by a pixel and feather it, so no old background shows at the edge.
+    alpha = layer.split()[3].filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.1))
+    a = np.asarray(alpha, np.float32) / 255
+    bg = np.asarray(scene, np.float32)
+
+    # The scene's light: move the Acharya's colour a little toward the scene around them.
+    inside = a > 0.5
+    around = (np.asarray(alpha.filter(ImageFilter.MaxFilter(61)), np.float32) / 255 > 0.5) & ~inside
+    for c in range(3):
+        rgb[..., c] += 0.28 * (bg[..., c][around].mean() - rgb[..., c][inside].mean())
+    # A soft glow of the scene round their edges ("light wrap"), so they sit in it rather than on it.
+    glow = np.asarray(scene.filter(ImageFilter.GaussianBlur(18)), np.float32)
+    core = np.asarray(alpha.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(4)), np.float32) / 255
+    edge = (np.clip(1 - core, 0, 1) * a)[..., None] * 0.45
+    rgb = rgb * (1 - edge) + glow * edge
+
+    out = bg * (1 - a[..., None]) + np.clip(rgb, 0, 255) * a[..., None]
+    t = p['table'] + 2
+    out[t:] = bg[t:]  # the table is in front of them
+    return Image.fromarray(out.round().astype(np.uint8)), scene
+
+
+def main():
+    for name in PLACE:
+        img, scene = compose(name)
+        top = min(max(PLACE[name]['table'] + 100 - CARD_H, 0), H - CARD_H)
+        box = (FACE_X - CARD_W // 2, top, FACE_X + CARD_W // 2, top + CARD_H)
+        save_webp(img.crop(box).resize(CARD, Image.LANCZOS), OUT / f'{name}.webp', 78)
+        save_webp(img.crop(WIDE_BOX).resize(WIDE, Image.LANCZOS), OUT / f'{name}-scene.webp', 74)
+        top = min(max(PLACE[name]['table'] + 130 - TALL_H, 0), H - TALL_H)
+        tall = (FACE_X - TALL_W // 2, top, FACE_X + TALL_W // 2, top + TALL_H)
+        save_webp(img.crop(tall).resize(TALL, Image.LANCZOS), OUT / f'{name}-tall.webp', 76)
+        save_webp(scene.resize(WASH, Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.5)), OUT / f'{name}-wash.webp', 70)
+        head = MAHACHARYA_HEAD if name == 'mahacharya' else HELPER_HEAD
+        save_webp(Image.open(photo_of(name)).convert('RGB').crop(head).resize((256, 256), Image.LANCZOS), OUT / f'{name}-face.webp', 82)
 
     # App icons: his real face. The OS rounds the corners; the maskable one keeps
     # the face inside the central safe circle.
+    photo = Image.open(photo_of('mahacharya')).convert('RGB')
     head = photo.crop(MAHACHARYA_HEAD)
     icon_src = photo.crop(MAHACHARYA_ICON)
     for size, name, src in [

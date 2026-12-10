@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { AnimatePresence, motion } from 'motion/react'
 import { LANGS, type Lang } from '../content/types'
 import { hueOf } from '../content/session'
-import { MEET, TEAM, photoOf, type Acharya as AcharyaInfo, type AcharyaId } from '../content/acharyas'
+import { MEET, TEAM, photoOf, washOf, type Acharya as AcharyaInfo, type AcharyaId } from '../content/acharyas'
 import { LANG_NAMES, UI_TEXT } from '../lib/i18n'
+import { forgetAll } from '../lib/record'
 import { Acharya } from '../components/Acharya'
 import { Close, Info, Mic, SpeakerOff, SubjectIcon } from '../components/Icons'
 
@@ -46,6 +47,7 @@ export function Home({
   const t = UI_TEXT[lang]
   const [turn, setTurn] = useState(() => LANGS.indexOf(lang))
   const [info, setInfo] = useState(false)
+  const [forgot, setForgot] = useState(false)
   const [spot, setSpot] = useState<AcharyaId | null>(null)
   const team = useRef<HTMLDivElement>(null)
 
@@ -87,7 +89,7 @@ export function Home({
   const greet = LANGS[turn]
 
   return (
-    <div className="home">
+    <div className="home" style={{ ['--wash' as string]: `url(${washOf('mahacharya')})` } as CSSProperties}>
       <header className="bar">
         <div className="brand">
           <span className="brand-face">
@@ -210,7 +212,7 @@ export function Home({
               transition={{ delay: (i % 5) * 0.07, duration: 0.45 }}
             >
               <div className="mphoto">
-                <img src={photoOf(a.id)} alt={a.name[lang]} loading="lazy" draggable={false} />
+                <img src={photoOf(a.id)} alt={a.name[lang]} loading="lazy" decoding="async" draggable={false} />
               </div>
               <div className="mtext">
                 <p className="mrole">{a.role[lang]}</p>
@@ -245,6 +247,9 @@ export function Home({
             {t.parentsNote.map((p) => (
               <p key={p}>{p}</p>
             ))}
+            <button className="ghost-btn forget" onClick={() => (forgetAll(), setForgot(true))} disabled={forgot}>
+              {forgot ? t.forgotten : t.forget}
+            </button>
           </motion.div>
         </div>
       )}

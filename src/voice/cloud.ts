@@ -12,7 +12,7 @@ import { Speaker, splitSentences } from './speaker'
  * credits, or fails, so a quiz never stops because of the cloud.
  */
 
-const API = ((import.meta.env.VITE_VOICE_API as string | undefined) ?? './api').replace(/\/$/, '')
+export const API = ((import.meta.env.VITE_VOICE_API as string | undefined) ?? './api').replace(/\/$/, '')
 
 /** Is Sarvam set up on the server? Returns its voice tag (part of every audio URL, for caching). */
 export async function probeSarvam(): Promise<string | null> {

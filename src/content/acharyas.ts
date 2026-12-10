@@ -6,7 +6,8 @@ import type { SubjectId, Tri } from './types'
  * Acharya, who asks the questions in their own voice. He teaches General knowledge
  * himself. The other four are characters made for the app (photos generated to match
  * his look: the same wrapped head cloth and Karmyog polo, each in their own colour).
- * Photos are public/acharyas/<id>.webp, made by scripts/acharya_photos.py from assets/.
+ * Each one has their own world (the scene their story describes) and is pictured in it:
+ * public/acharyas/<id>.webp (card), <id>-scene.webp (wide), made by scripts/acharya_photos.py.
  * Their Sarvam voices are in api/_lib.ts (VOICES).
  */
 export type AcharyaId = 'mahacharya' | 'meera' | 'tapan' | 'dev' | 'ananya'
@@ -22,6 +23,8 @@ export interface Acharya {
   subject: SubjectId
   /** For Hindi verbs ("पूछूँगी") and he/she in English. */
   female: boolean
+  /** Their first question to the child, about the child, before the quiz: from their own world. */
+  warmUp: Tri
 }
 
 const MAHACHARYA: Acharya = {
@@ -36,6 +39,11 @@ const MAHACHARYA: Acharya = {
   colour: '#F2B01E',
   subject: 'gk',
   female: false,
+  warmUp: {
+    en: 'Before we start, tell me: which festival do you love the most?',
+    hi: 'शुरू करने से पहले बताओ, तुम्हें कौन सा त्योहार सबसे अच्छा लगता है?',
+    bn: 'শুরু করার আগে বলো তো, কোন উৎসব তোমার সবচেয়ে প্রিয়?',
+  },
 }
 
 const MEERA: Acharya = {
@@ -50,6 +58,11 @@ const MEERA: Acharya = {
   colour: '#8A2335',
   subject: 'chemistry',
   female: true,
+  warmUp: {
+    en: 'First tell me: what is your favourite thing to eat?',
+    hi: 'पहले बताओ, तुम्हें खाने में सबसे ज़्यादा क्या पसंद है?',
+    bn: 'আগে বলো তো, খেতে তোমার সবচেয়ে ভালো লাগে কী?',
+  },
 }
 
 const TAPAN: Acharya = {
@@ -64,6 +77,11 @@ const TAPAN: Acharya = {
   colour: '#EE7A1E',
   subject: 'maths',
   female: false,
+  warmUp: {
+    en: 'First tell me: what is your favourite number?',
+    hi: 'पहले बताओ, तुम्हारी पसंदीदा संख्या कौन सी है?',
+    bn: 'আগে বলো তো, তোমার প্রিয় সংখ্যা কোনটা?',
+  },
 }
 
 const DEV: Acharya = {
@@ -78,6 +96,11 @@ const DEV: Acharya = {
   colour: '#2150D4',
   subject: 'physics',
   female: false,
+  warmUp: {
+    en: 'First tell me: what do you like that moves? A kite, a bicycle, a ball?',
+    hi: 'पहले बताओ, चलने वाली कौन सी चीज़ तुम्हें पसंद है? पतंग, साइकिल, गेंद?',
+    bn: 'আগে বলো তো, চলে এমন কোন জিনিস তোমার ভালো লাগে? ঘুড়ি, সাইকেল, বল?',
+  },
 }
 
 const ANANYA: Acharya = {
@@ -92,6 +115,11 @@ const ANANYA: Acharya = {
   colour: '#4A8A3B',
   subject: 'biology',
   female: true,
+  warmUp: {
+    en: 'First tell me: which animal or bird do you like the most?',
+    hi: 'पहले बताओ, तुम्हें कौन सा जानवर या पक्षी सबसे अच्छा लगता है?',
+    bn: 'আগে বলো তো, কোন প্রাণী বা পাখি তোমার সবচেয়ে প্রিয়?',
+  },
 }
 
 export const ACHARYA: Record<AcharyaId, Acharya> = { mahacharya: MAHACHARYA, meera: MEERA, tapan: TAPAN, dev: DEV, ananya: ANANYA }
@@ -107,3 +135,9 @@ export const teacherOf = (subject: SubjectId): Acharya => MEET.find((a) => a.sub
 
 export const photoOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}.webp`
 export const faceOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}-face.webp`
+/** The Acharya in their world, wide (3:2): the quiz room's video call and the results. */
+export const sceneOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}-scene.webp`
+/** The Acharya in their world, upright (4:5), for the talk screen on a phone held upright. */
+export const tallOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}-tall.webp`
+/** A tiny blur of their world, stretched behind the quiz room. */
+export const washOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}-wash.webp`

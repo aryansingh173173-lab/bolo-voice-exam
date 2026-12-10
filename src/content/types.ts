@@ -14,10 +14,28 @@ export interface Choice {
   alt: string[]
 }
 
+/**
+ * How the Acharya talks about one question: written for the question, in their own
+ * voice, so the exchange is about this question and not a card with a tick.
+ */
+export interface QuestionTalk {
+  /** The question as the Acharya asks it out loud: open, in character, never listing the choices. Missing: the prompt is said. */
+  ask?: Tri
+  /** Said to a right answer, before the follow-up. Not the fact: that comes after the child's reply. */
+  right: Tri
+  /** After a wrong answer or "I don't know": narrows the question, never gives the answer. */
+  clue: Tri
+  /** One follow-up question after the answer, about the child's own life or reasoning. */
+  follow: Tri
+  /** A few words naming what it is about ("the biggest ocean"), for the goodbye and for next time. */
+  topic: Tri
+}
+
 interface Base {
   id: string
   prompt: Tri
   explain?: Tri
+  talk?: QuestionTalk
 }
 
 /** Multiple choice: the child says the option (or its number). */
@@ -44,12 +62,17 @@ export interface WordQuestion extends Base {
 
 export type Question = McqQuestion | NumberQuestion | WordQuestion
 
-export type Verdict = 'correct' | 'wrong' | 'skipped'
+/** `helped`: right on the second try, after the Acharya's clue (not counted in the score). */
+export type Verdict = 'correct' | 'helped' | 'wrong' | 'skipped'
 
 export interface QuestionResult {
   question: Question
   verdict: Verdict
+  /** What the child said for the answer, in their own words (or the choice they touched). */
   heard: string
+  /** The Acharya's follow-up question, and what the child said back. */
+  follow?: string
+  reply?: string
   /** Index of the choice the child picked (mcq only). */
   picked: number | null
   ms: number

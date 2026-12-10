@@ -68,7 +68,17 @@ function lookup(tok: string): { kind: 'unit' | 'scale'; v: number } | null {
 }
 
 /** Split Bengali compounds like "দুশো" / "পাঁচশো" (2×100, 5×100) into two tokens. */
+/** Bengali counting words stuck to a number: "২২টা", "বাইশটা", "দুজন", "তিনটি". */
+const COUNTERS = ['টা', 'টি', 'খানা', 'জন', 'গুলো']
+
 function explode(tok: string): string[] {
+  for (const suf of COUNTERS) {
+    const sfx = normalize(suf)
+    if (tok.length > sfx.length && tok.endsWith(sfx)) {
+      const head = tok.slice(0, -sfx.length)
+      if (/^\d+$/.test(head) || lookup(head)) return explode(head)
+    }
+  }
   for (const suf of ['শো', 'শ']) {
     const sfx = normalize(suf)
     if (tok.length > sfx.length && tok.endsWith(sfx)) {

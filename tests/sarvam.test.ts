@@ -87,7 +87,7 @@ describe('limits on paid calls', () => {
     const lines: string[] = []
     for (const lang of LANGS) {
       for (const q of questions) {
-        lines.push(q.prompt[lang] + (q.kind === 'mcq' ? ' ' + q.choices.map((c, i) => AGENT.option(lang, i, c.text[lang])).join(' ') : ''))
+        lines.push(q.prompt[lang] + (q.kind === 'mcq' ? ' ' + AGENT.either(lang, q.choices.map((c) => c.text[lang])) : ''))
         if (q.explain) lines.push(AGENT.why[lang] + ' ' + q.explain[lang])
       }
       lines.push(AGENT.brief(lang, '5', true), AGENT.askGrade[lang], AGENT.wait[lang])

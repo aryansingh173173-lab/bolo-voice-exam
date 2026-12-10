@@ -97,11 +97,14 @@ function matchChoice(said: string, choices: Choice[]) {
   const scored = choices.map((c, i) => {
     let score = 0
     let at = -1
+    let len = 1
     for (const f of choiceForms(c)) {
       const r = phraseScore(said, f)
-      if (r.score > score || (r.score === score && r.at > at)) {
+      const n = normalize(f).split(' ').length
+      if (r.score > score || (r.score === score && r.at + n > at + len)) {
         score = r.score
         at = r.at
+        len = n
       }
     }
     if (score < 0.9) {
@@ -111,13 +114,16 @@ function matchChoice(said: string, choices: Choice[]) {
           if (h > score || (h === score && h > 0 && at2 > at)) {
             score = h
             at = at2
+            len = 1
           }
         }
       })
     }
-    return { i, score, at }
+    return { i, score, at, len }
   })
-  scored.sort((a, b) => b.score - a.score || b.at - a.at)
+  // Equal scores: the match that ends later wins ("root… no, leaf"); ending together, the longer one
+  // ("बिना पहियों वाला डिब्बा" is the box without wheels, though "पहियों वाला डिब्बा" is inside it).
+  scored.sort((a, b) => b.score - a.score || b.at + b.len - (a.at + a.len) || b.len - a.len)
   return scored
 }
 

@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Grade, Lang, SubjectId } from './content/types'
-import { buildQuiz } from './content/session'
+import { QUIZ_LENGTH } from './content/session'
+import { recall, withComeBack } from './lib/record'
 import { ExamRunner } from './lib/runner'
 import { UI_TEXT } from './lib/i18n'
 import { Speaker } from './voice/speaker'
 import { listenSupport } from './voice/listener'
 import { SarvamListener, SarvamSpeaker, canRecord, probeSarvam } from './voice/cloud'
+import { sarvamChat } from './voice/talk'
 import { unlockAudio } from './voice/sfx'
 import { Home } from './screens/Home'
 import { Exam } from './screens/Exam'
 import { Results } from './screens/Results'
 
 type View = 'home' | 'talk' | 'results'
+/** The question banks: a chunk of their own, fetched after the first screen is up. */
+const loadQuiz = () => import('./content/quiz')
 /** The browser's own voice: used until Sarvam AI answers, and whenever it can't. */
 const browserVoice = new Speaker()
 interface Sarvam {
@@ -38,6 +42,11 @@ export default function App() {
   const support = useRef(listenSupport()).current
   // Sarvam AI voice, if the server has a key (see api/). Until then, and without it, the browser's voice.
   const [sarvam, setSarvam] = useState<Sarvam | null>(null)
+  // Fetch the questions while the child looks at the first screen; a quiz needs them only after the subject.
+  useEffect(() => {
+    const id = setTimeout(() => void loadQuiz(), 1200)
+    return () => clearTimeout(id)
+  }, [])
   useEffect(() => {
     let live = true
     void probeSarvam().then((voice) => {
@@ -95,7 +104,7 @@ export default function App() {
   }, [runner, quiet])
 
   /** Start talking. Called inside a tap, so phones allow speech and the mic. */
-  const start = (l: Lang, known: { grade?: Grade; subject?: SubjectId } = {}) => {
+  const start = (l: Lang, known: { grade?: Grade; subject?: SubjectId; more?: boolean } = {}) => {
     runner?.exit()
     quiet()
     unlockAudio()
@@ -108,7 +117,10 @@ export default function App() {
       speaker,
       listener: sarvamEars ? sarvam!.listener : undefined,
       tapMode,
-      build: (s, g) => buildQuiz(s, g),
+      // What the child missed last time on this subject comes first ("the same child, next week").
+      build: async (s, g) => withComeBack((await loadQuiz()).buildQuiz(s, g), recall(s, g)?.last.comeBack ?? [], QUIZ_LENGTH),
+      // The Acharyas' conversation lines come from Sarvam too, when the server has it.
+      chat: sarvam ? sarvamChat : undefined,
       ...known,
     })
     setRunner(r)
@@ -133,9 +145,9 @@ export default function App() {
           <Results
             runner={runner}
             lang={lang}
-            onAgain={() => {
+            onMore={() => {
               const { grade, subject } = runner.getState()
-              start(lang, { grade: grade ?? undefined, subject: subject ?? undefined })
+              start(lang, { grade: grade ?? undefined, subject: subject ?? undefined, more: true })
             }}
             onAnother={() => start(lang, { grade: runner.getState().grade ?? undefined })}
             onHome={goHome}
