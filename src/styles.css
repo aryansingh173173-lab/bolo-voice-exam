@@ -352,3 +352,19 @@ input { font: inherit; color: inherit; }
   .dock-talk { width: 84px; height: 84px; }
 }
 
+
+/* ---- sign-in (lib/auth.ts, screens/Login.tsx) ---- */
+.login { align-items: center; justify-content: center; padding: 24px 16px; }
+.login-card { width: min(380px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 28px 24px 22px; border-radius: 24px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 10px 30px rgba(45, 35, 64, 0.14); text-align: left; }
+.login-face { align-self: center; width: 96px; height: 96px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 4px #f2c14e; }
+.login-card h1 { margin: 4px 0 6px; text-align: center; font-size: 26px; }
+.login-card label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 15px; color: var(--muted); }
+.login-card input[name] { height: 48px; padding: 0 14px; border-radius: 12px; border: 2px solid #e4dccd; background: #fff; font: inherit; font-size: 18px; color: var(--ink); }
+.login-card input[name]:focus { outline: none; border-color: var(--ink); }
+.login-card .login-show { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+.login-error { margin: 0; padding: 8px 12px; border-radius: 10px; background: #fde8e6; color: #9b2c1f; font-size: 15px; }
+.login-go { width: 100%; margin-top: 4px; background: #3d9a5c; color: #fff; }
+.login-go:disabled { opacity: 0.6; }
+.login-langs { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+.login-langs button { padding: 4px 10px; border-radius: 999px; font-size: 14px; color: var(--muted); }
+.login-langs button.on { background: var(--ink); color: #fff; }

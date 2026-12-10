@@ -38,11 +38,14 @@ export function Home({
   onStart,
   hasVoice,
   note,
+  onSignOut,
 }: {
   lang: Lang
   onStart: (l: Lang) => void
   hasVoice: (l: Lang) => boolean
   note: string | null
+  /** Only when sign-in is on: the parents' sheet then has a Sign out button. */
+  onSignOut?: () => void
 }) {
   const t = UI_TEXT[lang]
   const [turn, setTurn] = useState(() => LANGS.indexOf(lang))
@@ -250,6 +253,11 @@ export function Home({
             <button className="ghost-btn forget" onClick={() => (forgetAll(), setForgot(true))} disabled={forgot}>
               {forgot ? t.forgotten : t.forget}
             </button>
+            {onSignOut && (
+              <button className="ghost-btn forget" onClick={onSignOut}>
+                {t.signOut}
+              </button>
+            )}
           </motion.div>
         </div>
       )}

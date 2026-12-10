@@ -13,6 +13,8 @@ import { unlockAudio } from './voice/sfx'
 import { Home } from './screens/Home'
 import { Exam } from './screens/Exam'
 import { Results } from './screens/Results'
+import { Login } from './screens/Login'
+import { authReady, restore, signOut, type Session } from './lib/auth'
 
 type View = 'home' | 'talk' | 'results'
 /** The question banks: a chunk of their own, fetched after the first screen is up. */
@@ -39,6 +41,15 @@ export default function App() {
   const [lang, setLang] = useState<Lang>(initialLang)
   const [view, setView] = useState<View>('home')
   const [runner, setRunner] = useState<ExamRunner | null>(null)
+  // Sign-in (Supabase "voice" project): undefined while the saved sign-in is checked.
+  const [session, setSession] = useState<Session | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    void restore().then((s) => live && setSession(s))
+    return () => {
+      live = false
+    }
+  }, [])
   const support = useRef(listenSupport()).current
   // Sarvam AI voice, if the server has a key (see api/). Until then, and without it, the browser's voice.
   const [sarvam, setSarvam] = useState<Sarvam | null>(null)
@@ -136,10 +147,19 @@ export default function App() {
 
   const note = support === 'blocked' ? UI_TEXT[lang].micBlocked : !listen ? UI_TEXT[lang].noListen : null
 
+  if (session === undefined) return null
+  if (!session) return <Login lang={lang} setLang={setLang} ready={authReady()} onSignedIn={setSession} />
+
+  const leave = () => {
+    goHome()
+    void signOut()
+    setSession(null)
+  }
+
   return (
     <AnimatePresence mode="wait">
       <motion.div key={view} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-        {view === 'home' && <Home lang={lang} onStart={(l) => start(l)} hasVoice={(l) => speaker.hasVoice(l)} note={note} />}
+        {view === 'home' && <Home lang={lang} onStart={(l) => start(l)} hasVoice={(l) => speaker.hasVoice(l)} note={note} onSignOut={leave} />}
         {view === 'talk' && runner && <Exam runner={runner} lang={lang} onExit={goHome} onDone={onDone} />}
         {view === 'results' && runner && (
           <Results

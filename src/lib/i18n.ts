@@ -86,6 +86,16 @@ const en = {
   toComeBack: 'To come back to',
   forget: 'Clear saved talks',
   forgotten: 'Done. Nothing is saved now.',
+  signInTitle: 'Sign in',
+  username: 'Username',
+  password: 'Password',
+  signIn: 'Sign in',
+  signingIn: 'Signing in…',
+  wrongLogin: 'That username or password is not right.',
+  offline: 'Can’t reach the server. Check the internet and try again.',
+  loginOff: 'Sign-in is not set up on this site yet.',
+  signOut: 'Sign out',
+  showPassword: 'Show password',
 }
 
 export type UI = typeof en
@@ -151,6 +161,16 @@ const hi: UI = {
   toComeBack: 'अगली बार फिर बात करेंगे',
   forget: 'सहेजी बातचीत मिटाएँ',
   forgotten: 'हो गया। अब कुछ भी सहेजा नहीं है।',
+  signInTitle: 'साइन इन',
+  username: 'यूज़रनेम',
+  password: 'पासवर्ड',
+  signIn: 'साइन इन',
+  signingIn: 'साइन इन हो रहा है…',
+  wrongLogin: 'यूज़रनेम या पासवर्ड सही नहीं है।',
+  offline: 'सर्वर से जुड़ नहीं पा रहे। इंटरनेट देखकर फिर कोशिश करें।',
+  loginOff: 'इस साइट पर साइन इन अभी चालू नहीं है।',
+  signOut: 'साइन आउट',
+  showPassword: 'पासवर्ड दिखाएँ',
 }
 
 const bn: UI = {
@@ -214,6 +234,16 @@ const bn: UI = {
   toComeBack: 'পরের বার আবার কথা হবে',
   forget: 'সেভ করা কথাবার্তা মুছুন',
   forgotten: 'হয়ে গেছে। এখন কিছুই সেভ করা নেই।',
+  signInTitle: 'সাইন ইন',
+  username: 'ইউজারনেম',
+  password: 'পাসওয়ার্ড',
+  signIn: 'সাইন ইন',
+  signingIn: 'সাইন ইন হচ্ছে…',
+  wrongLogin: 'ইউজারনেম বা পাসওয়ার্ড ঠিক নয়।',
+  offline: 'সার্ভারে পৌঁছানো যাচ্ছে না। ইন্টারনেট দেখে আবার চেষ্টা করুন।',
+  loginOff: 'এই সাইটে সাইন ইন এখনও চালু হয়নি।',
+  signOut: 'সাইন আউট',
+  showPassword: 'পাসওয়ার্ড দেখান',
 }
 
 export const UI_TEXT: Record<Lang, UI> = { en, hi, bn }
