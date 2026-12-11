@@ -1,0 +1,180 @@
+import type { ExamRunner, RunnerState } from './runner'
+import { authReady, rest, accessToken } from './auth'
+
+/**
+ * One row per talk in Supabase (`public.talks`, see supabase/admin.sql) for the admin
+ * panel: where the child got to, how long, how many turns, voice or tap, and how the
+ * voice did. Numbers only: never the child's words, never audio. Written as the
+ * signed-in child (row-level security keeps each row to its owner; admins read all).
+ */
+
+/** Where in the talk the child is: the drop-off funnel's steps, in order. */
+export const STAGES = ['hello', 'class', 'subject', 'warmup', 'q1', 'q2', 'q3', 'q4', 'q5', 'closing', 'done'] as const
+export type Stage = (typeof STAGES)[number]
+
+export function stageOf(s: RunnerState): Stage {
+  if (s.phase === 'done') return s.closing ? 'done' : 'closing'
+  if (s.step === 'grade') return 'class'
+  if (s.step === 'subject') return 'subject'
+  if (s.question) return `q${Math.min(5, s.index + 1)}` as Stage
+  if (s.grade !== null && s.subject !== null) return 'warmup'
+  if (s.grade !== null) return 'subject'
+  return 'hello'
+}
+
+/** The furthest of two stages (a talk never goes back). */
+const further = (a: Stage, b: Stage): Stage => (STAGES.indexOf(b) > STAGES.indexOf(a) ? b : a)
+
+export interface TalkRow {
+  id: string
+  started_at: string
+  ended_at: string | null
+  status: 'in_progress' | 'finished' | 'left'
+  stage: Stage
+  lang: string
+  grade: number | null
+  subject: string | null
+  acharya: string
+  more: boolean
+  voice: 'sarvam' | 'browser'
+  input: 'voice' | 'tap'
+  device: 'phone' | 'desktop'
+  questions: number
+  answered: number
+  correct: number
+  helped: number
+  wrong: number
+  skipped: number
+  duration_ms: number
+  acharya_lines: number
+  acharya_chars: number
+  child_turns: number
+  voice_turns: number
+  tap_turns: number
+  silences: number
+  unclear: number
+  repeats: number
+  listen_ms: number
+  child_words: number
+  chat_asked: number
+  chat_used: number
+  answer_ms_total: number
+}
+
+const uuid = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => ((Math.random() * 16) | (c === 'x' ? 0 : 8)).toString(16))
+
+/** The row for a runner as it is now. */
+export function rowOf(r: ExamRunner, base: { id: string; startedAt: number; stage: Stage; voice: TalkRow['voice']; more: boolean; device: TalkRow['device'] }, status: TalkRow['status']): TalkRow {
+  const s = r.getState()
+  const st = r.getStats()
+  const results = s.results.filter(Boolean)
+  const count = (v: string) => results.filter((x) => x.verdict === v).length
+  return {
+    id: base.id,
+    started_at: new Date(base.startedAt).toISOString(),
+    ended_at: status === 'in_progress' ? null : new Date().toISOString(),
+    status,
+    stage: base.stage,
+    lang: r.lang,
+    grade: s.grade,
+    subject: s.subject,
+    acharya: s.who,
+    more: base.more,
+    voice: base.voice,
+    input: s.tapMode ? 'tap' : 'voice',
+    device: base.device,
+    questions: r.total,
+    answered: results.length,
+    correct: count('correct'),
+    helped: count('helped'),
+    wrong: count('wrong'),
+    skipped: count('skipped'),
+    duration_ms: Date.now() - base.startedAt,
+    acharya_lines: st.acharyaLines,
+    acharya_chars: st.acharyaChars,
+    child_turns: st.voiceTurns + st.tapTurns,
+    voice_turns: st.voiceTurns,
+    tap_turns: st.tapTurns,
+    silences: st.silences,
+    unclear: st.unclear,
+    repeats: st.repeats,
+    listen_ms: st.listenMs,
+    child_words: st.childWords,
+    chat_asked: st.chatAsked,
+    chat_used: st.chatUsed,
+    answer_ms_total: results.reduce((a, x) => a + (x.ms || 0), 0),
+  }
+}
+
+/**
+ * Follow one talk and keep its row up to date: at each new step or answer (at most every
+ * few seconds), when it ends, and when the child leaves. Returns `stop`, which saves the
+ * last state ("left" unless the talk finished).
+ */
+export function track(r: ExamRunner, o: { voice: TalkRow['voice']; more: boolean }): () => void {
+  if (!authReady()) return () => {}
+  const base = {
+    id: uuid(),
+    startedAt: Date.now(),
+    stage: 'hello' as Stage,
+    voice: o.voice,
+    more: o.more,
+    device: (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'phone' : 'desktop') as TalkRow['device'],
+  }
+  let token: string | null = null
+  void accessToken().then((t) => (token = t))
+  let sentKey = ''
+  let sentAt = 0
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let done = false
+  let stopped = false
+
+  const send = (status: TalkRow['status'], keepalive = false) => {
+    const row = rowOf(r, base, status)
+    const go = (t: string | null) =>
+      rest('talks?on_conflict=id', {
+        method: 'POST',
+        token: t ?? undefined,
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify(row),
+        keepalive,
+      }).catch(() => undefined)
+    // On leaving the page there is no time to refresh a token: use the one we have.
+    if (keepalive) void go(token)
+    else void accessToken().then((t) => go((token = t)))
+    sentAt = Date.now()
+  }
+
+  const onChange = () => {
+    if (stopped) return
+    const s = r.getState()
+    base.stage = further(base.stage, stageOf(s))
+    if (s.phase === 'done' && s.closing && !done) {
+      done = true
+      base.stage = 'done'
+      send('finished')
+      return
+    }
+    if (done) return
+    const key = `${base.stage}|${s.results.filter(Boolean).length}|${s.grade}|${s.subject}|${s.tapMode}`
+    if (key === sentKey) return
+    sentKey = key
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => send('in_progress'), Math.max(0, 3000 - (Date.now() - sentAt)))
+  }
+  const unsub = r.subscribe(onChange)
+  const onHide = () => !done && send('left', true)
+  window.addEventListener('pagehide', onHide)
+
+  return () => {
+    if (stopped) return
+    stopped = true
+    unsub()
+    window.removeEventListener('pagehide', onHide)
+    if (timer) clearTimeout(timer)
+    if (!done) send('left', true)
+  }
+}

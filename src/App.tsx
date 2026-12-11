@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Grade, Lang, SubjectId } from './content/types'
 import { QUIZ_LENGTH } from './content/session'
@@ -14,9 +14,14 @@ import { Home } from './screens/Home'
 import { Exam } from './screens/Exam'
 import { Results } from './screens/Results'
 import { Login } from './screens/Login'
-import { authReady, restore, signOut, type Session } from './lib/auth'
+import { authReady, isAdmin, restore, signOut, type Session } from './lib/auth'
+import { track } from './lib/telemetry'
 
 type View = 'home' | 'talk' | 'results'
+/** The admin panel: its own chunk, so children's phones never download it. */
+const Admin = lazy(() => import('./admin/Admin'))
+/** #/admin (admins), #/admin-demo (sample data, only in `npm run dev`). */
+const adminRoute = () => (location.hash === '#/admin' ? 'admin' : import.meta.env.DEV && location.hash === '#/admin-demo' ? 'demo' : null)
 /** The question banks: a chunk of their own, fetched after the first screen is up. */
 const loadQuiz = () => import('./content/quiz')
 /** The browser's own voice: used until Sarvam AI answers, and whenever it can't. */
@@ -50,7 +55,25 @@ export default function App() {
       live = false
     }
   }, [])
+  const [route, setRoute] = useState(adminRoute)
+  useEffect(() => {
+    const on = () => setRoute(adminRoute())
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  // Whether this login may open the admin panel (public.admins).
+  const [admin, setAdmin] = useState(false)
+  useEffect(() => {
+    let live = true
+    if (session) void isAdmin().then((a) => live && setAdmin(a))
+    else setAdmin(false)
+    return () => {
+      live = false
+    }
+  }, [session])
   const support = useRef(listenSupport()).current
+  /** Saves the current talk's numbers for the admin panel (lib/telemetry.ts). */
+  const stopTrack = useRef<() => void>(() => {})
   // Sarvam AI voice, if the server has a key (see api/). Until then, and without it, the browser's voice.
   const [sarvam, setSarvam] = useState<Sarvam | null>(null)
   // Fetch the questions while the child looks at the first screen; a quiz needs them only after the subject.
@@ -86,10 +109,11 @@ export default function App() {
 
   // An old "#quiz" or "#exam" link lands on the home screen: a quiz can only start from a tap.
   useEffect(() => {
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+    if (location.hash && !adminRoute()) history.replaceState(null, '', location.pathname + location.search)
   }, [])
 
   const goHome = useCallback(() => {
+    stopTrack.current()
     runner?.exit()
     quiet()
     setView('home')
@@ -106,6 +130,7 @@ export default function App() {
   // Phone back button: leave the quiz and go home, quietly.
   useEffect(() => {
     const onPop = () => {
+      stopTrack.current()
       runner?.exit()
       quiet()
       setView('home')
@@ -134,6 +159,8 @@ export default function App() {
       chat: sarvam ? sarvamChat : undefined,
       ...known,
     })
+    stopTrack.current()
+    stopTrack.current = track(r, { voice: sarvam ? 'sarvam' : 'browser', more: !!known.more })
     setRunner(r)
     // Handy for tests and debugging: which runner, and which voice it uses.
     Object.assign(window, { __boloRunner: r, __boloVoice: sarvam ? 'sarvam' : 'browser' })
@@ -147,6 +174,16 @@ export default function App() {
 
   const note = support === 'blocked' ? UI_TEXT[lang].micBlocked : !listen ? UI_TEXT[lang].noListen : null
 
+  const closeAdmin = () => {
+    history.replaceState(null, '', location.pathname + location.search)
+    setRoute(null)
+  }
+  if (route === 'demo')
+    return (
+      <Suspense fallback={null}>
+        <Admin demo onExit={closeAdmin} />
+      </Suspense>
+    )
   if (session === undefined) return null
   if (!session) return <Login lang={lang} setLang={setLang} ready={authReady()} onSignedIn={setSession} />
 
@@ -156,10 +193,27 @@ export default function App() {
     setSession(null)
   }
 
+  if (route === 'admin')
+    return admin ? (
+      <Suspense fallback={null}>
+        <Admin demo={false} onExit={closeAdmin} />
+      </Suspense>
+    ) : (
+      <div className="home login">
+        <div className="login-card">
+          <h1>Admins only</h1>
+          <p>This login can't open the admin panel.</p>
+          <button className="soft-btn login-go" onClick={closeAdmin}>
+            Back
+          </button>
+        </div>
+      </div>
+    )
+
   return (
     <AnimatePresence mode="wait">
       <motion.div key={view} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-        {view === 'home' && <Home lang={lang} onStart={(l) => start(l)} hasVoice={(l) => speaker.hasVoice(l)} note={note} onSignOut={leave} />}
+        {view === 'home' && <Home lang={lang} onStart={(l) => start(l)} hasVoice={(l) => speaker.hasVoice(l)} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
         {view === 'talk' && runner && <Exam runner={runner} lang={lang} onExit={goHome} onDone={onDone} />}
         {view === 'results' && runner && (
           <Results

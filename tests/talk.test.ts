@@ -5,6 +5,7 @@ import type { Chat, TalkRequest } from '../src/voice/talk'
 import type { Lang, McqQuestion, NumberQuestion, Question } from '../src/content/types'
 import { ACHARYA } from '../src/content/acharyas'
 import { forgetAll, recall, remember, toComeBack, withComeBack } from '../src/lib/record'
+import { rowOf, stageOf } from '../src/lib/telemetry'
 
 const base = { lang: 'en', who: 'dev', grade: 4, subject: 'physics', question: 'Which of these gives us light?', answer: 'Sun', explain: 'The Sun is our biggest source of light.' }
 const talk = (extra: Record<string, unknown>) => parseTalk({ ...base, ...extra }) as Talk
@@ -330,5 +331,25 @@ describe('the same child, next week', () => {
     runner.start()
     await done()
     expect(said[0]).toBe("Let's keep talking. First, this one again: the biggest ocean.")
+  }, 20000)
+})
+
+describe('the talk in numbers, for the admin panel', () => {
+  it('counts lines, characters and voice turns, never words', async () => {
+    const { runner, said, done } = rig([LIGHT], ['physics', 'kites', 'stone', 'the sun'])
+    runner.start()
+    await done()
+    const st = runner.getStats()
+    expect(st.acharyaLines).toBe(said.length)
+    expect(st.acharyaChars).toBe(said.reduce((a, l) => a + l.length, 0))
+    expect(st.voiceTurns).toBe(4)
+    expect(st.tapTurns).toBe(0)
+    expect(st.childWords).toBe(5)
+    expect(st.chatAsked).toBe(0)
+    expect(stageOf(runner.getState())).toBe('done')
+    const row = rowOf(runner, { id: 'x', startedAt: Date.now() - 1000, stage: 'done', voice: 'browser', more: false, device: 'desktop' }, 'finished')
+    expect(row).toMatchObject({ status: 'finished', subject: 'physics', grade: 4, answered: 1, helped: 1, correct: 0, voice_turns: 4, child_turns: 4, input: 'voice' })
+    // Numbers only: nothing the child said goes into the row.
+    expect(JSON.stringify(row)).not.toMatch(/kites|stone|sun/i)
   }, 20000)
 })

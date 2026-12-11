@@ -135,6 +135,32 @@ export interface RunnerOptions {
   keep?: boolean
 }
 
+/**
+ * What happened in a talk, in numbers only (no words): for the admin panel
+ * (lib/telemetry.ts). Kept apart from the state, so counting never re-renders anything.
+ */
+export interface TalkStats {
+  /** Lines the Acharya said, and their characters (what Sarvam's voice bills). */
+  acharyaLines: number
+  acharyaChars: number
+  /** Times the child answered: by voice, or by touching / typing. */
+  voiceTurns: number
+  tapTurns: number
+  /** Words the child said by voice. */
+  childWords: number
+  /** Listening turns where nothing was heard. */
+  silences: number
+  /** Answers heard but not understood. */
+  unclear: number
+  /** "Say it again" (spoken or the button). */
+  repeats: number
+  /** Time spent listening to the child, ms. */
+  listenMs: number
+  /** Lines asked of the chat model, and how many it worded (the rest were the written line). */
+  chatAsked: number
+  chatUsed: number
+}
+
 /** Things the child said, for the goodbye: at most this many, this long. */
 const NOTES = 4
 const NOTE_LEN = 120
@@ -163,6 +189,7 @@ export class ExamRunner {
   /** What the child told the Acharya in their own words (warm-up and follow-ups). */
   private notes: string[] = []
   private warmWords: string[] = []
+  private stats: TalkStats = { acharyaLines: 0, acharyaChars: 0, voiceTurns: 0, tapTurns: 0, childWords: 0, silences: 0, unclear: 0, repeats: 0, listenMs: 0, chatAsked: 0, chatUsed: 0 }
 
   constructor(private o: RunnerOptions) {
     this.state = {
@@ -180,6 +207,11 @@ export class ExamRunner {
     o.speaker.onWord = () => (this.wordAt = performance.now())
   }
 
+  /** The language of this talk. */
+  get lang() {
+    return this.o.lang
+  }
+
   /** Number of questions (0 until the class and subject are chosen). */
   get total() {
     return this.questions.length
@@ -193,6 +225,9 @@ export class ExamRunner {
   }
 
   getState = () => this.state
+
+  /** The talk so far in numbers (a copy). */
+  getStats = (): TalkStats => ({ ...this.stats })
 
   private set(patch: Partial<RunnerState>) {
     this.state = { ...this.state, ...patch }
@@ -338,6 +373,8 @@ export class ExamRunner {
     if (!text) return
     this.set({ caption: text })
     this.turn('acharya', text)
+    this.stats.acharyaLines++
+    this.stats.acharyaChars += text.length
     await this.o.speaker.speak(text, this.o.lang, this.state.who)
     this.check(gen)
   }
@@ -362,8 +399,12 @@ export class ExamRunner {
     if (!chat || mode !== 'practice' || grade === null || subject === null) return Promise.resolve(fallback)
     const ctl = new AbortController()
     this.asking.add(ctl)
+    this.stats.chatAsked++
     return chat({ ...req, lang, who, grade, subject }, ctl.signal)
-      .then((line) => line || fallback)
+      .then((line) => {
+        if (line) this.stats.chatUsed++
+        return line || fallback
+      })
       .catch(() => fallback)
       .finally(() => this.asking.delete(ctl))
   }
@@ -623,7 +664,9 @@ export class ExamRunner {
         this.childSaid(ev.said)
       }
 
+      if (ev.type === 'unclear') this.stats.unclear++
       if (ev.type === 'command' && ev.command === 'repeat') {
+        if (input.kind !== 'cmd') this.stats.repeats++ // the button was counted in tally()
         this.set({ phase: 'speaking', heard: '' })
         await this.say(this.questionSpeech(q, i), gen)
         continue
@@ -818,13 +861,26 @@ export class ExamRunner {
     this.set({ results })
   }
 
+  /** Count one turn of the child's (or the silence where one should have been). */
+  private tally(x: Input) {
+    if (x.kind === 'speech') {
+      this.stats.voiceTurns++
+      this.stats.childWords += (x.heard.alternatives[0] ?? '').trim().split(/\s+/).filter(Boolean).length
+    } else if (x.kind === 'tap' || x.kind === 'text') this.stats.tapTurns++
+    else if (x.kind === 'none') this.stats.silences++
+    else if (x.cmd === 'repeat') this.stats.repeats++
+  }
+
   private listenOrTap(isComplete: (said: string) => boolean, gen: number, hints: string[] = []): Promise<Input> {
     this.check(gen)
     if (this.queued) {
       const x = this.queued
       this.queued = null
+      this.tally(x)
       return Promise.resolve(x)
     }
+    const from = performance.now()
+    const heardBy = !this.state.tapMode
     // The Acharya's last line stays on screen while the child answers it.
     this.set({ phase: 'listening', interim: '' })
     sfx.listen()
@@ -858,6 +914,8 @@ export class ExamRunner {
           })
       }, 280)
     }).then((x) => {
+      if (heardBy) this.stats.listenMs += Math.round(performance.now() - from)
+      this.tally(x)
       this.check(gen)
       return x
     })

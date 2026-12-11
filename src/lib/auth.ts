@@ -115,3 +115,29 @@ export async function signOut(): Promise<void> {
     /* signed out here anyway */
   }
 }
+
+/** A current access token (refreshed if old), or null when signed out. */
+export async function accessToken(): Promise<string | null> {
+  return (await restore())?.access ?? null
+}
+
+/** Supabase REST call as the signed-in user (RLS decides what they may see or write). */
+export async function rest(path: string, init: RequestInit & { token?: string } = {}): Promise<Response> {
+  const token = init.token ?? (await accessToken())
+  const h = new Headers(init.headers)
+  h.set('apikey', KEY)
+  if (token) h.set('Authorization', `Bearer ${token}`)
+  if (init.body && !h.has('Content-Type')) h.set('Content-Type', 'application/json')
+  return fetch(`${URL_BASE}/rest/v1/${path}`, { ...init, headers: h })
+}
+
+/** Whether the signed-in user is an admin (public.admins). */
+export async function isAdmin(): Promise<boolean> {
+  if (!authReady()) return false
+  try {
+    const r = await rest('rpc/is_admin', { method: 'POST', body: '{}' })
+    return r.ok && (await r.json()) === true
+  } catch {
+    return false
+  }
+}

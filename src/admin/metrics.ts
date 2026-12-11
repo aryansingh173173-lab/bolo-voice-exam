@@ -1,0 +1,294 @@
+import { STAGES, type Stage, type TalkRow } from '../lib/telemetry'
+
+/**
+ * Everything the admin panel shows, worked out from the talk rows (public.talks).
+ * Plain functions, so they are tested (tests/admin.test.ts) and the screens only draw.
+ */
+
+export interface Row extends TalkRow {
+  username: string | null
+  updated_at: string
+}
+
+/** A talk still "in progress" with no news for this long has been left. */
+export const STALE_MS = 15 * 60 * 1000
+
+/** Sarvam's published pay-as-you-go prices (sarvam.ai/api-pricing, 11 Dec 2026), in rupees. */
+export const PRICE = {
+  ttsPer1kChars: 3.0, // Bulbul v3
+  sttPerMinute: 0.49, // speech to text
+  chatInPerM: 10, // Sarvam 105B, per million tokens in
+  chatOutPerM: 25, // … and out
+}
+/** Our prompts are about this long; the price of one worded line follows. */
+export const CHAT_TOKENS = { in: 700, out: 80 }
+export const chatCallCost = (CHAT_TOKENS.in * PRICE.chatInPerM + CHAT_TOKENS.out * PRICE.chatOutPerM) / 1e6
+
+/** What a talk is now: a stale "in progress" counts as left. */
+export function statusOf(r: Row, now = Date.now()): TalkRow['status'] {
+  if (r.status === 'in_progress' && now - Date.parse(r.updated_at) > STALE_MS) return 'left'
+  return r.status
+}
+
+/** Estimated Sarvam cost of one talk, in rupees (0 when the browser's own voice was used). */
+export function costOf(r: Pick<TalkRow, 'voice' | 'acharya_chars' | 'listen_ms' | 'chat_asked'>) {
+  if (r.voice !== 'sarvam') return { tts: 0, stt: 0, chat: 0, total: 0 }
+  const tts = (r.acharya_chars / 1000) * PRICE.ttsPer1kChars
+  const stt = (r.listen_ms / 60000) * PRICE.sttPerMinute
+  const chat = r.chat_asked * chatCallCost
+  return { tts, stt, chat, total: tts + stt + chat }
+}
+
+export type Range = 7 | 30 | 0 // days; 0 = all time
+export function inRange(rows: Row[], range: Range, now = Date.now()): Row[] {
+  if (!range) return rows
+  const from = now - range * 86400000
+  return rows.filter((r) => Date.parse(r.started_at) >= from)
+}
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+const ratio = (a: number, b: number) => (b > 0 ? a / b : 0)
+
+/** The day of a time in India, as YYYY-MM-DD. */
+export const dayIST = (iso: string) => new Date(Date.parse(iso) + 5.5 * 3600000).toISOString().slice(0, 10)
+
+export interface Overview {
+  children: number
+  talks: number
+  finished: number
+  left: number
+  live: number
+  completion: number
+  dropRate: number
+  minutes: number
+  avgMinutes: number
+  avgFinishedMinutes: number
+  minutesPerChild: number
+  voiceTurns: number
+  childTurns: number
+  acharyaLines: number
+  avgTurns: number
+  avgVoiceTurns: number
+  answered: number
+  correct: number
+  helped: number
+  wrong: number
+  skipped: number
+  cost: number
+}
+
+export function overview(rows: Row[], now = Date.now()): Overview {
+  const st = rows.map((r) => statusOf(r, now))
+  const finished = st.filter((s) => s === 'finished').length
+  const left = st.filter((s) => s === 'left').length
+  const live = st.filter((s) => s === 'in_progress').length
+  const ms = sum(rows.map((r) => r.duration_ms))
+  const fin = rows.filter((_, i) => st[i] === 'finished')
+  const children = new Set(rows.map((r) => r.username ?? r.id)).size
+  return {
+    children,
+    talks: rows.length,
+    finished,
+    left,
+    live,
+    completion: ratio(finished, finished + left),
+    dropRate: ratio(left, finished + left),
+    minutes: ms / 60000,
+    avgMinutes: ratio(ms, rows.length) / 60000,
+    avgFinishedMinutes: ratio(sum(fin.map((r) => r.duration_ms)), fin.length) / 60000,
+    minutesPerChild: ratio(ms, children) / 60000,
+    voiceTurns: sum(rows.map((r) => r.voice_turns)),
+    childTurns: sum(rows.map((r) => r.child_turns)),
+    acharyaLines: sum(rows.map((r) => r.acharya_lines)),
+    avgTurns: ratio(sum(rows.map((r) => r.child_turns + r.acharya_lines)), rows.length),
+    avgVoiceTurns: ratio(sum(rows.map((r) => r.voice_turns)), rows.length),
+    answered: sum(rows.map((r) => r.answered)),
+    correct: sum(rows.map((r) => r.correct)),
+    helped: sum(rows.map((r) => r.helped)),
+    wrong: sum(rows.map((r) => r.wrong)),
+    skipped: sum(rows.map((r) => r.skipped)),
+    cost: sum(rows.map((r) => costOf(r).total)),
+  }
+}
+
+export interface FunnelStep {
+  stage: Stage
+  reached: number
+  /** Talks that were left at this step. */
+  leftHere: number
+  /** Share of all talks that reached this step. */
+  share: number
+}
+
+/** How many talks reached each step, and where the ones that were left stopped. */
+export function funnel(rows: Row[], now = Date.now()): FunnelStep[] {
+  const fresh = rows.filter((r) => !r.more) // "Tell me more" talks skip the start
+  const idx = fresh.map((r) => (statusOf(r, now) === 'finished' ? STAGES.length - 1 : STAGES.indexOf(r.stage)))
+  return STAGES.map((stage, i) => {
+    const reached = idx.filter((x) => x >= i).length
+    const leftHere = fresh.filter((r, k) => idx[k] === i && statusOf(r, now) === 'left').length
+    return { stage, reached, leftHere, share: ratio(reached, fresh.length) }
+  })
+}
+
+export interface Day {
+  day: string
+  finished: number
+  notFinished: number
+  cost: number
+  minutes: number
+}
+
+/** Talks per day (India time), oldest first, with empty days filled in. */
+export function perDay(rows: Row[], range: Range, now = Date.now()): Day[] {
+  const map = new Map<string, Day>()
+  const days = range || Math.max(7, Math.min(90, Math.ceil((now - Math.min(now, ...rows.map((r) => Date.parse(r.started_at)))) / 86400000) + 1))
+  for (let i = days - 1; i >= 0; i--) {
+    const d = dayIST(new Date(now - i * 86400000).toISOString())
+    map.set(d, { day: d, finished: 0, notFinished: 0, cost: 0, minutes: 0 })
+  }
+  for (const r of rows) {
+    const d = map.get(dayIST(r.started_at))
+    if (!d) continue
+    if (statusOf(r, now) === 'finished') d.finished++
+    else d.notFinished++
+    d.cost += costOf(r).total
+    d.minutes += r.duration_ms / 60000
+  }
+  return [...map.values()]
+}
+
+export interface Voice {
+  voiceShare: number // of the child's turns, by voice
+  sarvamShare: number // of talks, with Sarvam's voice
+  wordsPerTurn: number
+  unclearRate: number // of voice answers, not understood
+  silenceRate: number // of listening turns, nothing heard
+  repeatsPerTalk: number
+  secondsPerAnswer: number
+  listenMinutes: number
+  modelShare: number // of lines asked of the chat model, worded by it
+  phoneShare: number
+  cost: { tts: number; stt: number; chat: number; total: number; perTalk: number; perFinished: number; max: number }
+}
+
+export function voice(rows: Row[], now = Date.now()): Voice {
+  const v = sum(rows.map((r) => r.voice_turns))
+  const costs = rows.map((r) => costOf(r))
+  const sarvam = rows.filter((r) => r.voice === 'sarvam')
+  const finished = rows.filter((r) => statusOf(r, now) === 'finished').length
+  const total = sum(costs.map((c) => c.total))
+  return {
+    voiceShare: ratio(v, sum(rows.map((r) => r.child_turns))),
+    sarvamShare: ratio(sarvam.length, rows.length),
+    wordsPerTurn: ratio(sum(rows.map((r) => r.child_words)), v),
+    unclearRate: ratio(sum(rows.map((r) => r.unclear)), v),
+    silenceRate: ratio(sum(rows.map((r) => r.silences)), v + sum(rows.map((r) => r.silences))),
+    repeatsPerTalk: ratio(sum(rows.map((r) => r.repeats)), rows.length),
+    secondsPerAnswer: ratio(sum(rows.map((r) => r.answer_ms_total)), sum(rows.map((r) => r.answered))) / 1000,
+    listenMinutes: sum(rows.map((r) => r.listen_ms)) / 60000,
+    modelShare: ratio(sum(rows.map((r) => r.chat_used)), sum(rows.map((r) => r.chat_asked))),
+    phoneShare: ratio(rows.filter((r) => r.device === 'phone').length, rows.length),
+    cost: {
+      tts: sum(costs.map((c) => c.tts)),
+      stt: sum(costs.map((c) => c.stt)),
+      chat: sum(costs.map((c) => c.chat)),
+      total,
+      perTalk: ratio(total, sarvam.length),
+      perFinished: ratio(total, finished),
+      max: Math.max(0, ...costs.map((c) => c.total)),
+    },
+  }
+}
+
+export interface Group {
+  key: string
+  talks: number
+  finished: number
+  completion: number
+  avgMinutes: number
+  rightFirst: number // share of answers right on the first try
+}
+
+/** Talks grouped by one field (subject, class, language…), biggest first. */
+export function groupBy(rows: Row[], field: (r: Row) => string | number | null, now = Date.now()): Group[] {
+  const m = new Map<string, Row[]>()
+  for (const r of rows) {
+    const k = String(field(r) ?? '—')
+    m.set(k, [...(m.get(k) ?? []), r])
+  }
+  return [...m.entries()]
+    .map(([key, rs]) => {
+      const st = rs.map((r) => statusOf(r, now))
+      const finished = st.filter((s) => s === 'finished').length
+      const ended = finished + st.filter((s) => s === 'left').length
+      return {
+        key,
+        talks: rs.length,
+        finished,
+        completion: ratio(finished, ended),
+        avgMinutes: ratio(sum(rs.map((r) => r.duration_ms)), rs.length) / 60000,
+        rightFirst: ratio(sum(rs.map((r) => r.correct)), sum(rs.map((r) => r.answered))),
+      }
+    })
+    .sort((a, b) => b.talks - a.talks)
+}
+
+export interface Child {
+  username: string
+  talks: number
+  finished: number
+  minutes: number
+  voiceTurns: number
+  rightFirst: number
+  lastAt: string
+  subjects: number
+}
+
+/** One line per child (username), most recently active first. Accounts with no talks are added at the end. */
+export function children(rows: Row[], accounts: string[] = [], now = Date.now()): Child[] {
+  const m = new Map<string, Row[]>()
+  for (const r of rows) {
+    const k = r.username ?? '(unknown)'
+    m.set(k, [...(m.get(k) ?? []), r])
+  }
+  const out: Child[] = [...m.entries()].map(([username, rs]) => ({
+    username,
+    talks: rs.length,
+    finished: rs.filter((r) => statusOf(r, now) === 'finished').length,
+    minutes: sum(rs.map((r) => r.duration_ms)) / 60000,
+    voiceTurns: sum(rs.map((r) => r.voice_turns)),
+    rightFirst: ratio(sum(rs.map((r) => r.correct)), sum(rs.map((r) => r.answered))),
+    lastAt: rs.map((r) => r.updated_at).sort().at(-1) ?? '',
+    subjects: new Set(rs.map((r) => r.subject).filter(Boolean)).size,
+  }))
+  out.sort((a, b) => b.lastAt.localeCompare(a.lastAt))
+  for (const a of accounts) if (!m.has(a)) out.push({ username: a, talks: 0, finished: 0, minutes: 0, voiceTurns: 0, rightFirst: 0, lastAt: '', subjects: 0 })
+  return out
+}
+
+/** Things an admin should look at. */
+export function attention(rows: Row[], accounts: string[] = [], now = Date.now()) {
+  const today = dayIST(new Date(now).toISOString())
+  const used = new Set(rows.map((r) => r.username))
+  return {
+    leftToday: rows.filter((r) => dayIST(r.started_at) === today && statusOf(r, now) === 'left').length,
+    leftAtStart: rows.filter((r) => statusOf(r, now) === 'left' && STAGES.indexOf(r.stage) <= STAGES.indexOf('subject')).length,
+    hardToHear: rows.filter((r) => r.voice_turns >= 4 && r.unclear / r.voice_turns > 0.3).length,
+    browserVoice: rows.filter((r) => r.voice === 'browser').length,
+    neverTalked: accounts.filter((a) => !used.has(a)).length,
+  }
+}
+
+/** The talks as CSV (numbers only, as stored). */
+export function toCsv(rows: Row[], now = Date.now()): string {
+  const cols = ['started_at', 'username', 'status', 'stage', 'lang', 'grade', 'subject', 'acharya', 'voice', 'input', 'device', 'duration_ms', 'answered', 'correct', 'helped', 'wrong', 'skipped', 'voice_turns', 'tap_turns', 'acharya_lines', 'silences', 'unclear', 'repeats', 'listen_ms', 'child_words', 'chat_asked', 'chat_used', 'cost_inr'] as const
+  const cell = (v: unknown) => {
+    const s = v === null || v === undefined ? '' : String(v)
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  const lines = rows.map((r) =>
+    cols.map((c) => (c === 'status' ? statusOf(r, now) : c === 'cost_inr' ? costOf(r).total.toFixed(2) : r[c as keyof Row])).map(cell).join(','),
+  )
+  return [cols.join(','), ...lines].join('\n')
+}

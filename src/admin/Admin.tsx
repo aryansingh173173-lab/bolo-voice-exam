@@ -1,0 +1,576 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ACHARYA, faceOf, type AcharyaId } from '../content/acharyas'
+import type { Stage } from '../lib/telemetry'
+import { loadAccounts, loadTalks, sampleTalks } from './data'
+import {
+  attention, children, costOf, funnel, groupBy, inRange, overview, perDay, statusOf, toCsv, voice, PRICE, CHAT_TOKENS,
+  type Day, type Range, type Row,
+} from './metrics'
+import './admin.css'
+
+/**
+ * The admin panel (#/admin): who is using Mahacharya, how long they talk, how far they
+ * get and where they stop, and how the voice is doing, in the style of the KRL admin.
+ * Reads public.talks (numbers only; see lib/telemetry.ts). Admins only: public.admins.
+ */
+
+type Page = 'overview' | 'talks' | 'children' | 'voice' | 'dropoff'
+const PAGES: { id: Page; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'talks', label: 'Talks' },
+  { id: 'children', label: 'Children' },
+  { id: 'voice', label: 'Voice' },
+  { id: 'dropoff', label: 'Drop-off' },
+]
+
+// Chart colours, checked for colour-blind separation (dataviz validator): green, gold.
+const C1 = '#1f7a48'
+const C2 = '#c4851c'
+
+const SUBJECT: Record<string, string> = { gk: 'General knowledge', maths: 'Maths', physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology' }
+const LANG: Record<string, string> = { en: 'English', hi: 'Hindi', bn: 'Bengali' }
+export const STAGE_LABEL: Record<Stage, string> = {
+  hello: 'Greeting', class: 'Choosing class', subject: 'Choosing subject', warmup: 'Warm-up',
+  q1: 'Question 1', q2: 'Question 2', q3: 'Question 3', q4: 'Question 4', q5: 'Question 5', closing: 'Closing', done: 'Finished',
+}
+
+/** Short step names for the status badge ("Left at Q2"). */
+const STAGE_SHORT: Record<Stage, string> = { hello: 'greeting', class: 'class', subject: 'subject', warmup: 'warm-up', q1: 'Q1', q2: 'Q2', q3: 'Q3', q4: 'Q4', q5: 'Q5', closing: 'closing', done: 'end' }
+
+const n = (x: number) => Math.round(x).toLocaleString('en-IN')
+const pct = (x: number) => `${Math.round(x * 100)}%`
+const one = (x: number) => (Math.round(x * 10) / 10).toLocaleString('en-IN')
+/** Minutes, or hours once it is long. */
+const dur = (min: number) => (min >= 120 ? `${one(min / 60)} h` : `${one(min)} min`)
+const rs = (x: number) => `₹${x < 100 ? x.toFixed(2) : n(x)}`
+const when = (iso: string) =>
+  iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'
+const acharyaName = (id: string) => ACHARYA[id as AcharyaId]?.name.en ?? id
+
+export default function Admin({ demo, onExit }: { demo: boolean; onExit: () => void }) {
+  const [page, setPage] = useState<Page>('overview')
+  const [range, setRange] = useState<Range>(30)
+  const [rows, setRows] = useState<Row[] | null>(demo ? sampleTalks() : null)
+  const [accounts, setAccounts] = useState<string[]>(demo ? Array.from({ length: 10 }, (_, i) => `user${String(i + 1).padStart(2, '0')}`) : [])
+  const [error, setError] = useState<string | null>(null)
+  const [loadedAt, setLoadedAt] = useState(Date.now())
+
+  const load = async () => {
+    if (demo) return
+    setError(null)
+    try {
+      const [t, a] = await Promise.all([loadTalks(), loadAccounts()])
+      setRows(t)
+      setAccounts(a)
+      setLoadedAt(Date.now())
+    } catch {
+      setError('Could not load the talks. Check the internet, or that this login is an admin.')
+    }
+  }
+  useEffect(() => {
+    void load()
+    const id = setInterval(() => void load(), 60000) // keep "live now" current
+    return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const now = loadedAt
+  const shown = useMemo(() => inRange(rows ?? [], range, now), [rows, range, now])
+
+  return (
+    <div className="adm">
+      <aside className="adm-side">
+        <div className="adm-brand">
+          <img src={faceOf('mahacharya')} alt="" width={34} height={34} />
+          <b>Mahacharya</b>
+          <span className="adm-brand-tag">Admin</span>
+        </div>
+        <nav>
+          {PAGES.map((p) => (
+            <button key={p.id} className={page === p.id ? 'on' : ''} onClick={() => setPage(p.id)}>
+              {p.label}
+            </button>
+          ))}
+        </nav>
+        <button className="adm-exit" onClick={onExit}>
+          ← Back to the site
+        </button>
+      </aside>
+
+      <main className="adm-main">
+        <header className="adm-top">
+          <h1>{PAGES.find((p) => p.id === page)!.label}</h1>
+          <div className="adm-tools">
+            {demo && <span className="adm-demo">Sample data</span>}
+            <Seg value={range} onChange={setRange} options={[[7, '7 days'], [30, '30 days'], [0, 'All time']]} />
+            {!demo && (
+              <button className="adm-btn" onClick={() => void load()}>
+                Refresh
+              </button>
+            )}
+          </div>
+        </header>
+        {error && <p className="adm-error">{error}</p>}
+        {!rows ? (
+          <p className="adm-muted">Loading…</p>
+        ) : (
+          <>
+            {page === 'overview' && <OverviewPage rows={shown} accounts={accounts} range={range} now={now} go={setPage} />}
+            {page === 'talks' && <TalksPage rows={shown} now={now} />}
+            {page === 'children' && <ChildrenPage rows={shown} accounts={accounts} now={now} />}
+            {page === 'voice' && <VoicePage rows={shown} range={range} now={now} />}
+            {page === 'dropoff' && <DropPage rows={shown} now={now} />}
+          </>
+        )}
+      </main>
+    </div>
+  )
+}
+
+// ---- pages ------------------------------------------------------------------------
+
+function OverviewPage({ rows, accounts, range, now, go }: { rows: Row[]; accounts: string[]; range: Range; now: number; go: (p: Page) => void }) {
+  const o = overview(rows, now)
+  const v = voice(rows, now)
+  const days = perDay(rows, range, now)
+  const att = attention(rows, accounts, now)
+  const steps = funnel(rows, now)
+  return (
+    <>
+      <div className="adm-tiles">
+        <Tile label="Children" value={n(o.children)} sub={`of ${n(accounts.length)} logins`} />
+        <Tile label="Talks started" value={n(o.talks)} sub={o.live ? `${n(o.live)} live now` : 'none live now'} />
+        <Tile label="Finished (submissions)" value={n(o.finished)} sub={`${pct(o.completion)} of talks that ended`} />
+        <Tile label="Drop-off rate" value={pct(o.dropRate)} sub={`${n(o.left)} left part-way`} warn={o.dropRate > 0.4} />
+        <Tile label="Engagement" value={dur(o.minutes)} sub={`${dur(o.minutesPerChild)} per child`} />
+        <Tile label="Talk length" value={`${one(o.avgFinishedMinutes)} min`} sub={`finished talks · all: ${one(o.avgMinutes)} min`} />
+      </div>
+
+      <Panel title="Voice">
+        <div className="adm-tiles in">
+          <Tile label="Voice turns" value={n(o.voiceTurns)} sub={`${one(o.avgVoiceTurns)} per talk`} />
+          <Tile label="Turns per talk" value={one(o.avgTurns)} sub="Acharya + child, both ways" />
+          <Tile label="Answered by voice" value={pct(v.voiceShare)} sub="the rest by tapping" />
+          <Tile label="Not understood" value={pct(v.unclearRate)} sub="of spoken answers" warn={v.unclearRate > 0.25} />
+          <Tile label="Voice cost (estimate)" value={rs(v.cost.total)} sub={`${rs(v.cost.perFinished)} per finished talk`} />
+        </div>
+        <button className="adm-link" onClick={() => go('voice')}>
+          All voice measures →
+        </button>
+      </Panel>
+
+      <div className="adm-two">
+        <Panel title="Talks per day" note="India time">
+          <Columns days={days} series={[['finished', 'Finished', C1], ['notFinished', 'Not finished', C2]]} format={n} />
+        </Panel>
+        <div className="adm-col">
+          <Panel title="How answers went">
+            <Split
+              parts={[
+                ['Right first try', o.correct, C1],
+                ['Right after a clue', o.helped, '#6fae84'],
+                ['Missed', o.wrong, C2],
+                ['Skipped', o.skipped, '#b9b2a2'],
+              ]}
+            />
+          </Panel>
+          <Panel title="Needs attention" accent>
+            <Attn label="Talks left part-way today" value={att.leftToday} />
+            <Attn label="Left before the questions began" value={att.leftAtStart} />
+            <Attn label="Talks where the child was hard to hear" value={att.hardToHear} />
+            <Attn label="Talks on the browser's voice (Sarvam down)" value={att.browserVoice} />
+            <Attn label="Logins that never started a talk" value={att.neverTalked} />
+          </Panel>
+        </div>
+      </div>
+
+      <Panel title="Where talks end" note="share of talks that reached each step">
+        <Funnel steps={steps} />
+        <button className="adm-link" onClick={() => go('dropoff')}>
+          Drop-off by subject, class and language →
+        </button>
+      </Panel>
+    </>
+  )
+}
+
+function TalksPage({ rows, now }: { rows: Row[]; now: number }) {
+  const [q, setQ] = useState('')
+  const [status, setStatus] = useState<'all' | 'finished' | 'left' | 'in_progress'>('all')
+  const list = rows.filter((r) => {
+    const s = statusOf(r, now)
+    if (status !== 'all' && s !== status) return false
+    if (!q) return true
+    const hay = `${r.username} ${SUBJECT[r.subject ?? ''] ?? ''} ${LANG[r.lang] ?? ''} ${acharyaName(r.acharya)} class ${r.grade}`.toLowerCase()
+    return hay.includes(q.toLowerCase())
+  })
+  const download = () => {
+    const blob = new Blob([toCsv(list, now)], { type: 'text/csv' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `mahacharya-talks-${new Date(now).toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+  return (
+    <Panel
+      title={`${n(list.length)} talks`}
+      actions={
+        <>
+          <input className="adm-search" placeholder="Search: child, subject, language…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Seg value={status} onChange={setStatus} options={[['all', 'All'], ['finished', 'Finished'], ['left', 'Left'], ['in_progress', 'Live']]} />
+          <button className="adm-btn" onClick={download}>
+            Export CSV
+          </button>
+        </>
+      }
+    >
+      <Table
+        head={['When (IST)', 'Child', 'Subject', 'Class', 'Language', 'Minutes', 'Voice turns', 'Answered', 'Status', 'Cost']}
+        rows={list.slice(0, 500).map((r) => {
+          const s = statusOf(r, now)
+          return [
+            when(r.started_at),
+            r.username ?? '—',
+            SUBJECT[r.subject ?? ''] ?? '—',
+            r.grade ?? '—',
+            LANG[r.lang] ?? r.lang,
+            one(r.duration_ms / 60000),
+            r.voice_turns,
+            `${r.answered}/${r.questions || 5}`,
+            <Badge key="s" status={s}>{s === 'finished' ? 'Finished' : s === 'left' ? `Left at ${STAGE_SHORT[r.stage]}` : 'Live now'}</Badge>,
+            r.voice === 'sarvam' ? rs(costOf(r).total) : 'browser',
+          ]
+        })}
+        numeric={[3, 5, 6, 7, 9]}
+      />
+      {list.length > 500 && <p className="adm-muted">Showing the newest 500. Export CSV has all {n(list.length)}.</p>}
+    </Panel>
+  )
+}
+
+function ChildrenPage({ rows, accounts, now }: { rows: Row[]; accounts: string[]; now: number }) {
+  const list = children(rows, accounts, now)
+  return (
+    <Panel title={`${n(list.length)} children`} note="one login = one child">
+      <Table
+        head={['Child', 'Talks', 'Finished', 'Minutes', 'Voice turns', 'Subjects', 'Right first try', 'Last active']}
+        rows={list.map((c) => [c.username, c.talks, c.finished, one(c.minutes), c.voiceTurns, c.subjects, c.talks ? pct(c.rightFirst) : '—', c.lastAt ? when(c.lastAt) : 'never'])}
+        numeric={[1, 2, 3, 4, 5, 6]}
+      />
+    </Panel>
+  )
+}
+
+function VoicePage({ rows, range, now }: { rows: Row[]; range: Range; now: number }) {
+  const v = voice(rows, now)
+  const days = perDay(rows, range, now)
+  return (
+    <>
+      <div className="adm-tiles">
+        <Tile label="Voice cost (estimate)" value={rs(v.cost.total)} sub={`${rs(v.cost.perTalk)} per talk on Sarvam`} />
+        <Tile label="Most expensive talk" value={rs(v.cost.max)} />
+        <Tile label="Cost per finished talk" value={rs(v.cost.perFinished)} />
+        <Tile label="Listening time" value={dur(v.listenMinutes)} sub="microphone open" />
+        <Tile label="Time per question" value={`${one(v.secondsPerAnswer)} s`} sub="asking to answer" />
+      </div>
+      <Panel title="How the child is heard">
+        <div className="adm-tiles in">
+          <Tile label="Answered by voice" value={pct(v.voiceShare)} sub="the rest tapped or typed" />
+          <Tile label="Words per answer" value={one(v.wordsPerTurn)} sub="spoken answers" />
+          <Tile label="Not understood" value={pct(v.unclearRate)} sub="of spoken answers" warn={v.unclearRate > 0.25} />
+          <Tile label="Nothing heard" value={pct(v.silenceRate)} sub="of listening turns" warn={v.silenceRate > 0.25} />
+          <Tile label="'Say it again'" value={one(v.repeatsPerTalk)} sub="per talk" />
+        </div>
+      </Panel>
+      <Panel title="How the Acharya speaks">
+        <div className="adm-tiles in">
+          <Tile label="Sarvam voice" value={pct(v.sarvamShare)} sub="of talks; the rest on the browser's voice" />
+          <Tile label="Lines worded by the model" value={pct(v.modelShare)} sub="the rest were the written line" />
+          <Tile label="On a phone" value={pct(v.phoneShare)} sub="of talks" />
+        </div>
+      </Panel>
+      <div className="adm-two">
+        <Panel title="Voice cost per day" note="estimate, ₹">
+          <Columns days={days} series={[['cost', 'Cost', C1]]} format={(x) => rs(x)} axis={(x) => `₹${n(x)}`} />
+        </Panel>
+        <Panel title="Where the cost goes">
+          <Split
+            parts={[
+              ['Acharya speaking (TTS)', v.cost.tts, C1],
+              ['Listening (STT)', v.cost.stt, C2],
+              ['Worded lines (chat)', v.cost.chat, '#6a5bc4'],
+            ]}
+            format={rs}
+          />
+          <p className="adm-note">
+            Estimates at Sarvam's pay-as-you-go prices: speech ₹{PRICE.ttsPer1kChars} per 1,000 characters, listening ₹{PRICE.sttPerMinute} per minute, chat ₹{PRICE.chatInPerM} / ₹{PRICE.chatOutPerM} per
+            million tokens in / out (about {CHAT_TOKENS.in} + {CHAT_TOKENS.out} per line). Repeated lines are cached, so the real bill is lower; listening counts the time the microphone was open.
+          </p>
+        </Panel>
+      </div>
+    </>
+  )
+}
+
+function DropPage({ rows, now }: { rows: Row[]; now: number }) {
+  const steps = funnel(rows, now)
+  const worst = [...steps].sort((a, b) => b.leftHere - a.leftHere)[0]
+  return (
+    <>
+      <Panel title="Where talks end" note="'Tell me more' talks are left out: they start at the questions">
+        <Funnel steps={steps} />
+        {worst && worst.leftHere > 0 && (
+          <p className="adm-note">
+            Most children who leave do it at <b>{STAGE_LABEL[worst.stage].toLowerCase()}</b> ({n(worst.leftHere)} talks).
+          </p>
+        )}
+      </Panel>
+      <div className="adm-three">
+        <GroupPanel title="By subject" groups={groupBy(rows, (r) => r.subject, now)} name={(k) => (k === 'gk' ? 'GK' : SUBJECT[k] ?? 'Not chosen')} />
+        <GroupPanel title="By class" groups={groupBy(rows, (r) => r.grade, now)} name={(k) => (k === '—' ? 'Not chosen' : `Class ${k}`)} />
+        <GroupPanel title="By language" groups={groupBy(rows, (r) => r.lang, now)} name={(k) => LANG[k] ?? k} />
+      </div>
+    </>
+  )
+}
+
+function GroupPanel({ title, groups, name }: { title: string; groups: ReturnType<typeof groupBy>; name: (k: string) => string }) {
+  return (
+    <Panel title={title}>
+      <Table
+        head={['', 'Talks', 'Finish', 'Min', 'Right 1st']}
+        rows={groups.map((g) => [name(g.key), g.talks, pct(g.completion), one(g.avgMinutes), pct(g.rightFirst)])}
+        numeric={[1, 2, 3, 4]}
+      />
+    </Panel>
+  )
+}
+
+// ---- pieces -----------------------------------------------------------------------
+
+function Tile({ label, value, sub, warn }: { label: string; value: string; sub?: string; warn?: boolean }) {
+  return (
+    <div className={`adm-tile${warn ? ' warn' : ''}`}>
+      <div className="lbl">{label}</div>
+      <div className="val">{value}</div>
+      {sub && <div className="sub">{sub}</div>}
+    </div>
+  )
+}
+
+function Panel({ title, note, actions, accent, children }: { title: string; note?: string; actions?: ReactNode; accent?: boolean; children: ReactNode }) {
+  return (
+    <section className={`adm-panel${accent ? ' accent' : ''}`}>
+      <div className="adm-panel-head">
+        <h2>{title}</h2>
+        {note && <span className="adm-muted">{note}</span>}
+        {actions && <div className="adm-actions">{actions}</div>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Seg<T extends string | number>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: [T, string][] }) {
+  return (
+    <div className="adm-seg" role="group">
+      {options.map(([v, l]) => (
+        <button key={String(v)} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>
+          {l}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Badge({ status, children }: { status: string; children: ReactNode }) {
+  return <span className={`adm-badge ${status}`}>{children}</span>
+}
+
+function Attn({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="adm-attn">
+      <span>{label}</span>
+      <b className={value ? '' : 'zero'}>{n(value)}</b>
+    </div>
+  )
+}
+
+function Table({ head, rows, numeric = [] }: { head: string[]; rows: ReactNode[][]; numeric?: number[] }) {
+  if (!rows.length) return <p className="adm-muted">Nothing here yet.</p>
+  return (
+    <div className="adm-table-wrap">
+      <table className="adm-table">
+        <thead>
+          <tr>
+            {head.map((h, i) => (
+              <th key={i} className={numeric.includes(i) ? 'num' : ''}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              {r.map((c, j) => (
+                <td key={j} className={numeric.includes(j) ? 'num' : ''}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** A bar that adds up to 100%: the parts side by side, with their numbers below. */
+function Split({ parts, format = n }: { parts: [string, number, string][]; format?: (x: number) => string }) {
+  const total = parts.reduce((a, p) => a + p[1], 0)
+  return (
+    <div className="adm-split">
+      <div className="bar">
+        {parts.map(([l, v, c]) =>
+          v > 0 ? <span key={l} style={{ flexGrow: v, background: c }} title={`${l}: ${format(v)} (${pct(v / total)})`} /> : null,
+        )}
+        {!total && <span className="empty" />}
+      </div>
+      <ul>
+        {parts.map(([l, v, c]) => (
+          <li key={l}>
+            <i style={{ background: c }} />
+            <span>{l}</span>
+            <b>{format(v)}</b>
+            <em>{total ? pct(v / total) : '—'}</em>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** The steps of a talk as bars: how many reached each one, and how many stopped there. */
+function Funnel({ steps }: { steps: ReturnType<typeof funnel> }) {
+  const [hover, setHover] = useState<Stage | null>(null)
+  const max = Math.max(1, ...steps.map((s) => s.reached))
+  return (
+    <div className="adm-funnel">
+      {steps.map((s) => (
+        <div key={s.stage} className="row" onMouseEnter={() => setHover(s.stage)} onMouseLeave={() => setHover(null)}>
+          <span className="name">{STAGE_LABEL[s.stage]}</span>
+          <span className="track">
+            <span className="fill" style={{ width: `${(s.reached / max) * 100}%`, background: C1 }} />
+            <span className="val">{pct(s.share)}</span>
+            {hover === s.stage && (
+              <span className="adm-tip">
+                {n(s.reached)} talks reached {STAGE_LABEL[s.stage].toLowerCase()}
+                {s.leftHere ? ` · ${n(s.leftHere)} left here` : ''}
+              </span>
+            )}
+          </span>
+          <span className="left">{s.leftHere ? `${n(s.leftHere)} left` : ''}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Columns per day, stacked when there are two series; hover for the day's numbers; a table view. */
+function Columns({ days, series, format, axis = format }: { days: Day[]; series: [keyof Day, string, string][]; format: (x: number) => string; axis?: (x: number) => string }) {
+  const [hover, setHover] = useState<number | null>(null)
+  const [table, setTable] = useState(false)
+  const total = (d: Day) => series.reduce((a, [k]) => a + (d[k] as number), 0)
+  const max = Math.max(...days.map(total), 0)
+  const top = max > 0 ? niceTop(max) : 1
+  const W = 640
+  const H = 200
+  const pad = { l: 36, b: 22, t: 8 }
+  const band = (W - pad.l) / days.length
+  const bar = Math.min(24, band - 2)
+  const y = (v: number) => H - pad.b - (v / top) * (H - pad.b - pad.t)
+  const label = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return (
+    <div className="adm-chart">
+      <div className="adm-chart-tools">
+        {series.length > 1 && (
+          <span className="adm-legend">
+            {series.map(([k, l, c]) => (
+              <span key={String(k)}>
+                <i style={{ background: c }} />
+                {l}
+              </span>
+            ))}
+          </span>
+        )}
+        <Seg value={table ? 'table' : 'chart'} onChange={(v) => setTable(v === 'table')} options={[['chart', 'Chart'], ['table', 'Table']]} />
+      </div>
+      {table ? (
+        <Table head={['Day', ...series.map((s) => s[1])]} rows={[...days].reverse().map((d) => [label(d.day), ...series.map(([k]) => format(d[k] as number))])} numeric={series.map((_, i) => i + 1)} />
+      ) : (
+        <div className="adm-svg-wrap">
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Columns per day">
+            {[0, 0.5, 1].map((f) => (
+              <g key={f}>
+                <line x1={pad.l} x2={W} y1={y(top * f)} y2={y(top * f)} className="grid" />
+                <text x={pad.l - 6} y={y(top * f) + 4} className="tick" textAnchor="end">
+                  {axis(top * f)}
+                </text>
+              </g>
+            ))}
+            {days.map((d, i) => {
+              const x = pad.l + i * band + (band - bar) / 2
+              let base = 0
+              const segs = series.map(([k, , c], j) => {
+                const v = d[k] as number
+                const y0 = y(base)
+                base += v
+                const y1 = y(base)
+                const h = Math.max(0, y0 - y1 - (j > 0 && v > 0 ? 2 : 0)) // 2px surface gap between stacked parts
+                const topSeg = series.slice(j + 1).every(([kk]) => !(d[kk] as number))
+                return v > 0 ? <path key={String(k)} d={roundedTop(x, y1, bar, h, topSeg ? Math.min(4, h) : 0)} fill={c} /> : null
+              })
+              return (
+                <g key={d.day} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+                  <rect x={pad.l + i * band} y={pad.t} width={band} height={H - pad.b - pad.t} fill="transparent" />
+                  {segs}
+                  {(i === 0 || i === days.length - 1 || (days.length <= 10 && i % 2 === 0)) && (
+                    <text x={x + bar / 2} y={H - 6} className="tick" textAnchor={i === 0 ? 'start' : i === days.length - 1 ? 'end' : 'middle'}>
+                      {label(d.day)}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+          </svg>
+          {hover !== null && (
+            <div className="adm-tip float" style={{ left: `${((pad.l + hover * band + band / 2) / W) * 100}%` }}>
+              <b>{label(days[hover].day)}</b>
+              {series.map(([k, l]) => (
+                <span key={String(k)}>
+                  {l}: {format(days[hover][k] as number)}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A column with 4px rounded top corners, square at the baseline. */
+function roundedTop(x: number, y: number, w: number, h: number, r: number) {
+  if (h <= 0) return ''
+  return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`
+}
+
+/** A round number just above `max` for the axis (1, 2, 5 × 10ⁿ). */
+function niceTop(max: number) {
+  const p = Math.pow(10, Math.floor(Math.log10(max)))
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= max) return m * p
+  return 10 * p
+}
+

@@ -39,6 +39,7 @@ export function Home({
   hasVoice,
   note,
   onSignOut,
+  onAdmin,
 }: {
   lang: Lang
   onStart: (l: Lang) => void
@@ -46,6 +47,8 @@ export function Home({
   note: string | null
   /** Only when sign-in is on: the parents' sheet then has a Sign out button. */
   onSignOut?: () => void
+  /** Only for admins: opens the admin panel. */
+  onAdmin?: () => void
 }) {
   const t = UI_TEXT[lang]
   const [turn, setTurn] = useState(() => LANGS.indexOf(lang))
@@ -253,6 +256,11 @@ export function Home({
             <button className="ghost-btn forget" onClick={() => (forgetAll(), setForgot(true))} disabled={forgot}>
               {forgot ? t.forgotten : t.forget}
             </button>
+            {onAdmin && (
+              <button className="ghost-btn forget" onClick={onAdmin}>
+                Admin panel
+              </button>
+            )}
             {onSignOut && (
               <button className="ghost-btn forget" onClick={onSignOut}>
                 {t.signOut}
