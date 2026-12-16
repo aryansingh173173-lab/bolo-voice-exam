@@ -1,4 +1,4 @@
-import { STAGES, type Stage, type TalkRow } from '../lib/telemetry'
+import { STAGES, type AcharyaShare, type Stage, type TalkRow } from '../lib/telemetry'
 
 /**
  * Everything the admin panel shows, worked out from the talk rows (public.talks).
@@ -24,6 +24,17 @@ export const PRICE = {
 export const CHAT_TOKENS = { in: 700, out: 80 }
 export const chatCallCost = (CHAT_TOKENS.in * PRICE.chatInPerM + CHAT_TOKENS.out * PRICE.chatOutPerM) / 1e6
 
+/**
+ * The questions of a talk. `answered` in the table counts every question the child got
+ * through, skips and time-ups too; "answered" here means the child gave an answer.
+ */
+export const answeredOf = (r: Pick<TalkRow, 'correct' | 'helped' | 'wrong'>) => r.correct + r.helped + r.wrong
+export const rightOf = (r: Pick<TalkRow, 'correct' | 'helped'>) => r.correct + r.helped
+/** Questions the child never got to (the talk or test ended first). */
+export const notReachedOf = (r: Pick<TalkRow, 'questions' | 'answered'>) => Math.max(0, r.questions - r.answered)
+/** A test (all subjects, timed), not a talk on one subject. */
+export const isTest = (r: Pick<TalkRow, 'subject'>) => r.subject === 'test'
+
 /** What a talk is now: a stale "in progress" counts as left. */
 export function statusOf(r: Row, now = Date.now()): TalkRow['status'] {
   if (r.status === 'in_progress' && now - Date.parse(r.updated_at) > STALE_MS) return 'left'
@@ -37,6 +48,70 @@ export function costOf(r: Pick<TalkRow, 'voice' | 'acharya_chars' | 'listen_ms' 
   const stt = (r.listen_ms / 60000) * PRICE.sttPerMinute
   const chat = r.chat_asked * chatCallCost
   return { tts, stt, chat, total: tts + stt + chat }
+}
+
+/** The Acharyas, in the order the panel lists them. */
+export const ACHARYA_IDS = ['mahacharya', 'tapan', 'dev', 'meera', 'ananya'] as const
+export type AcharyaKey = (typeof ACHARYA_IDS)[number]
+
+/** One Acharya's share of a talk's cost (their voice, the listening while they were on screen, their worded lines). */
+export function shareCost(voice: TalkRow['voice'], a: AcharyaShare) {
+  if (voice !== 'sarvam') return { tts: 0, stt: 0, chat: 0, total: 0 }
+  const tts = (a.chars / 1000) * PRICE.ttsPer1kChars
+  const stt = (a.listen_ms / 60000) * PRICE.sttPerMinute
+  const chat = a.chat_asked * chatCallCost
+  return { tts, stt, chat, total: tts + stt + chat }
+}
+
+export interface AcharyaCost {
+  id: AcharyaKey
+  /** Talks they spoke in. */
+  talks: number
+  lines: number
+  chars: number
+  listenMs: number
+  chatAsked: number
+  tts: number
+  stt: number
+  chat: number
+  total: number
+  /** Their share of the cost of the talks that were split. */
+  share: number
+}
+
+/**
+ * Voice cost per Acharya, most first. Talks saved before 16 Dec 2026 have no split (only
+ * whole-talk totals): they are counted apart in `unsplit`, never guessed.
+ */
+export function acharyaCosts(rows: Row[]): { list: AcharyaCost[]; unsplit: { talks: number; total: number } } {
+  const m = new Map<AcharyaKey, AcharyaCost>(ACHARYA_IDS.map((id) => [id, { id, talks: 0, lines: 0, chars: 0, listenMs: 0, chatAsked: 0, tts: 0, stt: 0, chat: 0, total: 0, share: 0 }]))
+  const unsplit = { talks: 0, total: 0 }
+  for (const r of rows) {
+    if (!r.by_acharya) {
+      unsplit.talks++
+      unsplit.total += costOf(r).total
+      continue
+    }
+    for (const [id, a] of Object.entries(r.by_acharya)) {
+      const c = m.get(id as AcharyaKey)
+      if (!c || !a) continue
+      const k = shareCost(r.voice, a)
+      c.talks++
+      c.lines += a.lines
+      c.chars += a.chars
+      c.listenMs += a.listen_ms
+      c.chatAsked += a.chat_asked
+      c.tts += k.tts
+      c.stt += k.stt
+      c.chat += k.chat
+      c.total += k.total
+    }
+  }
+  const list = [...m.values()]
+  const all = sum(list.map((c) => c.total))
+  for (const c of list) c.share = ratio(c.total, all)
+  list.sort((a, b) => b.total - a.total || b.chars - a.chars)
+  return { list, unsplit }
 }
 
 export type Range = 7 | 30 | 0 // days; 0 = all time
@@ -69,6 +144,7 @@ export interface Overview {
   acharyaLines: number
   avgTurns: number
   avgVoiceTurns: number
+  /** Questions the child gave an answer to (not skips or time-ups). */
   answered: number
   correct: number
   helped: number
@@ -102,7 +178,7 @@ export function overview(rows: Row[], now = Date.now()): Overview {
     acharyaLines: sum(rows.map((r) => r.acharya_lines)),
     avgTurns: ratio(sum(rows.map((r) => r.child_turns + r.acharya_lines)), rows.length),
     avgVoiceTurns: ratio(sum(rows.map((r) => r.voice_turns)), rows.length),
-    answered: sum(rows.map((r) => r.answered)),
+    answered: sum(rows.map(answeredOf)),
     correct: sum(rows.map((r) => r.correct)),
     helped: sum(rows.map((r) => r.helped)),
     wrong: sum(rows.map((r) => r.wrong)),
@@ -282,13 +358,26 @@ export function attention(rows: Row[], accounts: string[] = [], now = Date.now()
 
 /** The talks as CSV (numbers only, as stored). */
 export function toCsv(rows: Row[], now = Date.now()): string {
-  const cols = ['started_at', 'username', 'status', 'stage', 'lang', 'grade', 'subject', 'acharya', 'voice', 'input', 'device', 'duration_ms', 'answered', 'correct', 'helped', 'wrong', 'skipped', 'voice_turns', 'tap_turns', 'acharya_lines', 'silences', 'unclear', 'repeats', 'listen_ms', 'child_words', 'chat_asked', 'chat_used', 'cost_inr'] as const
+  const cols = ['started_at', 'username', 'status', 'stage', 'lang', 'grade', 'subject', 'paper', 'acharya', 'voice', 'input', 'device', 'duration_ms', 'questions', 'answered', 'correct', 'helped', 'wrong', 'skipped', 'timed_out', 'not_reached', 'voice_turns', 'tap_turns', 'acharya_lines', 'silences', 'unclear', 'repeats', 'listen_ms', 'child_words', 'chat_asked', 'chat_used', 'cost_inr'] as const
+  const perAcharya = ACHARYA_IDS.map((id) => `cost_${id}_inr`)
   const cell = (v: unknown) => {
     const s = v === null || v === undefined ? '' : String(v)
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
+  const value = (r: Row, c: (typeof cols)[number]) =>
+    c === 'status' ? statusOf(r, now)
+    : c === 'cost_inr' ? costOf(r).total.toFixed(2)
+    : c === 'answered' ? answeredOf(r) // answers given (skips and time-ups not counted)
+    : c === 'not_reached' ? notReachedOf(r)
+    : r[c as keyof Row]
   const lines = rows.map((r) =>
-    cols.map((c) => (c === 'status' ? statusOf(r, now) : c === 'cost_inr' ? costOf(r).total.toFixed(2) : r[c as keyof Row])).map(cell).join(','),
+    [
+      ...cols.map((c) => value(r, c)),
+      // Blank when the talk was saved before the split was recorded.
+      ...ACHARYA_IDS.map((id) => (r.by_acharya ? (r.by_acharya[id] ? shareCost(r.voice, r.by_acharya[id]).total.toFixed(2) : '0.00') : '')),
+    ]
+      .map(cell)
+      .join(','),
   )
-  return [cols.join(','), ...lines].join('\n')
+  return [[...cols, ...perAcharya].join(','), ...lines].join('\n')
 }

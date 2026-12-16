@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { attention, children, costOf, funnel, groupBy, overview, perDay, statusOf, toCsv, voice, chatCallCost, type Row } from '../src/admin/metrics'
+import { acharyaCosts, answeredOf, attention, children, costOf, funnel, groupBy, notReachedOf, overview, perDay, rightOf, shareCost, statusOf, toCsv, voice, chatCallCost, PRICE, type Row } from '../src/admin/metrics'
 
 const NOW = Date.parse('2026-12-11T12:00:00Z')
 const ago = (min: number) => new Date(NOW - min * 60000).toISOString()
@@ -77,3 +77,48 @@ describe('admin numbers', () => {
     expect(csv[1]).toContain('"a,b"')
   })
 })
+
+describe('answers and cost per Acharya (16 Dec 2026)', () => {
+  // A test where the child skipped 11 of 15: 15 questions got through, only 4 answered.
+  const skipper = () => row({ subject: 'test', acharya: 'mahacharya', questions: 15, answered: 15, correct: 2, helped: 0, wrong: 2, skipped: 11, timed_out: 0 })
+
+  it('skips and time-ups are not answers', () => {
+    const r = skipper()
+    expect(answeredOf(r)).toBe(4)
+    expect(rightOf(r)).toBe(2)
+    expect(notReachedOf(r)).toBe(0)
+    expect(notReachedOf(row({ questions: 15, answered: 6 }))).toBe(9)
+    expect(overview([r, row({})], NOW).answered).toBe(4 + 5)
+    const csv = toCsv([r], NOW).split('\n')
+    const head = csv[0].split(',')
+    const cells = csv[1].split(',')
+    expect(cells[head.indexOf('answered')]).toBe('4')
+    expect(cells[head.indexOf('skipped')]).toBe('11')
+  })
+
+  it("splits the cost by Acharya: each one's voice, listening and worded lines", () => {
+    const a = { lines: 10, chars: 1000, listen_ms: 60000, chat_asked: 2, chat_used: 2 }
+    expect(shareCost('sarvam', a).total).toBeCloseTo(PRICE.ttsPer1kChars + PRICE.sttPerMinute + 2 * chatCallCost)
+    expect(shareCost('browser', a).total).toBe(0)
+    const rows = [
+      row({ by_acharya: { mahacharya: { ...a, chars: 500 }, tapan: { ...a, chars: 3000 } } }),
+      row({ by_acharya: { mahacharya: { ...a, chars: 500 }, dev: a } }),
+      row({ by_acharya: null }), // saved before the split
+    ]
+    const { list, unsplit } = acharyaCosts(rows)
+    expect(list.map((c) => c.id)).toEqual(['tapan', 'mahacharya', 'dev', 'meera', 'ananya'])
+    const at = (id: string) => list.find((c) => c.id === id)!
+    expect(at('mahacharya')).toMatchObject({ talks: 2, chars: 1000, lines: 20 })
+    expect(at('tapan').total).toBeCloseTo(3 * PRICE.ttsPer1kChars + PRICE.sttPerMinute + 2 * chatCallCost)
+    expect(at('meera')).toMatchObject({ talks: 0, total: 0 })
+    expect(list.reduce((x, c) => x + c.share, 0)).toBeCloseTo(1)
+    // Older talks are counted apart, never guessed.
+    expect(unsplit).toEqual({ talks: 1, total: costOf(rows[2]).total })
+    const csv = toCsv(rows, NOW).split('\n')
+    const head = csv[0].split(',')
+    expect(csv[1].split(',')[head.indexOf('cost_tapan_inr')]).toBe(shareCost('sarvam', { ...a, chars: 3000 }).total.toFixed(2))
+    expect(csv[1].split(',')[head.indexOf('cost_meera_inr')]).toBe('0.00')
+    expect(csv[3].split(',')[head.indexOf('cost_tapan_inr')]).toBe('')
+  })
+})
+

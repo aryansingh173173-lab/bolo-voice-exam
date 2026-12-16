@@ -24,6 +24,11 @@ create table if not exists public.talks (
   chat_asked int not null default 0, chat_used int not null default 0,
   answer_ms_total int not null default 0
 );
+-- Added 16 Dec 2026: a test's paper, its time-ups, and each Acharya's share of the talk
+-- ({"tapan": {"lines", "chars", "listen_ms", "chat_asked", "chat_used"}, …}) for cost per Acharya.
+alter table public.talks add column if not exists paper int;
+alter table public.talks add column if not exists timed_out int not null default 0;
+alter table public.talks add column if not exists by_acharya jsonb;
 create index if not exists talks_started_at on public.talks (started_at desc);
 create index if not exists talks_user_id on public.talks (user_id);
 alter table public.talks enable row level security;

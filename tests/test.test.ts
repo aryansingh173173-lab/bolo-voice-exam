@@ -5,7 +5,7 @@ import { PAPER_SUBJECTS, makePaper, nextPaper } from '../src/content/quiz'
 import physics from '../src/content/physics'
 import { ExamRunner, type RunnerState, type VoiceIn, type VoiceOut } from '../src/lib/runner'
 import { scoreTest } from '../src/lib/evaluate'
-import { stageOf } from '../src/lib/telemetry'
+import { rowOf, stageOf } from '../src/lib/telemetry'
 import type { AcharyaId } from '../src/content/acharyas'
 
 /**
@@ -138,6 +138,23 @@ describe('a test', () => {
     expect(s.closing).toBe("That's the end of your test. You got 1 of 3 right. Here is how you did.")
     expect(said.at(-1)).toEqual({ text: s.closing, who: 'mahacharya' })
     expect(s.results.every((r) => typeof r.answerMs === 'number' && r.answerMs >= 0)).toBe(true)
+  }, 20000)
+
+  it("counts each Acharya's lines and characters, for the admin panel's cost per Acharya", async () => {
+    const { runner, said, done } = rig([LIGHT, SUM, OCEAN], ['class four', 'stone', '39', "I don't know"])
+    runner.start()
+    await done()
+    const st = runner.getStats()
+    const charsOf = (who: string) => said.filter((x) => (x.who ?? 'mahacharya') === who).reduce((a, x) => a + x.text.length, 0)
+    expect(Object.keys(st.by).sort()).toEqual(['dev', 'mahacharya', 'tapan'])
+    for (const who of ['dev', 'mahacharya', 'tapan'] as const) expect(st.by[who]!.chars, who).toBe(charsOf(who))
+    expect(Object.values(st.by).reduce((a, v) => a + v!.chars, 0)).toBe(st.acharyaChars)
+    expect(Object.values(st.by).reduce((a, v) => a + v!.lines, 0)).toBe(st.acharyaLines)
+    expect(Object.values(st.by).reduce((a, v) => a + v!.listenMs, 0)).toBe(st.listenMs)
+    // Saved with the talk: the split, the paper, and the time-ups.
+    const row = rowOf(runner, { id: 'x', startedAt: Date.now() - 1000, stage: 'done', voice: 'sarvam', more: false, device: 'phone' }, 'finished')
+    expect(row).toMatchObject({ subject: 'test', paper: 7, timed_out: 0, questions: 3, answered: 3, correct: 1, wrong: 1, skipped: 1 })
+    expect(row.by_acharya!.tapan.chars).toBe(charsOf('tapan'))
   }, 20000)
 
   it('an answer it did not understand: "say it again" once (not a clue), then it counts', async () => {

@@ -1,5 +1,5 @@
 import { rest } from '../lib/auth'
-import { STAGES } from '../lib/telemetry'
+import { STAGES, type AcharyaShare } from '../lib/telemetry'
 import type { Row } from './metrics'
 
 /** All talks an admin can see (row-level security: admins see everyone's), newest first. */
@@ -27,8 +27,77 @@ export function sampleTalks(now = Date.now()): Row[] {
   const subjects = ['gk', 'maths', 'physics', 'chemistry', 'biology'] as const
   const teacher = { gk: 'mahacharya', maths: 'tapan', physics: 'dev', chemistry: 'meera', biology: 'ananya' } as const
   const rows: Row[] = []
+  /** Mahacharya Ji's part (hello, class, subject), and the rest for whoever asked the questions. */
+  const split = (chars: number, listen: number, chat: number, lines: number, who: string[], test: boolean) => {
+    const out: Record<string, AcharyaShare> = {}
+    const head = !who.length ? 1 : test ? 0.22 : 0.14 // his share: the greeting, the class and subject, a test's brief and end
+    const parts = who.length
+    const add = (id: string, f: number) => {
+      const a = (out[id] ??= { lines: 0, chars: 0, listen_ms: 0, chat_asked: 0, chat_used: 0 })
+      a.lines += Math.round(lines * f)
+      a.chars += Math.round(chars * f)
+      a.listen_ms += Math.round(listen * f)
+      a.chat_asked += Math.round(chat * f)
+      a.chat_used += Math.round(chat * f * 0.85)
+    }
+    add('mahacharya', head)
+    for (const id of who) add(id, (1 - head) / parts)
+    return out
+  }
   for (let i = 0; i < 140; i++) {
     const start = now - Math.floor(rnd() * 30 * 86400000)
+    // Some are tests (all five subjects, 15 questions); older ones have no per-Acharya split.
+    if (rnd() < 0.18) {
+      const finished = rnd() < 0.75
+      const reached = finished ? 15 : 1 + Math.floor(rnd() * 13)
+      const correct = Math.round(reached * (0.35 + rnd() * 0.55))
+      const timedOut = Math.round(rnd() * 2)
+      const skipped = Math.min(reached - correct, timedOut + (rnd() < 0.4 ? 1 : 0))
+      const chars = 900 + reached * 160
+      const listen = reached * Math.round(6000 + rnd() * 9000)
+      const dur = (2 + reached * 0.45) * 60000
+      rows.push({
+        id: `sample-t${i}`,
+        username: `user${String(1 + Math.floor(rnd() * 9)).padStart(2, '0')}`,
+        started_at: new Date(start).toISOString(),
+        updated_at: new Date(start + dur).toISOString(),
+        ended_at: new Date(start + dur).toISOString(),
+        status: finished ? 'finished' : 'left',
+        stage: finished ? 'done' : (`q${Math.min(5, Math.max(1, Math.ceil((reached / 15) * 5)))}` as Row['stage']),
+        lang: pick(['en', 'en', 'hi', 'hi', 'bn']),
+        grade: 2 + Math.floor(rnd() * 5),
+        subject: 'test',
+        acharya: 'mahacharya',
+        more: false,
+        voice: 'sarvam',
+        input: 'voice',
+        device: rnd() < 0.7 ? 'phone' : 'desktop',
+        questions: 15,
+        answered: reached,
+        correct,
+        helped: 0,
+        wrong: reached - correct - skipped,
+        skipped,
+        duration_ms: Math.round(dur),
+        acharya_lines: 4 + reached * 2,
+        acharya_chars: chars,
+        child_turns: reached + 1,
+        voice_turns: reached + 1,
+        tap_turns: 0,
+        silences: Math.round(rnd() * 3),
+        unclear: Math.round(rnd() * 2),
+        repeats: Math.round(rnd() * 2),
+        listen_ms: listen,
+        child_words: reached * 2,
+        chat_asked: 0,
+        chat_used: 0,
+        answer_ms_total: listen,
+        paper: 1 + Math.floor(rnd() * 20),
+        timed_out: timedOut,
+        by_acharya: split(chars, listen, 0, 4 + reached * 2, ['tapan', 'dev', 'meera', 'ananya', 'mahacharya'], true),
+      })
+      continue
+    }
     const subject = pick(subjects)
     const finished = rnd() < 0.68
     const stage = finished ? 'done' : pick(STAGES.slice(0, 9))
@@ -78,6 +147,13 @@ export function sampleTalks(now = Date.now()): Row[] {
       chat_asked: answered * 2 + 2,
       chat_used: Math.round((answered * 2 + 2) * (0.7 + rnd() * 0.3)),
       answer_ms_total: answered * Math.round(9000 + rnd() * 14000),
+      paper: null,
+      timed_out: 0,
+      // Talks from before 16 Dec 2026 have no split.
+      by_acharya:
+        now - start > 20 * 86400000
+          ? null
+          : split((4 + answered * 4) * 95, tap ? 0 : turns * 6500, answered * 2 + 2, 4 + answered * 4, STAGES.indexOf(stage) >= 3 ? [teacher[subject]] : [], false),
     })
   }
   return rows.sort((a, b) => b.started_at.localeCompare(a.started_at))

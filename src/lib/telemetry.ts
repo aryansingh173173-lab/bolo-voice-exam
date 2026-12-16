@@ -65,6 +65,21 @@ export interface TalkRow {
   chat_asked: number
   chat_used: number
   answer_ms_total: number
+  /** A test's paper number (null for a talk). Missing on rows saved before 16 Dec 2026. */
+  paper?: number | null
+  /** Test questions whose time ran out (counted in `skipped` too). */
+  timed_out?: number
+  /** Each Acharya's share of the talk: lines, characters, listening and chat (for cost per Acharya). Missing on older rows. */
+  by_acharya?: Record<string, AcharyaShare> | null
+}
+
+/** One Acharya's part of one talk, as stored in `talks.by_acharya`. */
+export interface AcharyaShare {
+  lines: number
+  chars: number
+  listen_ms: number
+  chat_asked: number
+  chat_used: number
 }
 
 const uuid = () =>
@@ -113,7 +128,22 @@ export function rowOf(r: ExamRunner, base: { id: string; startedAt: number; stag
     chat_used: st.chatUsed,
     // A test counts the child's own answering time; a talk, the whole of each question.
     answer_ms_total: results.reduce((a, x) => a + (x.answerMs ?? x.ms ?? 0), 0),
+    paper: s.paper,
+    timed_out: results.filter((x) => x.timedOut).length,
+    by_acharya: Object.fromEntries(
+      Object.entries(st.by).map(([who, v]) => [who, { lines: v!.lines, chars: v!.chars, listen_ms: v!.listenMs, chat_asked: v!.chatAsked, chat_used: v!.chatUsed }]),
+    ),
   }
+}
+
+/** Columns added on 16 Dec 2026 (supabase/admin.sql): left out if this project's table doesn't have them yet. */
+const NEWER = ['paper', 'timed_out', 'by_acharya'] as const
+let olderTable = false
+const forTable = (row: TalkRow) => {
+  if (!olderTable) return row
+  const copy: Record<string, unknown> = { ...row }
+  for (const k of NEWER) delete copy[k]
+  return copy
 }
 
 /**
@@ -141,14 +171,28 @@ export function track(r: ExamRunner, o: { voice: TalkRow['voice']; more: boolean
 
   const send = (status: TalkRow['status'], keepalive = false) => {
     const row = rowOf(r, base, status)
-    const go = (t: string | null) =>
+    const post = (t: string | null) =>
       rest('talks?on_conflict=id', {
         method: 'POST',
         token: t ?? undefined,
         headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: JSON.stringify(row),
+        body: JSON.stringify(forTable(row)),
         keepalive,
-      }).catch(() => undefined)
+      })
+    const go = (t: string | null) =>
+      post(t)
+        .then(async (res) => {
+          // The table hasn't got the newer columns: save without them (once noticed, from then on).
+          if (res.status === 400 && !olderTable) {
+            // PostgREST: "Could not find the 'by_acharya' column of 'talks' in the schema cache"
+            const why = await res.text().catch(() => '')
+            if (NEWER.some((k) => why.includes(`'${k}'`))) {
+              olderTable = true
+              await post(t)
+            }
+          }
+        })
+        .catch(() => undefined)
     // On leaving the page there is no time to refresh a token: use the one we have.
     if (keepalive) void go(token)
     else void accessToken().then((t) => go((token = t)))

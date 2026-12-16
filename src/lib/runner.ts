@@ -191,6 +191,20 @@ export interface TalkStats {
   /** Lines asked of the chat model, and how many it worded (the rest were the written line). */
   chatAsked: number
   chatUsed: number
+  /**
+   * The same, per Acharya (who was speaking, or on screen while the child answered), so the
+   * admin panel can say which Acharya's voice costs what. Only those who took part.
+   */
+  by: Partial<Record<AcharyaId, AcharyaStats>>
+}
+
+/** One Acharya's share of a talk (TalkStats.by). */
+export interface AcharyaStats {
+  lines: number
+  chars: number
+  listenMs: number
+  chatAsked: number
+  chatUsed: number
 }
 
 /** Things the child said, for the goodbye: at most this many, this long. */
@@ -221,7 +235,7 @@ export class ExamRunner {
   /** What the child told the Acharya in their own words (warm-up and follow-ups). */
   private notes: string[] = []
   private warmWords: string[] = []
-  private stats: TalkStats = { acharyaLines: 0, acharyaChars: 0, voiceTurns: 0, tapTurns: 0, childWords: 0, silences: 0, unclear: 0, repeats: 0, listenMs: 0, chatAsked: 0, chatUsed: 0 }
+  private stats: TalkStats = { acharyaLines: 0, acharyaChars: 0, voiceTurns: 0, tapTurns: 0, childWords: 0, silences: 0, unclear: 0, repeats: 0, listenMs: 0, chatAsked: 0, chatUsed: 0, by: {} }
   /** The test question whose time is on the clock (asking it again after a microphone error keeps its time). */
   private clockFor = -1
 
@@ -277,7 +291,15 @@ export class ExamRunner {
   getState = () => this.state
 
   /** The talk so far in numbers (a copy). */
-  getStats = (): TalkStats => ({ ...this.stats })
+  getStats = (): TalkStats => ({
+    ...this.stats,
+    by: Object.fromEntries(Object.entries(this.stats.by).map(([k, v]) => [k, { ...v }])) as TalkStats['by'],
+  })
+
+  /** This Acharya's numbers in this talk (made on first use). */
+  private mine(who: AcharyaId): AcharyaStats {
+    return (this.stats.by[who] ??= { lines: 0, chars: 0, listenMs: 0, chatAsked: 0, chatUsed: 0 })
+  }
 
   private set(patch: Partial<RunnerState>) {
     this.state = { ...this.state, ...patch }
@@ -426,6 +448,9 @@ export class ExamRunner {
     this.turn('acharya', text)
     this.stats.acharyaLines++
     this.stats.acharyaChars += text.length
+    const me = this.mine(this.state.who)
+    me.lines++
+    me.chars += text.length
     await this.o.speaker.speak(text, this.o.lang, this.state.who)
     this.check(gen)
   }
@@ -451,9 +476,14 @@ export class ExamRunner {
     const ctl = new AbortController()
     this.asking.add(ctl)
     this.stats.chatAsked++
+    const me = this.mine(who)
+    me.chatAsked++
     return chat({ ...req, lang, who, grade, subject }, ctl.signal)
       .then((line) => {
-        if (line) this.stats.chatUsed++
+        if (line) {
+          this.stats.chatUsed++
+          me.chatUsed++
+        }
         return line || fallback
       })
       .catch(() => fallback)
@@ -940,6 +970,7 @@ export class ExamRunner {
     }
     const from = performance.now()
     const heardBy = !this.state.tapMode
+    const onStage = this.state.who
     // The Acharya's last line stays on screen while the child answers it.
     this.set({ phase: 'listening', interim: '' })
     sfx.listen()
@@ -973,7 +1004,11 @@ export class ExamRunner {
           })
       }, 280)
     }).then((x) => {
-      if (heardBy) this.stats.listenMs += Math.round(performance.now() - from)
+      if (heardBy) {
+        const ms = Math.round(performance.now() - from)
+        this.stats.listenMs += ms
+        this.mine(onStage).listenMs += ms
+      }
       this.tally(x)
       this.check(gen)
       return x

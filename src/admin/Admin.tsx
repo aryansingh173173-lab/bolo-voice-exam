@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
 import { ACHARYA, faceOf, type AcharyaId } from '../content/acharyas'
 import type { Stage } from '../lib/telemetry'
 import { loadAccounts, loadTalks, sampleTalks } from './data'
 import {
-  attention, children, costOf, funnel, groupBy, inRange, overview, perDay, statusOf, toCsv, voice, PRICE, CHAT_TOKENS,
+  acharyaCosts, answeredOf, attention, children, costOf, funnel, groupBy, inRange, isTest, notReachedOf, overview, perDay, rightOf, shareCost, statusOf, toCsv, voice,
+  ACHARYA_IDS, PRICE, CHAT_TOKENS,
   type Day, type Range, type Row,
 } from './metrics'
 import './admin.css'
@@ -46,6 +47,15 @@ const rs = (x: number) => `₹${x < 100 ? x.toFixed(2) : n(x)}`
 const when = (iso: string) =>
   iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'
 const acharyaName = (id: string) => ACHARYA[id as AcharyaId]?.name.en ?? id
+/** A test shows as "Test · Paper 7"; a talk, as its subject. */
+const whatOf = (r: Row) => (isTest(r) ? (r.paper ? `Test · Paper ${r.paper}` : 'Test (all subjects)') : (SUBJECT[r.subject ?? ''] ?? '—'))
+/** "Left at Q2" for a talk; "Left after 4/15" for a test (its questions aren't the funnel's five). */
+const leftAt = (r: Row) => (isTest(r) && r.questions ? `Left after ${r.answered}/${r.questions}` : `Left at ${STAGE_SHORT[r.stage]}`)
+/** 3:07 (minutes and seconds). */
+const mmss = (ms: number) => {
+  const sec = Math.round(ms / 1000)
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+}
 
 export default function Admin({ demo, onExit }: { demo: boolean; onExit: () => void }) {
   const [page, setPage] = useState<Page>('overview')
@@ -159,6 +169,13 @@ function OverviewPage({ rows, accounts, range, now, go }: { rows: Row[]; account
         </button>
       </Panel>
 
+      <Panel title="Voice cost by Acharya" note="estimate, most first">
+        <AcharyaBars rows={rows} />
+        <button className="adm-link" onClick={() => go('voice')}>
+          Each Acharya's lines, characters, listening and worded lines →
+        </button>
+      </Panel>
+
       <div className="adm-two">
         <Panel title="Talks per day" note="India time">
           <Columns days={days} series={[['finished', 'Finished', C1], ['notFinished', 'Not finished', C2]]} format={n} />
@@ -196,12 +213,13 @@ function OverviewPage({ rows, accounts, range, now, go }: { rows: Row[]; account
 
 function TalksPage({ rows, now }: { rows: Row[]; now: number }) {
   const [q, setQ] = useState('')
+  const [open, setOpen] = useState<Row | null>(null)
   const [status, setStatus] = useState<'all' | 'finished' | 'left' | 'in_progress'>('all')
   const list = rows.filter((r) => {
     const s = statusOf(r, now)
     if (status !== 'all' && s !== status) return false
     if (!q) return true
-    const hay = `${r.username} ${SUBJECT[r.subject ?? ''] ?? ''} ${LANG[r.lang] ?? ''} ${acharyaName(r.acharya)} class ${r.grade}`.toLowerCase()
+    const hay = `${r.username} ${whatOf(r)} ${LANG[r.lang] ?? ''} ${acharyaName(r.acharya)} class ${r.grade}`.toLowerCase()
     return hay.includes(q.toLowerCase())
   })
   const download = () => {
@@ -212,9 +230,21 @@ function TalksPage({ rows, now }: { rows: Row[]; now: number }) {
     a.click()
     URL.revokeObjectURL(a.href)
   }
+  const o = overview(list, now)
+  const shown = list.slice(0, 500)
   return (
+    <>
+    <div className="adm-tiles">
+      <Tile label="Talks" value={n(o.talks)} sub={`${n(o.finished)} finished · ${n(o.left)} left`} />
+      <Tile label="Questions answered" value={n(o.answered)} sub={`of ${n(sum(list.map((r) => r.questions)))} questions in these talks`} />
+      <Tile label="Right" value={n(o.correct + o.helped)} sub={`${n(o.correct)} first try · ${n(o.helped)} after a clue`} />
+      <Tile label="Wrong" value={n(o.wrong)} />
+      <Tile label="Skipped" value={n(o.skipped)} sub={timeUps(list) ? `${n(timeUps(list))} of them time up` : 'or "I don\'t know"'} />
+      <Tile label="Voice cost (estimate)" value={rs(o.cost)} />
+    </div>
     <Panel
       title={`${n(list.length)} talks`}
+      note="click a talk for its overview"
       actions={
         <>
           <input className="adm-search" placeholder="Search: child, subject, language…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -226,26 +256,161 @@ function TalksPage({ rows, now }: { rows: Row[]; now: number }) {
       }
     >
       <Table
-        head={['When (IST)', 'Child', 'Subject', 'Class', 'Language', 'Minutes', 'Voice turns', 'Answered', 'Status', 'Cost']}
-        rows={list.slice(0, 500).map((r) => {
+        head={['When (IST)', 'Child', 'What', 'Class', 'Language', 'Minutes', 'Voice turns', 'Answered', 'Right', 'Skipped', 'Status', 'Cost']}
+        rows={shown.map((r) => {
           const s = statusOf(r, now)
           return [
             when(r.started_at),
             r.username ?? '—',
-            SUBJECT[r.subject ?? ''] ?? '—',
+            whatOf(r),
             r.grade ?? '—',
             LANG[r.lang] ?? r.lang,
             one(r.duration_ms / 60000),
             r.voice_turns,
-            `${r.answered}/${r.questions || 5}`,
-            <Badge key="s" status={s}>{s === 'finished' ? 'Finished' : s === 'left' ? `Left at ${STAGE_SHORT[r.stage]}` : 'Live now'}</Badge>,
+            `${answeredOf(r)}/${r.questions || 5}`,
+            rightOf(r),
+            r.skipped,
+            <Badge key="s" status={s}>{s === 'finished' ? 'Finished' : s === 'left' ? leftAt(r) : 'Live now'}</Badge>,
             r.voice === 'sarvam' ? rs(costOf(r).total) : 'browser',
           ]
         })}
-        numeric={[3, 5, 6, 7, 9]}
+        numeric={[3, 5, 6, 7, 8, 9, 11]}
+        onRow={(i) => setOpen(shown[i])}
       />
       {list.length > 500 && <p className="adm-muted">Showing the newest 500. Export CSV has all {n(list.length)}.</p>}
     </Panel>
+    {open && <TalkView r={open} now={now} onClose={() => setOpen(null)} />}
+    </>
+  )
+}
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+const timeUps = (rows: Row[]) => sum(rows.map((r) => r.timed_out ?? 0))
+
+/** One talk, opened from the Talks table: everything that was counted, and what it cost, per Acharya. */
+function TalkView({ r, now, onClose }: { r: Row; now: number; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const s = statusOf(r, now)
+  const c = costOf(r)
+  const test = isTest(r)
+  const tu = r.timed_out ?? 0
+  const split = r.by_acharya
+    ? ACHARYA_IDS.filter((id) => r.by_acharya![id])
+        .map((id) => ({ id, a: r.by_acharya![id], cost: shareCost(r.voice, r.by_acharya![id]) }))
+        .sort((x, y) => y.cost.total - x.cost.total || y.a.chars - x.a.chars)
+    : null
+  return (
+    <div className="adm-drawer-wrap" onClick={onClose}>
+      <aside className="adm-drawer" role="dialog" aria-modal="true" aria-label="Talk overview" onClick={(e) => e.stopPropagation()}>
+        <header className="adm-drawer-head">
+          <div>
+            <h2>
+              {r.username ?? '—'} · {when(r.started_at)}
+            </h2>
+            <p className="adm-muted">
+              {whatOf(r)} · {r.grade ? `Class ${r.grade}` : 'class not chosen'} · {LANG[r.lang] ?? r.lang} · {r.device} · {r.input === 'tap' ? 'tapped answers' : 'spoken answers'} ·{' '}
+              {r.voice === 'sarvam' ? "Sarvam's voice" : "the browser's voice"}
+            </p>
+          </div>
+          <Badge status={s}>{s === 'finished' ? 'Finished' : s === 'left' ? leftAt(r) : 'Live now'}</Badge>
+          <button className="adm-btn" onClick={onClose} aria-label="Close">
+            Close
+          </button>
+        </header>
+
+        <h3>{test ? 'Score' : 'Questions'}</h3>
+        <div className="adm-tiles in">
+          {test && <Tile label="Score" value={`${n(r.correct)}/${n(r.questions)}`} sub={r.questions ? pct(r.correct / r.questions) : undefined} />}
+          <Tile label="Answered" value={`${n(answeredOf(r))}/${n(r.questions)}`} sub="answers given" />
+          <Tile label="Right" value={n(rightOf(r))} sub={test ? 'no clues in a test' : `${n(r.correct)} first try · ${n(r.helped)} after a clue`} />
+          <Tile label="Wrong" value={n(r.wrong)} />
+          <Tile label="Skipped" value={n(r.skipped)} sub={tu ? `${n(tu)} of them time up` : 'skip or "I don\'t know"'} />
+          <Tile label="Not reached" value={n(notReachedOf(r))} sub={s === 'finished' ? undefined : 'the talk ended first'} />
+        </div>
+
+        <h3>Time</h3>
+        <div className="adm-tiles in">
+          <Tile label="Length" value={mmss(r.duration_ms)} sub="start to end" />
+          <Tile label={test ? 'Answering time' : 'Time on questions'} value={mmss(r.answer_ms_total)} sub={test ? "the child's clock" : 'asking to answer'} />
+          <Tile label="Per question" value={r.answered ? `${one(r.answer_ms_total / r.answered / 1000)} s` : '—'} />
+          <Tile label="Listening" value={mmss(r.listen_ms)} sub="microphone open" />
+        </div>
+
+        <h3>Voice</h3>
+        <div className="adm-tiles in">
+          <Tile label="Voice turns" value={n(r.voice_turns)} sub={`${n(r.tap_turns)} tapped or typed`} />
+          <Tile label="Words spoken" value={n(r.child_words)} sub={r.voice_turns ? `${one(r.child_words / r.voice_turns)} per turn` : undefined} />
+          <Tile label="Nothing heard" value={n(r.silences)} />
+          <Tile label="Not understood" value={n(r.unclear)} />
+          <Tile label="'Say it again'" value={n(r.repeats)} />
+          <Tile label="Acharya lines" value={n(r.acharya_lines)} sub={`${n(r.acharya_chars)} characters`} />
+          <Tile label="Worded by the model" value={`${n(r.chat_used)}/${n(r.chat_asked)}`} sub="lines asked" />
+        </div>
+
+        <h3>Voice cost (estimate)</h3>
+        <div className="adm-tiles in">
+          <Tile label="Total" value={rs(c.total)} sub={r.voice === 'sarvam' ? undefined : "browser's voice: free"} />
+          <Tile label="Speaking (TTS)" value={rs(c.tts)} />
+          <Tile label="Listening (STT)" value={rs(c.stt)} />
+          <Tile label="Worded lines (chat)" value={rs(c.chat)} />
+        </div>
+        {split ? (
+          <Table
+            head={['Acharya', 'Lines', 'Characters', 'Listening', 'Worded', 'Cost', 'Share']}
+            rows={split.map(({ id, a, cost }) => [
+              <span key="a" className="adm-who">
+                <img src={faceOf(id)} alt="" width={22} height={22} />
+                {acharyaName(id)}
+              </span>,
+              n(a.lines),
+              n(a.chars),
+              mmss(a.listen_ms),
+              `${n(a.chat_used)}/${n(a.chat_asked)}`,
+              rs(cost.total),
+              c.total ? pct(cost.total / c.total) : '—',
+            ])}
+            numeric={[1, 2, 3, 4, 5, 6]}
+          />
+        ) : (
+          <p className="adm-note">This talk was saved before each Acharya's share was recorded (16 Dec 2026), so its cost can't be split.</p>
+        )}
+      </aside>
+    </div>
+  )
+}
+
+/** Each Acharya's voice cost as ranked bars: who costs most and least. */
+function AcharyaBars({ rows }: { rows: Row[] }) {
+  const { list, unsplit } = acharyaCosts(rows)
+  const max = Math.max(...list.map((c) => c.total), 0)
+  const any = max > 0
+  return (
+    <div className="adm-abars">
+      {list.map((c, i) => (
+        <div key={c.id} className="row">
+          <span className="who">
+            <img src={faceOf(c.id)} alt="" width={26} height={26} />
+            {acharyaName(c.id)}
+            {any && i === 0 && <em className="tag most">most</em>}
+            {any && i === list.length - 1 && <em className="tag least">least</em>}
+          </span>
+          <span className="track">
+            <span className="fill" style={{ width: `${any ? (c.total / max) * 100 : 0}%`, background: C1 }} />
+          </span>
+          <b>{rs(c.total)}</b>
+          <span className="adm-muted">{any ? pct(c.share) : '—'}</span>
+        </div>
+      ))}
+      {unsplit.talks > 0 && (
+        <p className="adm-note">
+          {n(unsplit.talks)} older {unsplit.talks === 1 ? 'talk' : 'talks'} ({rs(unsplit.total)}) {unsplit.talks === 1 ? 'was' : 'were'} saved before each Acharya's share was recorded (16 Dec 2026) and {unsplit.talks === 1 ? 'is' : 'are'} not in these bars.
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -309,7 +474,40 @@ function VoicePage({ rows, range, now }: { rows: Row[]; range: Range; now: numbe
           </p>
         </Panel>
       </div>
+      <Panel title="Cost by Acharya" note="estimate, most first">
+        <AcharyaBars rows={rows} />
+        <AcharyaTable rows={rows} />
+        <p className="adm-note">
+          Each Acharya is charged for their own voice (what they said), the listening while they were on screen waiting for the child, and the lines the model worded for them. Mahacharya Ji also greets every child, asks the class and
+          subject, and opens and closes each test. Talks on the browser's own voice (when Sarvam wasn't available) count in the lines, characters and listening, but cost nothing.
+        </p>
+      </Panel>
     </>
+  )
+}
+
+function AcharyaTable({ rows }: { rows: Row[] }) {
+  const { list } = acharyaCosts(rows)
+  return (
+    <Table
+      head={['Acharya', 'Talks', 'Lines', 'Characters', 'Listening time', 'Worded lines', 'Speaking ₹', 'Listening ₹', 'Worded ₹', 'Total ₹']}
+      rows={list.map((c) => [
+        <span key="a" className="adm-who">
+          <img src={faceOf(c.id)} alt="" width={22} height={22} />
+          {acharyaName(c.id)}
+        </span>,
+        n(c.talks),
+        n(c.lines),
+        n(c.chars),
+        dur(c.listenMs / 60000),
+        n(c.chatAsked),
+        rs(c.tts),
+        rs(c.stt),
+        rs(c.chat),
+        rs(c.total),
+      ])}
+      numeric={[1, 2, 3, 4, 5, 6, 7, 8, 9]}
+    />
   )
 }
 
@@ -397,7 +595,7 @@ function Attn({ label, value }: { label: string; value: number }) {
   )
 }
 
-function Table({ head, rows, numeric = [] }: { head: string[]; rows: ReactNode[][]; numeric?: number[] }) {
+function Table({ head, rows, numeric = [], onRow }: { head: string[]; rows: ReactNode[][]; numeric?: number[]; onRow?: (i: number) => void }) {
   if (!rows.length) return <p className="adm-muted">Nothing here yet.</p>
   return (
     <div className="adm-table-wrap">
@@ -413,7 +611,12 @@ function Table({ head, rows, numeric = [] }: { head: string[]; rows: ReactNode[]
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i}>
+            <tr
+              key={i}
+              {...(onRow
+                ? { className: 'click', tabIndex: 0, onClick: () => onRow(i), onKeyDown: (e: KeyEvent) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onRow(i)) }
+                : {})}
+            >
               {r.map((c, j) => (
                 <td key={j} className={numeric.includes(j) ? 'num' : ''}>
                   {c}
