@@ -7,8 +7,10 @@ import { num } from '../lib/i18n'
  * than a quiz needs; a quiz draws distinct ones.
  */
 
-const r = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1))
-const pickOne = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)]
+/** Where the numbers come from: Math.random, or a test paper's own seeded generator (content/quiz.ts). */
+let rand: () => number = Math.random
+const r = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1))
+const pickOne = <T,>(xs: T[]) => xs[Math.floor(rand() * xs.length)]
 const B = (n: number) => num(n, 'bn')
 const t = (en: string, hi: string, bn: string): Tri => ({ en, hi, bn })
 
@@ -576,7 +578,7 @@ const GENERATORS: Record<Grade, Gen[]> = {
     },
     () => {
       const prime = pickOne([13, 17, 19, 23, 29, 31])
-      const others = [15, 21, 27, 33, 35, 39, 49, 51].sort(() => Math.random() - 0.5).slice(0, 2)
+      const others = [15, 21, 27, 33, 35, 39, 49, 51].sort(() => rand() - 0.5).slice(0, 2)
       return {
         id: `maths-${++seq}`,
         kind: 'mcq',
@@ -614,9 +616,15 @@ const GENERATORS: Record<Grade, Gen[]> = {
   ],
 }
 
-export function mathsQuestions(grade: Grade, count: number): Question[] {
-  const gens = [...GENERATORS[grade]].sort(() => Math.random() - 0.5)
-  const out: Question[] = []
-  for (let i = 0; i < count; i++) out.push(gens[i % gens.length]())
-  return out
+/** `rng` makes the numbers repeatable (a test paper is the same every time it is sat). */
+export function mathsQuestions(grade: Grade, count: number, rng: () => number = Math.random): Question[] {
+  rand = rng
+  try {
+    const gens = [...GENERATORS[grade]].sort(() => rand() - 0.5)
+    const out: Question[] = []
+    for (let i = 0; i < count; i++) out.push(gens[i % gens.length]())
+    return out
+  } finally {
+    rand = Math.random
+  }
 }

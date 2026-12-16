@@ -42,6 +42,10 @@ export const sfx = {
     tone(392, 0, 0.18, 0.05, 'sine')
     tone(330, 0.12, 0.28, 0.05, 'sine')
   },
+  /** An answer is in (a test): the same for right and wrong. */
+  noted() {
+    tone(698, 0, 0.16, 0.05, 'sine')
+  },
   done() {
     ;[523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.3, 0.05, 'triangle'))
   },

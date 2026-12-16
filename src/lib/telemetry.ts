@@ -12,11 +12,17 @@ import { authReady, rest, accessToken } from './auth'
 export const STAGES = ['hello', 'class', 'subject', 'warmup', 'q1', 'q2', 'q3', 'q4', 'q5', 'closing', 'done'] as const
 export type Stage = (typeof STAGES)[number]
 
-export function stageOf(s: RunnerState): Stage {
+/**
+ * A test (subject `test`) has no subject step or warm-up: its brief counts as the warm-up,
+ * and its questions as the funnel's five steps in fifths (Q1 = the first fifth of the paper).
+ */
+export function stageOf(s: RunnerState, total = 5): Stage {
   if (s.phase === 'done') return s.closing ? 'done' : 'closing'
   if (s.step === 'grade') return 'class'
   if (s.step === 'subject') return 'subject'
+  if (s.question && s.paper !== null) return `q${Math.min(5, Math.max(1, Math.ceil(((s.index + 1) / Math.max(1, total)) * 5)))}` as Stage
   if (s.question) return `q${Math.min(5, s.index + 1)}` as Stage
+  if (s.paper !== null) return 'warmup'
   if (s.grade !== null && s.subject !== null) return 'warmup'
   if (s.grade !== null) return 'subject'
   return 'hello'
@@ -80,7 +86,7 @@ export function rowOf(r: ExamRunner, base: { id: string; startedAt: number; stag
     stage: base.stage,
     lang: r.lang,
     grade: s.grade,
-    subject: s.subject,
+    subject: r.testing ? 'test' : s.subject,
     acharya: s.who,
     more: base.more,
     voice: base.voice,
@@ -105,7 +111,8 @@ export function rowOf(r: ExamRunner, base: { id: string; startedAt: number; stag
     child_words: st.childWords,
     chat_asked: st.chatAsked,
     chat_used: st.chatUsed,
-    answer_ms_total: results.reduce((a, x) => a + (x.ms || 0), 0),
+    // A test counts the child's own answering time; a talk, the whole of each question.
+    answer_ms_total: results.reduce((a, x) => a + (x.answerMs ?? x.ms ?? 0), 0),
   }
 }
 
@@ -151,7 +158,7 @@ export function track(r: ExamRunner, o: { voice: TalkRow['voice']; more: boolean
   const onChange = () => {
     if (stopped) return
     const s = r.getState()
-    base.stage = further(base.stage, stageOf(s))
+    base.stage = further(base.stage, stageOf(s, r.total))
     if (s.phase === 'done' && s.closing && !done) {
       done = true
       base.stage = 'done'

@@ -22,6 +22,9 @@ export const Repeat = ({ size }: P) => (
 export const Skip = ({ size }: P) => (
   <svg {...s(size)}><path d="m6 6 7 6-7 6z" fill="currentColor" /><path d="M17 6v12" /></svg>
 )
+export const Timer = ({ size }: P) => (
+  <svg {...s(size)}><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6" /></svg>
+)
 export const Close = ({ size }: P) => (
   <svg {...s(size, 2.6)}><path d="M6 6l12 12M18 6 6 18" /></svg>
 )

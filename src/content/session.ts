@@ -8,6 +8,23 @@ import type { SubjectId } from './types'
 
 export const QUIZ_LENGTH = 5
 
+/**
+ * The test (Aryan, 16 Dec 2026: "one big test… 20 varieties… a random sequence… timed…
+ * evaluation at the end… no hint"). One test per class with all five subjects mixed, in a
+ * random order. Each class has `papers` fixed papers; a sitting gets one of them at random.
+ * The clock runs only while it is the child's turn to answer (not while an Acharya speaks,
+ * so a slow network or a long question costs the child nothing).
+ */
+export const TEST = {
+  /** Questions per subject in a paper (five subjects: 15 questions). */
+  perSubject: 3,
+  /** Different papers per class. */
+  papers: 20,
+  /** Answering time for one question, and for the whole test. */
+  answerSeconds: 40,
+  minutes: 6,
+}
+
 export interface SubjectMeta {
   id: SubjectId
   /** This subject's colour. */

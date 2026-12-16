@@ -1,4 +1,4 @@
-import type { Lang, Question, QuestionResult, SubjectId, Grade, Verdict } from '../content/types'
+import type { Lang, Paper, Question, QuestionResult, SubjectId, Grade, Verdict } from '../content/types'
 import { GRADES } from '../content/types'
 import { evaluate, detectCommand, type Command, type Evaluation } from '../voice/match'
 import { finalNumber } from '../voice/numbers'
@@ -27,6 +27,12 @@ import { ACHARYA, teacherOf, type AcharyaId } from '../content/acharyas'
  * miss: the answer and why, then the same follow-up. At the end there is no score: a
  * closing turn (one thing the child got right, one thing to come back to, "shall we talk
  * more?") and a record of what the child said, kept in this browser for next time.
+ *
+ * The test (`o.test`) is the other way round: Mahacharya Ji asks the class, then a paper
+ * of all five subjects mixed, each question asked by its own subject's Acharya. No clue,
+ * no follow-up, no "right" or "wrong" until the end; the child's clock runs only while it
+ * is their turn to answer. At the end, Mahacharya Ji says how many were right and the
+ * evaluation is on screen (screens/Evaluation.tsx).
  */
 
 export type Phase = 'ready' | 'intro' | 'speaking' | 'thinking' | 'listening' | 'feedback' | 'paused' | 'done' | 'error'
@@ -82,6 +88,28 @@ export interface RunnerState {
   last: TalkRecord | null
   /** Questions carried over from last time, asked first. */
   carried: string[]
+  /** The test only: its paper number, the child's clock, and whether the time ran out. */
+  paper: number | null
+  clock: TestClock | null
+  outOfTime: boolean
+}
+
+/** The child's clock in a test. It runs only while it is their turn to answer. */
+export interface TestClock {
+  /** Answering time left, ms, for the whole test and for this question, as of `since` (or now, when stopped). */
+  total: number
+  question: number
+  /** performance.now() when it started running; null while it is stopped (an Acharya is talking). */
+  since: number | null
+}
+
+/** The test's settings (content/session.ts TEST). */
+export interface TestOptions {
+  /** The paper for a class (may load the questions first). */
+  paper: (grade: Grade) => Paper | Promise<Paper>
+  /** Answering time for one question and for the whole test, ms. */
+  questionMs: number
+  totalMs: number
 }
 
 type Input =
@@ -90,6 +118,8 @@ type Input =
   | { kind: 'tap'; index: number }
   | { kind: 'text'; text: string }
   | { kind: 'cmd'; cmd: Command }
+  /** The child's time ran out (a test). */
+  | { kind: 'timeout' }
 
 class Cancelled extends Error {}
 
@@ -127,8 +157,10 @@ export interface RunnerOptions {
   subject?: SubjectId
   /** "Tell me more": the same Acharya carries straight on. */
   more?: boolean
-  /** Makes the questions once the class and subject are known (questions to come back to first). May load them first. */
-  build: (subject: SubjectId, grade: Grade) => Question[] | Promise<Question[]>
+  /** Makes the questions once the class and subject are known (questions to come back to first). May load them first. Not used in a test. */
+  build?: (subject: SubjectId, grade: Grade) => Question[] | Promise<Question[]>
+  /** A timed test of all subjects mixed, instead of a talk on one subject. */
+  test?: TestOptions
   /** Rewords some of the Acharya's lines (Sarvam's chat model). Without it, every line is the written one. */
   chat?: Chat
   /** Keeps the record for next time (default: this browser's localStorage). */
@@ -179,7 +211,7 @@ export class ExamRunner {
   private pending: ((i: Input) => void) | null = null
   private speaking = false
   private wordAt = 0
-  private soundAt = 0
+  private soundAt = -Infinity
   private turnN = 0
   private unsubSpeaker: () => void
   /** Set once the child leaves the quiz: nothing may speak or listen after this. */
@@ -190,6 +222,8 @@ export class ExamRunner {
   private notes: string[] = []
   private warmWords: string[] = []
   private stats: TalkStats = { acharyaLines: 0, acharyaChars: 0, voiceTurns: 0, tapTurns: 0, childWords: 0, silences: 0, unclear: 0, repeats: 0, listenMs: 0, chatAsked: 0, chatUsed: 0 }
+  /** The test question whose time is on the clock (asking it again after a microphone error keeps its time). */
+  private clockFor = -1
 
   constructor(private o: RunnerOptions) {
     this.state = {
@@ -199,6 +233,7 @@ export class ExamRunner {
       step: null, grade: o.grade ?? null, subject: o.subject ?? null,
       who: o.subject ? teacherOf(o.subject).id : 'mahacharya',
       last: null, carried: [],
+      paper: null, clock: null, outOfTime: false,
     }
     // "Tell me more" or "Another subject": the child has already been greeted.
     this.greeted = o.grade !== undefined
@@ -215,6 +250,21 @@ export class ExamRunner {
   /** Number of questions (0 until the class and subject are chosen). */
   get total() {
     return this.questions.length
+  }
+
+  /** The questions, in order (a test's paper, for the evaluation). */
+  get paperQuestions(): Question[] {
+    return this.questions
+  }
+
+  /** A timed test of all subjects (not a talk on one). */
+  get testing() {
+    return !!this.o.test
+  }
+
+  /** The test's full answering times, ms (for the clock on screen). */
+  get times(): { total: number; question: number } | null {
+    return this.o.test ? { total: this.o.test.totalMs, question: this.o.test.questionMs } : null
   }
 
   subscribe = (fn: () => void) => {
@@ -331,7 +381,8 @@ export class ExamRunner {
     if (p === 'paused') return this.resume()
     if (p === 'error') return this.state.error === 'unsupported' ? this.useTaps() : this.resume()
     if (p === 'listening') {
-      if (this.state.interim) this.listener.finish()
+      // In a test the clock can't be stopped: the button only ends the child's turn.
+      if (this.state.interim || (this.o.test && !this.state.step)) this.listener.finish()
       else this.pause()
       return
     }
@@ -431,16 +482,17 @@ export class ExamRunner {
     try {
       if (!this.greeted) {
         this.set({ phase: 'intro' })
-        await this.say(AGENT.hello[lang], gen)
+        await this.say((this.o.test ? AGENT.testHello : AGENT.hello)[lang], gen)
         this.greeted = true
       }
       if (this.state.grade === null) await this.choose('grade', gen)
+      if (this.o.test) return await this.runTest(gen)
       if (this.state.subject === null) await this.choose('subject', gen)
       const grade = this.state.grade!
       const subject = this.state.subject!
       if (!this.questions.length) {
         const slot = this.o.keep === false ? null : recall(subject, grade)
-        const built = await this.o.build(subject, grade)
+        const built = await this.o.build!(subject, grade)
         this.check(gen)
         this.questions = built
         const back = new Set((slot?.last.comeBack ?? []).map((q) => q.prompt.en))
@@ -640,7 +692,7 @@ export class ExamRunner {
         answerHints(q, lang),
       )
       let ev: Evaluation
-      if (input.kind === 'none') {
+      if (input.kind === 'none' || input.kind === 'timeout') {
         silent++
         if (silent >= 3) {
           this.record(q, 'skipped', null, '', t0)
@@ -853,11 +905,18 @@ export class ExamRunner {
     return ''
   }
 
-  private record(q: Question, verdict: Verdict, picked: number | null, heard: string, t0: number) {
+  private record(q: Question, verdict: Verdict, picked: number | null, heard: string, t0: number, timedOut = false) {
     const results = [...this.state.results]
     // The child's own words; a touched choice is its text.
     const said = heard || (q.kind === 'mcq' && picked !== null ? q.choices[picked].text[this.o.lang] : '')
-    results[this.state.index] = { question: q, verdict, picked, heard: said, ms: Math.round(performance.now() - t0) }
+    const r: QuestionResult = { question: q, verdict, picked, heard: said, ms: Math.round(performance.now() - t0) }
+    // A test also keeps how long the child took to answer (their clock), and whether it ran out.
+    const { clock } = this.state
+    if (this.o.test && clock) {
+      r.answerMs = Math.round(this.o.test.questionMs - clock.question)
+      if (timedOut) r.timedOut = true
+    }
+    results[this.state.index] = r
     this.set({ results })
   }
 
@@ -867,7 +926,7 @@ export class ExamRunner {
       this.stats.voiceTurns++
       this.stats.childWords += (x.heard.alternatives[0] ?? '').trim().split(/\s+/).filter(Boolean).length
     } else if (x.kind === 'tap' || x.kind === 'text') this.stats.tapTurns++
-    else if (x.kind === 'none') this.stats.silences++
+    else if (x.kind === 'none' || x.kind === 'timeout') this.stats.silences++
     else if (x.cmd === 'repeat') this.stats.repeats++
   }
 
@@ -972,6 +1031,174 @@ export class ExamRunner {
         items: results.map((r) => ({ id: r.question.id, topic: this.topicOf(r.question), verdict: r.verdict, said: r.heard, follow: r.follow, reply: r.reply })),
       })
     }
+    await this.say(close, gen)
+  }
+
+  // ---- the test -------------------------------------------------------------
+
+  /**
+   * The test, once the class is known: the paper, Mahacharya Ji's brief, each question
+   * asked by its own subject's Acharya, and the end. The test ends early when the child's
+   * whole answering time is used up; the questions not reached stay unanswered.
+   */
+  private async runTest(gen: number) {
+    const { lang } = this.o
+    const test = this.o.test!
+    if (!this.questions.length) {
+      const paper = await test.paper(this.state.grade!)
+      this.check(gen)
+      this.questions = paper.questions
+      this.set({ paper: paper.no, clock: { total: test.totalMs, question: test.questionMs, since: null } })
+    }
+    if (!this.briefed) {
+      this.set({ phase: 'intro', step: null, who: 'mahacharya' })
+      await this.say(AGENT.testBrief(lang, num(this.total, lang)), gen)
+      this.briefed = true
+    }
+    for (let i = 0; i < this.total; i++) {
+      if (this.state.results[i]) continue
+      if (this.state.clock!.total <= 0) break
+      await this.askTest(i, gen)
+    }
+    await this.finishTest(gen)
+  }
+
+  /**
+   * One test question: asked by its subject's Acharya, then the child answers on their
+   * clock. No clue and no verdict: the answer is noted and the next question comes.
+   * "Say it again" once if the answer wasn't understood (that is not a clue); the
+   * question again on "repeat"; skip and "I don't know" move on.
+   */
+  private async askTest(i: number, gen: number) {
+    const q = this.questions[i]
+    const { lang } = this.o
+    const who = teacherOf(q.subject ?? 'gk').id
+    this.queued = null
+    if (this.clockFor !== i) {
+      this.clockFor = i
+      this.set({ clock: { ...this.state.clock!, question: this.o.test!.questionMs, since: null } })
+    }
+    const turnOver = who !== this.state.who
+    this.set({ index: i, question: q, subject: q.subject ?? null, who, heard: '', interim: '', picked: null, verdict: null, settled: false, clued: false, tried: [], mood: null, phase: 'speaking' })
+    if (turnOver) {
+      await sleep(450) // the scene turns to this question's Acharya
+      this.check(gen)
+    }
+    const t0 = performance.now()
+    await this.say(this.questionSpeech(q, i), gen)
+    let unclear = 0
+    let nudged = false
+    for (;;) {
+      const input = await this.timed(() =>
+        this.listenOrTap(
+          (t) => {
+            const ev = evaluate(q, [t], lang)
+            return ev.type === 'answer' && (q.kind !== 'number' || ev.correct)
+          },
+          gen,
+          answerHints(q, lang),
+        ),
+      )
+      if (input.kind === 'timeout') {
+        this.record(q, 'skipped', null, '', t0, true)
+        this.set({ settled: true, phase: 'feedback' })
+        // When the whole test's time is up, Mahacharya Ji says so at the end.
+        if (this.state.clock!.total > 0) await this.say(AGENT.timeUpQ[lang], gen)
+        return
+      }
+      if (input.kind === 'none') {
+        if (!nudged) {
+          nudged = true
+          this.set({ phase: 'speaking' })
+          await this.say(AGENT.noHear[lang][0], gen)
+        }
+        continue
+      }
+      let ev: Evaluation
+      if (input.kind === 'tap') {
+        const said = q.kind === 'mcq' ? q.choices[input.index].text[lang] : ''
+        this.turn('child', said)
+        ev = { type: 'answer', correct: input.index === (q as { answer: number }).answer, picked: input.index, said }
+      } else if (input.kind === 'cmd') {
+        ev = { type: 'command', command: input.cmd, said: '' }
+      } else {
+        const heard = input.kind === 'speech' ? input.heard.alternatives : [input.text]
+        ev = evaluate(q, heard, lang)
+        this.childSaid(ev.said)
+      }
+      if (ev.type === 'unclear') this.stats.unclear++
+      if (ev.type === 'command' && ev.command === 'repeat') {
+        if (input.kind !== 'cmd') this.stats.repeats++ // the button was counted in tally()
+        this.set({ phase: 'speaking', heard: '' })
+        await this.say(this.questionSpeech(q, i), gen)
+        continue
+      }
+      if (ev.type === 'unclear' && unclear++ < 1) {
+        this.set({ phase: 'speaking' })
+        await this.say(q.kind === 'number' ? AGENT.sayNumber[lang] : AGENT.sayAgain(lang, this.fem), gen)
+        continue
+      }
+      const picked = ev.type === 'answer' ? ev.picked : null
+      const skipped = ev.type === 'command' // skip or "I don't know"
+      const verdict: Verdict = ev.type === 'answer' && ev.correct ? 'correct' : skipped ? 'skipped' : 'wrong'
+      this.record(q, verdict, picked, ev.said, t0)
+      // Noted, never marked: no sound or face that says right or wrong.
+      this.set({ picked, settled: true, phase: 'feedback', mood: null })
+      sfx.noted()
+      await this.say(skipped ? AGENT.moveOn[lang] : AGENT.neutral(lang, this.fem), gen)
+      await sleep(250)
+      this.check(gen)
+      return
+    }
+  }
+
+  /**
+   * Listen on the child's clock: it runs from the chime until the answer is in, and the
+   * turn ends when this question's time or the whole test's runs out. If the child is
+   * mid-word at that moment, what they have said so far is taken.
+   */
+  private async timed(listen: () => Promise<Input>): Promise<Input> {
+    const c = this.state.clock!
+    const left = Math.min(c.total, c.question)
+    if (left <= 0) return { kind: 'timeout' }
+    const since = performance.now()
+    const turn = listen() // the child's turn starts here (the phase is now "listening")
+    this.set({ clock: { ...c, since } })
+    let late: ReturnType<typeof setTimeout> | undefined
+    let out = false
+    const timer = setTimeout(() => {
+      out = true
+      const talking = this.state.interim || performance.now() - this.soundAt < 900
+      if (!talking) return this.pending?.({ kind: 'timeout' })
+      this.listener.finish()
+      late = setTimeout(() => this.pending?.({ kind: 'timeout' }), 2500)
+    }, left)
+    try {
+      return await turn
+    } finally {
+      clearTimeout(timer)
+      clearTimeout(late)
+      const used = performance.now() - since
+      const now = this.state.clock!
+      const clock = { total: Math.max(0, now.total - used), question: Math.max(0, now.question - used), since: null }
+      // Ran out: whichever time it was is used up exactly (timers can fire a hair early).
+      if (out) {
+        if (now.total <= now.question) clock.total = 0
+        clock.question = 0
+      }
+      this.set({ clock })
+    }
+  }
+
+  /** The end of a test: Mahacharya Ji says how many were right; the evaluation is on screen. */
+  private async finishTest(gen: number) {
+    const { lang } = this.o
+    const right = this.state.results.filter((r) => r?.verdict === 'correct').length
+    const outOfTime = this.state.clock!.total <= 0
+    this.meter.stop()
+    sfx.done()
+    const close = AGENT.testOver(lang, num(right, lang), num(this.total, lang), outOfTime)
+    this.set({ phase: 'done', mood: null, who: 'mahacharya', question: null, outOfTime, closing: close })
     await this.say(close, gen)
   }
 }

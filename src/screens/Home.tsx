@@ -6,7 +6,7 @@ import { MEET, TEAM, photoOf, washOf, type Acharya as AcharyaInfo, type AcharyaI
 import { LANG_NAMES, UI_TEXT } from '../lib/i18n'
 import { forgetAll } from '../lib/record'
 import { Acharya } from '../components/Acharya'
-import { Close, Info, Mic, SpeakerOff, SubjectIcon } from '../components/Icons'
+import { Close, Info, Mic, SpeakerOff, SubjectIcon, Timer } from '../components/Icons'
 
 const GLYPH: Record<Lang, string> = { en: 'Aa', hi: 'अ', bn: 'অ' }
 
@@ -36,6 +36,8 @@ const FAN = [
 export function Home({
   lang,
   onStart,
+  onTest,
+  onLang,
   hasVoice,
   note,
   onSignOut,
@@ -43,6 +45,10 @@ export function Home({
 }: {
   lang: Lang
   onStart: (l: Lang) => void
+  /** Starts the test: all five subjects, timed (content/session.ts TEST). */
+  onTest: (l: Lang) => void
+  /** Picks the language without starting anything (the test's language). */
+  onLang: (l: Lang) => void
   hasVoice: (l: Lang) => boolean
   note: string | null
   /** Only when sign-in is on: the parents' sheet then has a Sign out button. */
@@ -199,6 +205,23 @@ export function Home({
             <Mic size={44} />
           </motion.button>
           <p className="talk-hint" lang={lang}>{t.tapTalk}</p>
+          <motion.div className="test-row" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.7 }}>
+            <motion.button className="soft-btn test-btn" lang={lang} onClick={() => onTest(lang)} whileTap={{ scale: 0.95 }}>
+              <Timer size={22} />
+              <span className="tb-text">
+                <b>{t.takeTest}</b>
+                <small>{t.testNote}</small>
+              </span>
+            </motion.button>
+            {/* The test's language: picks it, starts nothing (the buttons above start a talk). */}
+            <div className="test-langs" role="group" aria-label={t.takeTest}>
+              {LANGS.map((l) => (
+                <button key={l} lang={l} className={l === lang ? 'on' : ''} aria-pressed={l === lang} aria-label={LANG_NAMES[l].long} title={LANG_NAMES[l].long} onClick={() => onLang(l)}>
+                  {GLYPH[l]}
+                </button>
+              ))}
+            </div>
+          </motion.div>
           {note && <p className="note">{note}</p>}
         </section>
       </main>

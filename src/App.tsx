@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Grade, Lang, SubjectId } from './content/types'
-import { QUIZ_LENGTH } from './content/session'
+import { QUIZ_LENGTH, TEST } from './content/session'
 import { recall, withComeBack } from './lib/record'
 import { ExamRunner } from './lib/runner'
 import { UI_TEXT } from './lib/i18n'
@@ -13,6 +13,7 @@ import { unlockAudio } from './voice/sfx'
 import { Home } from './screens/Home'
 import { Exam } from './screens/Exam'
 import { Results } from './screens/Results'
+import { Evaluation } from './screens/Evaluation'
 import { Login } from './screens/Login'
 import { authReady, isAdmin, restore, signOut, type Session } from './lib/auth'
 import { track } from './lib/telemetry'
@@ -139,8 +140,11 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [runner, quiet])
 
-  /** Start talking. Called inside a tap, so phones allow speech and the mic. */
-  const start = (l: Lang, known: { grade?: Grade; subject?: SubjectId; more?: boolean } = {}) => {
+  /**
+   * Start talking (or the test: all subjects, timed). Called inside a tap, so phones allow
+   * speech and the mic.
+   */
+  const start = (l: Lang, known: { grade?: Grade; subject?: SubjectId; more?: boolean } = {}, test = false) => {
     runner?.exit()
     quiet()
     unlockAudio()
@@ -149,14 +153,29 @@ export default function App() {
     const tapMode = !listen || (runner?.getState().tapMode ?? false)
     const r = new ExamRunner({
       lang: l,
-      mode: 'practice',
+      mode: test ? 'test' : 'practice',
       speaker,
       listener: sarvamEars ? sarvam!.listener : undefined,
       tapMode,
-      // What the child missed last time on this subject comes first ("the same child, next week").
-      build: async (s, g) => withComeBack((await loadQuiz()).buildQuiz(s, g), recall(s, g)?.last.comeBack ?? [], QUIZ_LENGTH),
-      // The Acharyas' conversation lines come from Sarvam too, when the server has it.
-      chat: sarvam ? sarvamChat : undefined,
+      ...(test
+        ? {
+            // One of the class's papers at random (never the one sat last time in this browser).
+            test: {
+              paper: async (g: Grade) => {
+                const quiz = await loadQuiz()
+                return quiz.makePaper(g, quiz.nextPaper(g))
+              },
+              questionMs: TEST.answerSeconds * 1000,
+              totalMs: TEST.minutes * 60_000,
+            },
+            keep: false,
+          }
+        : {
+            // What the child missed last time on this subject comes first ("the same child, next week").
+            build: async (s: SubjectId, g: Grade) => withComeBack((await loadQuiz()).buildQuiz(s, g), recall(s, g)?.last.comeBack ?? [], QUIZ_LENGTH),
+            // The Acharyas' conversation lines come from Sarvam too, when the server has it.
+            chat: sarvam ? sarvamChat : undefined,
+          }),
       ...known,
     })
     stopTrack.current()
@@ -185,7 +204,9 @@ export default function App() {
       </Suspense>
     )
   if (session === undefined) return null
-  if (!session) return <Login lang={lang} setLang={setLang} ready={authReady()} onSignedIn={setSession} />
+  // `npm run dev` only (compiled out of the live site): ?guest skips the sign-in, to try the app locally.
+  const guest = import.meta.env.DEV && new URLSearchParams(location.search).has('guest')
+  if (!session && !guest) return <Login lang={lang} setLang={setLang} ready={authReady()} onSignedIn={setSession} />
 
   const leave = () => {
     goHome()
@@ -213,9 +234,12 @@ export default function App() {
   return (
     <AnimatePresence mode="wait">
       <motion.div key={view} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-        {view === 'home' && <Home lang={lang} onStart={(l) => start(l)} hasVoice={(l) => speaker.hasVoice(l)} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
+        {view === 'home' && <Home lang={lang} onStart={(l) => start(l)} onTest={(l) => start(l, {}, true)} onLang={setLang} hasVoice={(l) => speaker.hasVoice(l)} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
         {view === 'talk' && runner && <Exam runner={runner} lang={lang} onExit={goHome} onDone={onDone} />}
-        {view === 'results' && runner && (
+        {view === 'results' && runner?.testing && (
+          <Evaluation runner={runner} lang={lang} onAgain={() => start(lang, { grade: runner.getState().grade ?? undefined }, true)} onHome={goHome} />
+        )}
+        {view === 'results' && runner && !runner.testing && (
           <Results
             runner={runner}
             lang={lang}

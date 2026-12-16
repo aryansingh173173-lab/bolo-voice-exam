@@ -3,12 +3,12 @@ import { AnimatePresence, motion, useAnimationFrame } from 'motion/react'
 import { GRADES, type Lang } from '../content/types'
 import { hueOf } from '../content/session'
 import { SUBJECT_TEXT, UI_TEXT, num } from '../lib/i18n'
-import type { ExamRunner, RunnerState } from '../lib/runner'
+import type { ExamRunner, RunnerState, TestClock } from '../lib/runner'
 import { evaluate } from '../voice/match'
 import { matchGrade, matchSubject, SUBJECT_ORDER } from '../voice/choose'
 import { AcharyaStage, type Mood } from '../components/Acharya'
-import { ACHARYA, faceOf, sceneOf, tallOf, teacherOf } from '../content/acharyas'
-import { Check, Close, Mic, Repeat, Skip, SubjectIcon } from '../components/Icons'
+import { ACHARYA, MEET, faceOf, sceneOf, tallOf, teacherOf } from '../content/acharyas'
+import { Check, Close, Mic, Repeat, Skip, SubjectIcon, Timer } from '../components/Icons'
 
 const GRADE_HUES = ['#FF7A59', '#FFB020', '#3DBE6B', '#2FA4E7', '#9B6BFF']
 
@@ -19,11 +19,16 @@ const GRADE_HUES = ['#FF7A59', '#FFB020', '#3DBE6B', '#2FA4E7', '#9B6BFF']
  * scene turns to the subject's Acharya. No question card: the questions are asked aloud
  * and answered aloud; the choices appear only to tap (no microphone) or after a clue.
  * The big button in the middle of the bottom bar is the only control a child needs.
+ *
+ * In a test the Acharya changes with each question's subject, the bar shows the question
+ * number and the child's clock (it runs only on their turn), a ring round the big button
+ * shows this question's time, and nothing on screen says right or wrong.
  */
 export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lang: Lang; onExit: () => void; onDone: () => void }) {
   const s = useSyncExternalStore(runner.subscribe, runner.getState)
   const t = UI_TEXT[lang]
   const q = s.question
+  const test = runner.testing
   const hue = s.subject ? hueOf(s.subject) : '#FF8A3D'
   const [typed, setTyped] = useState('')
   const convoRef = useRef<HTMLDivElement>(null)
@@ -39,12 +44,16 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
     const id = setTimeout(down, 320) // again once the new bubble has grown in
     return () => clearTimeout(id)
   }, [s.turns, s.interim, s.phase])
-  // Fetch the next Acharya's world while Mahacharya Ji is still handing over.
+  // Fetch the next Acharya's world while Mahacharya Ji is still handing over (a test: all five, up front).
   useEffect(() => {
-    if (!s.subject) return
+    const tall = matchMedia('(orientation: portrait)').matches
+    if (test) for (const a of MEET) new Image().src = tall ? tallOf(a.id) : sceneOf(a.id)
+  }, [test])
+  useEffect(() => {
+    if (!s.subject || test) return
     const id = teacherOf(s.subject).id
     new Image().src = matchMedia('(orientation: portrait)').matches ? tallOf(id) : sceneOf(id)
-  }, [s.subject])
+  }, [s.subject, test])
 
   // Keep the phone screen on while the child is answering.
   useEffect(() => {
@@ -117,7 +126,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
   }, [listening, s.interim, s.step, q, lang])
 
   return (
-    <div className={`room ${s.step ? 'choosing' : ''}`} style={{ ['--hue' as string]: hue }}>
+    <div className={`room ${s.step ? 'choosing' : ''} ${test ? 'testing' : ''}`} style={{ ['--hue' as string]: hue }}>
       <AcharyaStage who={s.who} mood={lead} level={(now) => runner.level(now)} title={ACHARYA[s.who].name[lang]}>
         {listening && <Ears level={(now) => runner.level(now)} />}
       </AcharyaStage>
@@ -127,25 +136,29 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
           <Close size={20} />
         </button>
         <div className="chips">
-          {s.grade !== null && (
+          {s.grade !== null && !(test && s.subject) && (
             <motion.span className="chip" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
               {t.classN(num(s.grade, lang))}
             </motion.span>
           )}
           {s.subject && (
-            <motion.span className="chip subj" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
+            <motion.span key={test ? s.index : 'subj'} className="chip subj" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
               <SubjectIcon subject={s.subject} size={16} />
               {SUBJECT_TEXT[s.subject][lang].name}
             </motion.span>
           )}
         </div>
-        <div className="dots" aria-label={runner.total ? t.qOf(num(s.index + 1, lang), num(runner.total, lang)) : undefined}>
-          {Array.from({ length: runner.total }, (_, i) => {
-            const r = s.results[i]
-            const cls = r ? (r.verdict === 'correct' ? 'ok' : r.verdict === 'helped' ? 'help' : 'no') : i === s.index && q ? 'now' : ''
-            return <i key={i} className={cls} />
-          })}
-        </div>
+        {test ? (
+          s.clock && <TestTime clock={s.clock} at={q ? s.index + 1 : 0} of={runner.total} lang={lang} />
+        ) : (
+          <div className="dots" aria-label={runner.total ? t.qOf(num(s.index + 1, lang), num(runner.total, lang)) : undefined}>
+            {Array.from({ length: runner.total }, (_, i) => {
+              const r = s.results[i]
+              const cls = r ? (r.verdict === 'correct' ? 'ok' : r.verdict === 'helped' ? 'help' : 'no') : i === s.index && q ? 'now' : ''
+              return <i key={i} className={cls} />
+            })}
+          </div>
+        )}
       </header>
 
       <section className="talk">
@@ -314,8 +327,10 @@ function TalkButton({ s, runner, label }: { s: RunnerState; runner: ExamRunner; 
     ref.current?.style.setProperty('--lv', sm.current.toFixed(3))
   })
   const onClick = () => (s.tapMode ? runner.repeat() : runner.talk())
+  const full = runner.times?.question
   return (
     <div className="talk-wrap">
+      {s.clock && full && s.question && !s.settled && <QuestionTime clock={s.clock} full={full} />}
       <motion.button ref={ref} className={`talk-btn dock-talk ${state}`} onClick={onClick} aria-label={label} whileTap={{ scale: 0.92 }} disabled={s.phase === 'done'}>
         <i className="ring r1" />
         <i className="ring r2" />
@@ -323,5 +338,57 @@ function TalkButton({ s, runner, label }: { s: RunnerState; runner: ExamRunner; 
       </motion.button>
       <span className="talk-label">{label}</span>
     </div>
+  )
+}
+
+/** Time left, ms: the clock's own, less what has run since it started. */
+const leftOf = (ms: number, clock: TestClock, now: number) => Math.max(0, ms - (clock.since === null ? 0 : now - clock.since))
+
+/** 5:07, in Bengali digits for Bengali. */
+function mmss(ms: number, lang: Lang) {
+  const sec = Math.ceil(ms / 1000)
+  return `${num(Math.floor(sec / 60), lang)}:${num(sec % 60, lang).padStart(2, num(0, lang))}`
+}
+
+/** The test's bar: which question, and the child's answering time left (ticking only on their turn). */
+function TestTime({ clock, at, of, lang }: { clock: TestClock; at: number; of: number; lang: Lang }) {
+  const t = UI_TEXT[lang]
+  const box = useRef<HTMLDivElement>(null)
+  const txt = useRef<HTMLSpanElement>(null)
+  useAnimationFrame(() => {
+    const left = leftOf(clock.total, clock, performance.now())
+    const v = mmss(left, lang)
+    if (txt.current && txt.current.textContent !== v) txt.current.textContent = v
+    box.current?.classList.toggle('low', left < 60_000)
+  })
+  return (
+    <div ref={box} className={`test-time ${clock.since !== null ? 'on' : ''}`}>
+      {at > 0 && <span className="qn" aria-label={t.qOf(num(at, lang), num(of, lang))}>{t.qShort(num(at, lang), num(of, lang))}</span>}
+      <span className="tm" role="timer" aria-label={t.timeLeft}>
+        <Timer size={16} />
+        <span ref={txt}>{mmss(clock.total, lang)}</span>
+      </span>
+    </div>
+  )
+}
+
+/** A ring round the big button: this question's time, emptying while it is the child's turn. */
+function QuestionTime({ clock, full }: { clock: TestClock; full: number }) {
+  const arc = useRef<SVGCircleElement>(null)
+  const R = 54
+  const C = 2 * Math.PI * R
+  useAnimationFrame(() => {
+    const now = performance.now()
+    const left = Math.min(leftOf(clock.question, clock, now), leftOf(clock.total, clock, now))
+    const el = arc.current
+    if (!el) return
+    el.style.strokeDashoffset = String(C * (1 - left / full))
+    el.classList.toggle('low', left < 10_000)
+  })
+  return (
+    <svg className={`qtime ${clock.since !== null ? 'on' : ''}`} viewBox="0 0 120 120" aria-hidden="true">
+      <circle className="track" cx="60" cy="60" r={R} />
+      <circle ref={arc} className="arc" cx="60" cy="60" r={R} strokeDasharray={C} />
+    </svg>
   )
 }

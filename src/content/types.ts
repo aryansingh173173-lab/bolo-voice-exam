@@ -33,6 +33,8 @@ export interface QuestionTalk {
 
 interface Base {
   id: string
+  /** Set on a test paper's questions, where the subjects are mixed (content/quiz.ts `makePaper`). */
+  subject?: SubjectId
   prompt: Tri
   explain?: Tri
   talk?: QuestionTalk
@@ -76,4 +78,15 @@ export interface QuestionResult {
   /** Index of the choice the child picked (mcq only). */
   picked: number | null
   ms: number
+  /** Test only: the child's answering time for this question (their clock), and whether it ran out. */
+  answerMs?: number
+  timedOut?: boolean
+}
+
+/** A test paper: one of a class's fixed papers, all five subjects mixed (content/quiz.ts `makePaper`). */
+export interface Paper {
+  grade: Grade
+  /** 1 to TEST.papers (content/session.ts). */
+  no: number
+  questions: Question[]
 }

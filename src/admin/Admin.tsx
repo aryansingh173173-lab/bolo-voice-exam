@@ -27,7 +27,7 @@ const PAGES: { id: Page; label: string }[] = [
 const C1 = '#1f7a48'
 const C2 = '#c4851c'
 
-const SUBJECT: Record<string, string> = { gk: 'General knowledge', maths: 'Maths', physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology' }
+const SUBJECT: Record<string, string> = { gk: 'General knowledge', maths: 'Maths', physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology', test: 'Test (all subjects)' }
 const LANG: Record<string, string> = { en: 'English', hi: 'Hindi', bn: 'Bengali' }
 export const STAGE_LABEL: Record<Stage, string> = {
   hello: 'Greeting', class: 'Choosing class', subject: 'Choosing subject', warmup: 'Warm-up',
