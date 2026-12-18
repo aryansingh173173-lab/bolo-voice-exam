@@ -3,10 +3,13 @@ import { ACHARYA, faceOf, type AcharyaId } from '../content/acharyas'
 import type { Stage } from '../lib/telemetry'
 import { loadAccounts, loadTalks, sampleTalks } from './data'
 import {
-  acharyaCosts, answeredOf, attention, children, costOf, funnel, groupBy, inRange, isTest, notReachedOf, overview, perDay, rightOf, shareCost, statusOf, toCsv, voice,
-  ACHARYA_IDS, PRICE, CHAT_TOKENS,
+  acharyaCosts, answeredOf, attention, children, costOf, funnel, groupBy, inRange, isTest, notReachedOf, overview, paperStats, perDay, questionStats, ranking, rankingCsv, rightOf, shareCost, statusOf, toCsv, voice,
+  ACHARYA_IDS, PRICE, CHAT_TOKENS, TEST_SUBJECTS,
   type Day, type Range, type Row,
 } from './metrics'
+import { TEST } from '../content/session'
+import type { Grade } from '../content/types'
+import type { AnswerRow } from '../lib/telemetry'
 import './admin.css'
 
 /**
@@ -15,9 +18,10 @@ import './admin.css'
  * Reads public.talks (numbers only; see lib/telemetry.ts). Admins only: public.admins.
  */
 
-type Page = 'overview' | 'talks' | 'children' | 'voice' | 'dropoff'
+type Page = 'overview' | 'ranking' | 'talks' | 'children' | 'voice' | 'dropoff'
 const PAGES: { id: Page; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'ranking', label: 'Ranking' },
   { id: 'talks', label: 'Talks' },
   { id: 'children', label: 'Children' },
   { id: 'voice', label: 'Voice' },
@@ -28,6 +32,7 @@ const PAGES: { id: Page; label: string }[] = [
 const C1 = '#1f7a48'
 const C2 = '#c4851c'
 
+const SUBJECT_SHORT: Record<string, string> = { maths: 'Maths', physics: 'Physics', chemistry: 'Chem', biology: 'Bio', gk: 'GK' }
 const SUBJECT: Record<string, string> = { gk: 'General knowledge', maths: 'Maths', physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology', test: 'Test (all subjects)' }
 const LANG: Record<string, string> = { en: 'English', hi: 'Hindi', bn: 'Bengali' }
 export const STAGE_LABEL: Record<Stage, string> = {
@@ -126,6 +131,7 @@ export default function Admin({ demo, onExit }: { demo: boolean; onExit: () => v
         ) : (
           <>
             {page === 'overview' && <OverviewPage rows={shown} accounts={accounts} range={range} now={now} go={setPage} />}
+            {page === 'ranking' && <RankingPage rows={shown} now={now} />}
             {page === 'talks' && <TalksPage rows={shown} now={now} />}
             {page === 'children' && <ChildrenPage rows={shown} accounts={accounts} now={now} />}
             {page === 'voice' && <VoicePage rows={shown} range={range} now={now} />}
@@ -207,6 +213,130 @@ function OverviewPage({ rows, accounts, range, now, go }: { rows: Row[]; account
           Drop-off by subject, class and language →
         </button>
       </Panel>
+    </>
+  )
+}
+
+/**
+ * The question texts of a class's papers, by question id, for the admin's tables (the
+ * question banks are their own chunk, loaded only when this is shown).
+ */
+function useQuestionTexts(grade: number | null) {
+  const [texts, setTexts] = useState<Map<string, string>>(new Map())
+  useEffect(() => {
+    if (!grade) return
+    let live = true
+    void import('../content/quiz').then((quiz) => {
+      const out = new Map<string, string>()
+      for (let no = 1; no <= TEST.papers; no++) for (const q of quiz.makePaper(grade as Grade, no).questions) out.set(q.id, q.prompt.en)
+      if (live) setTexts(out)
+    })
+    return () => {
+      live = false
+    }
+  }, [grade])
+  return texts
+}
+
+/**
+ * The ranking (Mahacharya Ji: "providing a ranking… first or second"; response time and
+ * correctness the factors): per class, each child's best finished test, then how the papers
+ * and the questions went.
+ */
+function RankingPage({ rows, now }: { rows: Row[]; now: number }) {
+  const counts = new Map<number, number>()
+  for (const r of rows) if (isTest(r) && r.grade) counts.set(r.grade, (counts.get(r.grade) ?? 0) + 1)
+  const classes = [...counts.keys()].sort((a, b) => a - b)
+  const busiest = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  const [picked, setPicked] = useState<number | null>(null)
+  const grade = picked !== null && counts.has(picked) ? picked : busiest
+  const [open, setOpen] = useState<Row | null>(null)
+  const texts = useQuestionTexts(grade)
+  if (grade === null)
+    return (
+      <Panel title="Ranking">
+        <p className="adm-muted">No tests in this period yet. Children appear here once they finish a test.</p>
+      </Panel>
+    )
+  const { list, notFinished } = ranking(rows, grade, now)
+  const papers = paperStats(rows, grade, now)
+  const qs = questionStats(rows, grade, now).slice(0, 15)
+  const avgRight = list.length ? list.reduce((a, e) => a + e.right, 0) / list.length : 0
+  const top = list[0]
+  const download = () => {
+    const blob = new Blob([rankingCsv(list, grade)], { type: 'text/csv' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `mahacharya-ranking-class-${grade}-${new Date(now).toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+  return (
+    <>
+      <div className="adm-tiles">
+        <Tile label="Children ranked" value={n(list.length)} sub={`class ${grade}`} />
+        <Tile label="Finished tests" value={n(list.reduce((a, e) => a + e.tests, 0))} sub={notFinished ? `${n(notFinished)} left part-way, not ranked` : 'none left part-way'} />
+        <Tile label="Top score" value={top ? `${n(top.right)}/${n(top.questions)}` : '—'} sub={top ? `${top.username}, ${mmss(top.answerMs)}` : undefined} />
+        <Tile label="Average right" value={list.length ? one(avgRight) : '—'} sub={top ? `of ${n(top.questions)} questions` : undefined} />
+      </div>
+      <Panel
+        title={`Class ${grade} ranking`}
+        note="click a child for their test"
+        actions={
+          <>
+            <Seg value={grade} onChange={(g) => setPicked(g)} options={classes.map((c) => [c, `Class ${c}`] as [number, string])} />
+            <button className="adm-btn" onClick={download} disabled={!list.length}>
+              Export CSV
+            </button>
+          </>
+        }
+      >
+        <Table
+          head={['Rank', 'Child', 'Right', 'Answering time', 'Per question', ...TEST_SUBJECTS.map((x) => SUBJECT_SHORT[x]), 'Tests', 'Paper', 'Taken (IST)']}
+          rows={list.map((e) => [
+            <b key="r">{e.rank}</b>,
+            e.username,
+            `${n(e.right)}/${n(e.questions)}`,
+            mmss(e.answerMs),
+            e.best.answered ? `${one(e.answerMs / e.best.answered / 1000)} s` : '—',
+            ...TEST_SUBJECTS.map((x) => (e.bySubject?.[x] ? `${e.bySubject[x].right}/${e.bySubject[x].of}` : '—')),
+            e.tests,
+            e.best.paper ?? '—',
+            when(e.best.started_at),
+          ])}
+          numeric={[0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+          onRow={(i) => setOpen(list[i].best)}
+        />
+        <p className="adm-note">
+          Ranked on right answers; a tie goes to the child who took less answering time (their clock runs only on their turn). Each child's best finished test counts. This rule is a first proposal: how
+          much speed should weigh is still Mahacharya Ji's call. Subject columns show for tests saved from 18 Dec 2026.
+        </p>
+      </Panel>
+      <div className="adm-two">
+        <Panel title="Papers" note="hardest first">
+          <Table
+            head={['Paper', 'Tests', 'Average right', 'Average time']}
+            rows={papers.map((p) => [p.paper, p.tests, `${one(p.avgRight)}/${n(p.questions)}`, mmss(p.avgAnswerMs)])}
+            numeric={[0, 1, 2, 3]}
+          />
+          <p className="adm-note">The {n(TEST.papers)} papers of a class should be about as hard as each other. A paper well below the rest may need a question swapped.</p>
+        </Panel>
+        <Panel title="Most often missed" note="from saved answers">
+          <Table
+            head={['Question', 'Subject', 'Right', 'Time']}
+            rows={qs.map((x) => [
+              <span key="q" className="adm-q" title={x.q}>
+                {texts.get(x.q) ?? x.q}
+              </span>,
+              SUBJECT_SHORT[x.subject] ?? x.subject,
+              `${n(x.right)}/${n(x.asked)}`,
+              x.avgMs !== null ? `${one(x.avgMs / 1000)} s` : '—',
+            ])}
+            numeric={[2, 3]}
+          />
+        </Panel>
+      </div>
+      {open && <TalkView r={open} now={now} onClose={() => setOpen(null)} />}
     </>
   )
 }
@@ -332,6 +462,13 @@ function TalkView({ r, now, onClose }: { r: Row; now: number; onClose: () => voi
           <Tile label="Not reached" value={n(notReachedOf(r))} sub={s === 'finished' ? undefined : 'the talk ended first'} />
         </div>
 
+        {r.answers?.length ? (
+          <>
+            <h3>Answers</h3>
+            <AnswerList r={r} />
+          </>
+        ) : null}
+
         <h3>Time</h3>
         <div className="adm-tiles in">
           <Tile label="Length" value={mmss(r.duration_ms)} sub="start to end" />
@@ -380,6 +517,29 @@ function TalkView({ r, now, onClose }: { r: Row; now: number; onClose: () => voi
         )}
       </aside>
     </div>
+  )
+}
+
+/** Every question of one talk or test: subject, result, time (saved from 18 Dec 2026). */
+function AnswerList({ r }: { r: Row }) {
+  const texts = useQuestionTexts(r.grade)
+  const result = (a: AnswerRow) => (a.t ? 'Time up' : a.v === 'correct' ? 'Right' : a.v === 'helped' ? 'Right after a clue' : a.v === 'wrong' ? 'Wrong' : 'Skipped')
+  return (
+    <Table
+      head={['#', 'Question', 'Subject', 'Result', 'Time']}
+      rows={r.answers!.map((a) => [
+        a.i + 1,
+        <span key="q" className="adm-q" title={a.q}>
+          {texts.get(a.q) ?? '—'}
+        </span>,
+        SUBJECT_SHORT[a.s] ?? a.s,
+        <span key="v" className={`adm-verdict ${a.v === 'correct' || a.v === 'helped' ? 'ok' : a.v === 'wrong' ? 'no' : ''}`}>
+          {result(a)}
+        </span>,
+        `${one(a.ms / 1000)} s`,
+      ])}
+      numeric={[0, 4]}
+    />
   )
 }
 

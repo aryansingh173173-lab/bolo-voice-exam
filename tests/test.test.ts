@@ -29,6 +29,9 @@ describe('the papers', () => {
     const a = makePaper(4, 7).questions
     const b = makePaper(4, 7).questions
     expect(a.map((q) => q.prompt.en)).toEqual(b.map((q) => q.prompt.en))
+    // The same ids too, maths included, so answers can be compared across children.
+    expect(a.map((q) => q.id)).toEqual(b.map((q) => q.id))
+    expect(a.filter((q) => q.subject === 'maths').map((q) => q.id).sort()).toEqual(['maths-4-p7-1', 'maths-4-p7-2', 'maths-4-p7-3'])
     expect(a.map((q) => (q.kind === 'mcq' ? q.choices.map((c) => c.text.en).join('|') : ''))).toEqual(b.map((q) => (q.kind === 'mcq' ? q.choices.map((c) => c.text.en).join('|') : '')))
   })
 
@@ -155,6 +158,14 @@ describe('a test', () => {
     const row = rowOf(runner, { id: 'x', startedAt: Date.now() - 1000, stage: 'done', voice: 'sarvam', more: false, device: 'phone' }, 'finished')
     expect(row).toMatchObject({ subject: 'test', paper: 7, timed_out: 0, questions: 3, answered: 3, correct: 1, wrong: 1, skipped: 1 })
     expect(row.by_acharya!.tapan.chars).toBe(charsOf('tapan'))
+    // Every answer, in order: ids and numbers only, never the child's words.
+    expect(row.answers!.map(({ i, q, s, v, t }) => [i, q, s, v, t])).toEqual([
+      [0, 'light', 'physics', 'wrong', 0],
+      [1, 'sum', 'maths', 'correct', 0],
+      [2, 'ocean', 'gk', 'skipped', 0],
+    ])
+    expect(row.answers!.every((a) => a.ms === runner.getState().results[a.i].answerMs)).toBe(true)
+    expect(JSON.stringify(row.answers)).not.toMatch(/stone|know/i) // the child's words
   }, 20000)
 
   it('an answer it did not understand: "say it again" once (not a clue), then it counts', async () => {

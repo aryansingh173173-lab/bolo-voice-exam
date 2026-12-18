@@ -102,7 +102,8 @@ export function makePaper(grade: Grade, no: number): Paper {
       const ways = combos(bank.length, Math.min(TEST.perSubject, bank.length))
       qs = ways[(no - 1 + k * 7) % ways.length].map((i) => bank[i])
     }
-    picked.push(...qs.map((q) => ({ ...q, subject })))
+    // Maths is generated, so its ids are made from the paper: the same question has the same id for every child.
+    picked.push(...qs.map((q, j) => ({ ...q, subject, ...(subject === 'maths' ? { id: `maths-${grade}-p${no}-${j + 1}` } : {}) })))
   })
   return {
     grade,

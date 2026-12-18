@@ -1,4 +1,4 @@
-import { STAGES, type AcharyaShare, type Stage, type TalkRow } from '../lib/telemetry'
+import { STAGES, type AcharyaShare, type AnswerRow, type Stage, type TalkRow } from '../lib/telemetry'
 
 /**
  * Everything the admin panel shows, worked out from the talk rows (public.talks).
@@ -112,6 +112,135 @@ export function acharyaCosts(rows: Row[]): { list: AcharyaCost[]; unsplit: { tal
   for (const c of list) c.share = ratio(c.total, all)
   list.sort((a, b) => b.total - a.total || b.chars - a.chars)
   return { list, unsplit }
+}
+
+// ---- the ranking (Mahacharya Ji: "providing a ranking… first or second"; time and correctness) ----
+
+/** The subjects of a test, in the order the ranking shows them. */
+export const TEST_SUBJECTS = ['maths', 'physics', 'chemistry', 'biology', 'gk'] as const
+
+export interface RankEntry {
+  /** 1 = first; children with the same right answers and the same time share a rank. */
+  rank: number
+  username: string
+  /** The child's best finished test (most right answers, then the least answering time). */
+  best: Row
+  right: number
+  questions: number
+  answerMs: number
+  /** Finished tests this child has taken in this class. */
+  tests: number
+  /** Right answers per subject in the best test (only when its answers were saved). */
+  bySubject: Record<string, { right: number; of: number }> | null
+}
+
+/** Best first: more right answers, then less answering time, then the earlier test. */
+const better = (a: Row, b: Row) => b.correct - a.correct || a.answer_ms_total - b.answer_ms_total || a.started_at.localeCompare(b.started_at)
+
+/**
+ * The ranking for one class: each child's best finished test, best first. Ranked on right
+ * answers; a tie is broken by the child's answering time (the clock that runs only on their
+ * turn). Tests left part-way are not ranked (`notFinished` counts them).
+ */
+export function ranking(rows: Row[], grade: number, now = Date.now()): { list: RankEntry[]; notFinished: number } {
+  const tests = rows.filter((r) => isTest(r) && r.grade === grade)
+  const done = tests.filter((r) => statusOf(r, now) === 'finished')
+  const byChild = new Map<string, Row[]>()
+  for (const r of done) {
+    const k = r.username ?? '(unknown)'
+    byChild.set(k, [...(byChild.get(k) ?? []), r])
+  }
+  const list: RankEntry[] = [...byChild.entries()].map(([username, rs]) => {
+    const best = [...rs].sort(better)[0]
+    return {
+      rank: 0,
+      username,
+      best,
+      right: best.correct,
+      questions: best.questions,
+      answerMs: best.answer_ms_total,
+      tests: rs.length,
+      bySubject: best.answers?.length ? subjectsOf(best.answers) : null,
+    }
+  })
+  list.sort((a, b) => better(a.best, b.best))
+  list.forEach((e, i) => {
+    const prev = list[i - 1]
+    e.rank = prev && prev.right === e.right && prev.answerMs === e.answerMs ? prev.rank : i + 1
+  })
+  return { list, notFinished: tests.filter((r) => statusOf(r, now) === 'left').length }
+}
+
+/** Right answers per subject, from a test's saved answers. */
+export function subjectsOf(answers: AnswerRow[]) {
+  const out: Record<string, { right: number; of: number }> = {}
+  for (const a of answers) {
+    const x = (out[a.s] ??= { right: 0, of: 0 })
+    x.of++
+    if (a.v === 'correct' || a.v === 'helped') x.right++
+  }
+  return out
+}
+
+/** How each paper of a class went: are some papers harder than others? */
+export function paperStats(rows: Row[], grade: number, now = Date.now()) {
+  const m = new Map<number, Row[]>()
+  for (const r of rows) {
+    if (!isTest(r) || r.grade !== grade || !r.paper || statusOf(r, now) !== 'finished') continue
+    m.set(r.paper, [...(m.get(r.paper) ?? []), r])
+  }
+  return [...m.entries()]
+    .map(([paper, rs]) => ({
+      paper,
+      tests: rs.length,
+      avgRight: sum(rs.map((r) => r.correct)) / rs.length,
+      questions: rs[0].questions,
+      avgAnswerMs: sum(rs.map((r) => r.answer_ms_total)) / rs.length,
+    }))
+    .sort((a, b) => a.avgRight - b.avgRight || a.paper - b.paper)
+}
+
+export interface QuestionStat {
+  /** The question's id (a bank question is the same id in every paper; a maths one, per paper). */
+  q: string
+  subject: string
+  /** Times it was answered, skipped or ran out, and times it was right. */
+  asked: number
+  right: number
+  share: number
+  /** Average answering time when answered, ms (null: never answered). */
+  avgMs: number | null
+}
+
+/** Every question asked in this class's finished tests, the most often missed first. */
+export function questionStats(rows: Row[], grade: number, now = Date.now()): QuestionStat[] {
+  const m = new Map<string, { subject: string; asked: number; right: number; ms: number[] }>()
+  for (const r of rows) {
+    if (!isTest(r) || r.grade !== grade || statusOf(r, now) !== 'finished' || !r.answers) continue
+    for (const a of r.answers) {
+      const x = m.get(a.q) ?? { subject: a.s, asked: 0, right: 0, ms: [] }
+      x.asked++
+      if (a.v === 'correct' || a.v === 'helped') x.right++
+      if (a.v === 'correct' || a.v === 'wrong') x.ms.push(a.ms)
+      m.set(a.q, x)
+    }
+  }
+  return [...m.entries()]
+    .map(([q, x]) => ({ q, subject: x.subject, asked: x.asked, right: x.right, share: ratio(x.right, x.asked), avgMs: x.ms.length ? sum(x.ms) / x.ms.length : null }))
+    .sort((a, b) => a.share - b.share || b.asked - a.asked || a.q.localeCompare(b.q))
+}
+
+/** The ranking as CSV. */
+export function rankingCsv(list: RankEntry[], grade: number): string {
+  const head = ['rank', 'username', 'class', 'right', 'questions', 'answering_seconds', 'tests', 'paper', 'taken_at', ...TEST_SUBJECTS.map((s) => `${s}_right`)]
+  const safe = (x: string) => (/[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x)
+  const lines = list.map((e) =>
+    [
+      e.rank, safe(e.username), grade, e.right, e.questions, (e.answerMs / 1000).toFixed(1), e.tests, e.best.paper ?? '', e.best.started_at,
+      ...TEST_SUBJECTS.map((s) => (e.bySubject ? `${e.bySubject[s]?.right ?? 0}/${e.bySubject[s]?.of ?? 0}` : '')),
+    ].join(','),
+  )
+  return [head.join(','), ...lines].join('\n')
 }
 
 export type Range = 7 | 30 | 0 // days; 0 = all time

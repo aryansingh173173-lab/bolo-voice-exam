@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { acharyaCosts, answeredOf, attention, children, costOf, funnel, groupBy, notReachedOf, overview, perDay, rightOf, shareCost, statusOf, toCsv, voice, chatCallCost, PRICE, type Row } from '../src/admin/metrics'
+import { acharyaCosts, answeredOf, attention, children, costOf, funnel, groupBy, notReachedOf, overview, paperStats, perDay, questionStats, ranking, rankingCsv, rightOf, shareCost, statusOf, toCsv, voice, chatCallCost, PRICE, type Row } from '../src/admin/metrics'
 
 const NOW = Date.parse('2026-12-11T12:00:00Z')
 const ago = (min: number) => new Date(NOW - min * 60000).toISOString()
@@ -119,6 +119,51 @@ describe('answers and cost per Acharya (16 Dec 2026)', () => {
     expect(csv[1].split(',')[head.indexOf('cost_tapan_inr')]).toBe(shareCost('sarvam', { ...a, chars: 3000 }).total.toFixed(2))
     expect(csv[1].split(',')[head.indexOf('cost_meera_inr')]).toBe('0.00')
     expect(csv[3].split(',')[head.indexOf('cost_tapan_inr')]).toBe('')
+  })
+})
+
+describe('the ranking (18 Dec 2026)', () => {
+  const test = (p: Partial<Row>) => row({ subject: 'test', questions: 15, answered: 15, helped: 0, skipped: 0, grade: 4, ...p })
+  const ans = (s: string, v: 'correct' | 'wrong' | 'skipped', q = `${s}-4-1`, ms = 5000) => ({ i: 0, q, s, v, ms, t: 0 as const })
+
+  it('ranks each child by their best finished test: right answers, then less answering time', () => {
+    const rows = [
+      test({ username: 'a', correct: 12, wrong: 3, answer_ms_total: 90000, paper: 3 }),
+      test({ username: 'a', correct: 9, wrong: 6, answer_ms_total: 40000, paper: 5 }), // a's weaker test doesn't count
+      test({ username: 'b', correct: 12, wrong: 3, answer_ms_total: 70000, paper: 4 }), // same right, faster: above a
+      test({ username: 'c', correct: 14, wrong: 1, answer_ms_total: 200000, paper: 3 }),
+      test({ username: 'd', correct: 15, wrong: 0, status: 'left' }), // left part-way: not ranked
+      test({ username: 'e', correct: 15, wrong: 0, grade: 5 }), // another class
+      row({ username: 'f', correct: 5 }), // a talk, not a test
+    ]
+    const { list, notFinished } = ranking(rows, 4, NOW)
+    expect(list.map((e) => [e.rank, e.username, e.right, e.tests])).toEqual([
+      [1, 'c', 14, 1],
+      [2, 'b', 12, 1],
+      [3, 'a', 12, 2],
+    ])
+    expect(notFinished).toBe(1)
+    expect(list[2].best.paper).toBe(3)
+  })
+
+  it('children with the same right answers and the same time share a rank', () => {
+    const rows = [test({ username: 'a', correct: 10, answer_ms_total: 60000 }), test({ username: 'b', correct: 10, answer_ms_total: 60000 }), test({ username: 'c', correct: 9 })]
+    expect(ranking(rows, 4, NOW).list.map((e) => e.rank)).toEqual([1, 1, 3])
+  })
+
+  it('splits by subject, finds the hardest questions and papers, and exports', () => {
+    const one = test({ username: 'a', correct: 2, wrong: 1, questions: 3, paper: 7, answer_ms_total: 9000, answers: [ans('maths', 'correct', 'maths-4-p7-1'), ans('gk', 'wrong', 'gk-4-2', 8000), ans('gk', 'correct', 'gk-4-3')] })
+    const two = test({ username: 'b', correct: 1, wrong: 1, skipped: 1, questions: 3, paper: 8, answer_ms_total: 20000, answers: [ans('gk', 'wrong', 'gk-4-2', 4000), ans('gk', 'correct', 'gk-4-3'), { ...ans('maths', 'skipped', 'maths-4-p8-1', 40000), t: 1 as const }] })
+    const { list } = ranking([one, two], 4, NOW)
+    expect(list[0].bySubject).toEqual({ maths: { right: 1, of: 1 }, gk: { right: 1, of: 2 } })
+    const qs = questionStats([one, two], 4, NOW)
+    expect(qs[0]).toMatchObject({ q: 'gk-4-2', asked: 2, right: 0, share: 0, avgMs: 6000 }) // missed by both
+    expect(qs.find((x) => x.q === 'maths-4-p8-1')).toMatchObject({ asked: 1, right: 0, avgMs: null }) // time up: no answering time
+    expect(paperStats([one, two], 4, NOW).map((p) => [p.paper, p.avgRight])).toEqual([[8, 1], [7, 2]])
+    const csv = rankingCsv(list, 4).split('\n')
+    expect(csv[0]).toBe('rank,username,class,right,questions,answering_seconds,tests,paper,taken_at,maths_right,physics_right,chemistry_right,biology_right,gk_right')
+    expect(csv[1].startsWith('1,a,4,2,3,9.0,1,7,')).toBe(true)
+    expect(csv[1].endsWith(',1/1,0/0,0/0,0/0,1/2')).toBe(true)
   })
 })
 

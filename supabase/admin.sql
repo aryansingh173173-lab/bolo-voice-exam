@@ -29,6 +29,8 @@ create table if not exists public.talks (
 alter table public.talks add column if not exists paper int;
 alter table public.talks add column if not exists timed_out int not null default 0;
 alter table public.talks add column if not exists by_acharya jsonb;
+-- Added 18 Dec 2026: every question's result, in order ([{"i","q","s","v","ms","t"}, …]; ids and numbers only).
+alter table public.talks add column if not exists answers jsonb;
 create index if not exists talks_started_at on public.talks (started_at desc);
 create index if not exists talks_user_id on public.talks (user_id);
 alter table public.talks enable row level security;

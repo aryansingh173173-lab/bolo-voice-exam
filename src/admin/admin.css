@@ -155,3 +155,10 @@
 .adm-abars .tag.most { background: #f6e1c4; color: #7a4a0c; }
 .adm-abars .tag.least { background: #dcebdc; color: #1f4d33; }
 
+/* The ranking and a test's answers. */
+.adm-q { display: inline-block; max-width: 420px; white-space: normal; line-height: 1.35; }
+.adm-verdict { font-weight: 600; color: var(--a-muted); }
+.adm-verdict.ok { color: var(--a-green); }
+.adm-verdict.no { color: var(--a-red); }
+.adm-btn:disabled { opacity: 0.5; cursor: default; }
+

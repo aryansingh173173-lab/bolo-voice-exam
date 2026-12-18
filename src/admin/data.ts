@@ -1,5 +1,5 @@
 import { rest } from '../lib/auth'
-import { STAGES, type AcharyaShare } from '../lib/telemetry'
+import { STAGES, type AcharyaShare, type AnswerRow } from '../lib/telemetry'
 import type { Row } from './metrics'
 
 /** All talks an admin can see (row-level security: admins see everyone's), newest first. */
@@ -54,8 +54,24 @@ export function sampleTalks(now = Date.now()): Row[] {
       const timedOut = Math.round(rnd() * 2)
       const skipped = Math.min(reached - correct, timedOut + (rnd() < 0.4 ? 1 : 0))
       const chars = 900 + reached * 160
-      const listen = reached * Math.round(6000 + rnd() * 9000)
       const dur = (2 + reached * 0.45) * 60000
+      const grade = 2 + Math.floor(rnd() * 5)
+      const paper = 1 + Math.floor(rnd() * 20)
+      // Its answers: three questions per subject (real bank ids; maths ids as a paper makes them), results to match the counts.
+      const ids: [string, string][] = []
+      for (const s of ['maths', 'physics', 'chemistry', 'biology', 'gk']) {
+        const pool = [1, 2, 3, 4, 5, 6].sort(() => rnd() - 0.5).slice(0, 3)
+        pool.forEach((k, j) => ids.push([s === 'maths' ? `maths-${grade}-p${paper}-${j + 1}` : `${s}-${grade}-${k}`, s]))
+      }
+      ids.sort(() => rnd() - 0.5)
+      const wrong = reached - correct - skipped
+      const verdicts = [...Array(correct).fill('correct'), ...Array(Math.max(0, wrong)).fill('wrong'), ...Array(skipped).fill('skipped')].sort(() => rnd() - 0.5)
+      let ups = timedOut
+      const answers: AnswerRow[] = verdicts.slice(0, reached).map((v, i) => {
+        const up = v === 'skipped' && ups > 0 ? (ups--, 1) : 0
+        return { i, q: ids[i][0], s: ids[i][1], v, ms: up ? 40000 : Math.round(2500 + rnd() * 16000), t: up as 0 | 1 }
+      })
+      const listen = answers.reduce((a, x) => a + x.ms, 0)
       rows.push({
         id: `sample-t${i}`,
         username: `user${String(1 + Math.floor(rnd() * 9)).padStart(2, '0')}`,
@@ -65,7 +81,7 @@ export function sampleTalks(now = Date.now()): Row[] {
         status: finished ? 'finished' : 'left',
         stage: finished ? 'done' : (`q${Math.min(5, Math.max(1, Math.ceil((reached / 15) * 5)))}` as Row['stage']),
         lang: pick(['en', 'en', 'hi', 'hi', 'bn']),
-        grade: 2 + Math.floor(rnd() * 5),
+        grade,
         subject: 'test',
         acharya: 'mahacharya',
         more: false,
@@ -76,7 +92,7 @@ export function sampleTalks(now = Date.now()): Row[] {
         answered: reached,
         correct,
         helped: 0,
-        wrong: reached - correct - skipped,
+        wrong,
         skipped,
         duration_ms: Math.round(dur),
         acharya_lines: 4 + reached * 2,
@@ -92,8 +108,9 @@ export function sampleTalks(now = Date.now()): Row[] {
         chat_asked: 0,
         chat_used: 0,
         answer_ms_total: listen,
-        paper: 1 + Math.floor(rnd() * 20),
-        timed_out: timedOut,
+        paper,
+        timed_out: answers.filter((a) => a.t).length,
+        answers,
         by_acharya: split(chars, listen, 0, 4 + reached * 2, ['tapan', 'dev', 'meera', 'ananya', 'mahacharya'], true),
       })
       continue

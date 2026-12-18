@@ -71,6 +71,23 @@ export interface TalkRow {
   timed_out?: number
   /** Each Acharya's share of the talk: lines, characters, listening and chat (for cost per Acharya). Missing on older rows. */
   by_acharya?: Record<string, AcharyaShare> | null
+  /** Every question's result, in order (missing on rows saved before 18 Dec 2026). */
+  answers?: AnswerRow[] | null
+}
+
+/**
+ * One question of a talk or test, as stored in `talks.answers`: numbers and ids only, never
+ * the child's words. `i` its place (0 = first), `q` the question's id, `s` its subject,
+ * `v` the verdict, `ms` the answering time (a test: the child's clock; a talk: asking to
+ * answer), `t` 1 when a test question's time ran out.
+ */
+export interface AnswerRow {
+  i: number
+  q: string
+  s: string
+  v: 'correct' | 'helped' | 'wrong' | 'skipped'
+  ms: number
+  t: 0 | 1
 }
 
 /** One Acharya's part of one talk, as stored in `talks.by_acharya`. */
@@ -130,19 +147,24 @@ export function rowOf(r: ExamRunner, base: { id: string; startedAt: number; stag
     answer_ms_total: results.reduce((a, x) => a + (x.answerMs ?? x.ms ?? 0), 0),
     paper: s.paper,
     timed_out: results.filter((x) => x.timedOut).length,
+    answers: s.results
+      .map((x, i): AnswerRow | null =>
+        x ? { i, q: x.question.id, s: x.question.subject ?? s.subject ?? '', v: x.verdict, ms: Math.round(x.answerMs ?? x.ms ?? 0), t: x.timedOut ? 1 : 0 } : null,
+      )
+      .filter((x): x is AnswerRow => x !== null),
     by_acharya: Object.fromEntries(
       Object.entries(st.by).map(([who, v]) => [who, { lines: v!.lines, chars: v!.chars, listen_ms: v!.listenMs, chat_asked: v!.chatAsked, chat_used: v!.chatUsed }]),
     ),
   }
 }
 
-/** Columns added on 16 Dec 2026 (supabase/admin.sql): left out if this project's table doesn't have them yet. */
-const NEWER = ['paper', 'timed_out', 'by_acharya'] as const
-let olderTable = false
+/** Columns added since 16 Dec 2026 (supabase/admin.sql): any this project's table doesn't have yet are left out. */
+const NEWER = ['paper', 'timed_out', 'by_acharya', 'answers'] as const
+const missing = new Set<string>()
 const forTable = (row: TalkRow) => {
-  if (!olderTable) return row
+  if (!missing.size) return row
   const copy: Record<string, unknown> = { ...row }
-  for (const k of NEWER) delete copy[k]
+  for (const k of missing) delete copy[k]
   return copy
 }
 
@@ -179,20 +201,22 @@ export function track(r: ExamRunner, o: { voice: TalkRow['voice']; more: boolean
         body: JSON.stringify(forTable(row)),
         keepalive,
       })
-    const go = (t: string | null) =>
-      post(t)
-        .then(async (res) => {
-          // The table hasn't got the newer columns: save without them (once noticed, from then on).
-          if (res.status === 400 && !olderTable) {
-            // PostgREST: "Could not find the 'by_acharya' column of 'talks' in the schema cache"
-            const why = await res.text().catch(() => '')
-            if (NEWER.some((k) => why.includes(`'${k}'`))) {
-              olderTable = true
-              await post(t)
-            }
-          }
-        })
-        .catch(() => undefined)
+    const go = async (t: string | null) => {
+      try {
+        // The table lacks a newer column: save without it (PostgREST names one per reply), and remember.
+        for (let tries = 0; tries <= NEWER.length; tries++) {
+          const res = await post(t)
+          if (res.status !== 400) return
+          // "Could not find the 'answers' column of 'talks' in the schema cache"
+          const why = await res.text().catch(() => '')
+          const col = NEWER.find((k) => !missing.has(k) && why.includes(`'${k}'`))
+          if (!col) return
+          missing.add(col)
+        }
+      } catch {
+        /* offline: the next change sends it again */
+      }
+    }
     // On leaving the page there is no time to refresh a token: use the one we have.
     if (keepalive) void go(token)
     else void accessToken().then((t) => go((token = t)))
