@@ -133,8 +133,8 @@
 /* A talk's overview (Talks → click a row), and cost by Acharya. */
 .adm-table tr.click { cursor: pointer; }
 .adm-table tr.click:focus-visible td { background: #f3ecdb; outline: none; }
-.adm-drawer-wrap { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: flex-end; background: rgba(30, 28, 20, 0.35); }
-.adm-drawer { width: min(760px, 100%); height: 100%; overflow-y: auto; padding: 20px 24px 40px; background: var(--a-bg, #fbf8f1); box-shadow: -12px 0 30px rgba(0, 0, 0, 0.18); }
+.adm-drawer-wrap { position: fixed; inset: 0; z-index: 50; overscroll-behavior: contain; display: flex; justify-content: flex-end; background: rgba(30, 28, 20, 0.35); }
+.adm-drawer { width: min(760px, 100%); height: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 20px 24px 40px; background: var(--a-bg, #fbf8f1); box-shadow: -12px 0 30px rgba(0, 0, 0, 0.18); }
 .adm-drawer-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 6px; }
 .adm-drawer-head > div { flex: 1; min-width: 0; }
 .adm-drawer-head h2 { margin: 0 0 4px; font: 600 20px/1.2 Georgia, serif; }

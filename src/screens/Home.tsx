@@ -72,7 +72,14 @@ export function Home({
     if (!info) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setInfo(false)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // While the sheet is open the page behind it doesn't scroll (phones scrolled it instead of the sheet).
+    const html = document.documentElement
+    const before = html.style.overflow
+    html.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      html.style.overflow = before
+    }
   }, [info])
   useEffect(() => {
     if (!spot) return

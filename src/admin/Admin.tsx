@@ -422,7 +422,14 @@ function TalkView({ r, now, onClose }: { r: Row; now: number; onClose: () => voi
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // The page behind stays still while the overview is open (phones scrolled it instead).
+    const html = document.documentElement
+    const before = html.style.overflow
+    html.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      html.style.overflow = before
+    }
   }, [onClose])
   const s = statusOf(r, now)
   const c = costOf(r)
