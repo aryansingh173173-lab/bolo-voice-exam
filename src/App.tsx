@@ -17,6 +17,8 @@ import { Evaluation } from './screens/Evaluation'
 import { Login } from './screens/Login'
 import { authReady, isAdmin, restore, signOut, type Session } from './lib/auth'
 import { track } from './lib/telemetry'
+import { forgetProfile, loadProfile, saveProfile, type Profile } from './lib/about'
+import { findPlace, placeHints, prefetchPlaces } from './lib/places'
 
 type View = 'home' | 'talk' | 'results'
 /** The admin panel: its own chunk, so children's phones never download it. */
@@ -62,6 +64,16 @@ export default function App() {
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
+  // What this child told Mahacharya Ji in the opening (lib/about.ts); null: not yet.
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const who = session?.username ?? 'guest'
+  useEffect(() => {
+    let live = true
+    if (session !== undefined) void loadProfile(who).then((p) => live && setProfile(p))
+    return () => {
+      live = false
+    }
+  }, [session, who])
   // Whether this login may open the admin panel (public.admins).
   const [admin, setAdmin] = useState(false)
   useEffect(() => {
@@ -79,7 +91,10 @@ export default function App() {
   const [sarvam, setSarvam] = useState<Sarvam | null>(null)
   // Fetch the questions while the child looks at the first screen; a quiz needs them only after the subject.
   useEffect(() => {
-    const id = setTimeout(() => void loadQuiz(), 1200)
+    const id = setTimeout(() => {
+      void loadQuiz()
+      prefetchPlaces()
+    }, 1200)
     return () => clearTimeout(id)
   }, [])
   useEffect(() => {
@@ -157,6 +172,16 @@ export default function App() {
       speaker,
       listener: sarvamEars ? sarvam!.listener : undefined,
       tapMode,
+      // The opening: a story, then the child's name, age, home, brothers and sisters (once per login).
+      about: {
+        known: profile,
+        save: (p) => {
+          setProfile(p)
+          void saveProfile(who, p)
+        },
+        place: (said, l) => findPlace(said, l),
+        placeHints,
+      },
       ...(test
         ? {
             // One of the class's papers at random (never the one sat last time in this browser).
@@ -234,7 +259,7 @@ export default function App() {
   return (
     <AnimatePresence mode="wait">
       <motion.div key={view} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-        {view === 'home' && <Home lang={lang} onStart={(l) => start(l)} onTest={(l) => start(l, {}, true)} onLang={setLang} hasVoice={(l) => speaker.hasVoice(l)} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
+        {view === 'home' && <Home lang={lang} onStart={(l) => start(l)} onTest={(l) => start(l, {}, true)} onLang={setLang} onForget={() => (setProfile(null), void forgetProfile(who))} hasVoice={(l) => speaker.hasVoice(l)} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
         {view === 'talk' && runner && <Exam runner={runner} lang={lang} onExit={goHome} onDone={onDone} />}
         {view === 'results' && runner?.testing && (
           <Evaluation runner={runner} lang={lang} onAgain={() => start(lang, { grade: runner.getState().grade ?? undefined }, true)} onHome={goHome} />

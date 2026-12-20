@@ -69,3 +69,28 @@ create policy "usernames admin read" on public.usernames for select to authentic
 
 -- The first admin. Add more with: insert into public.admins select user_id from public.usernames where username = 'user02';
 insert into public.admins (user_id) select user_id from public.usernames where username = 'user01' on conflict do nothing;
+
+-- ---- Added 20 Dec 2026: the opening (src/lib/about.ts, src/lib/places.ts) ----------------
+-- What a child tells Mahacharya Ji at the start: the application, filled in by talking.
+-- One row per login; the child's own row only, admins read all.
+create table if not exists public.profiles (user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade, username text, name text, age int, place text, place_id text, brothers int, sisters int, siblings int, home text, lang text, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+alter table public.profiles enable row level security;
+create or replace function public.profiles_stamp() returns trigger language plpgsql security definer set search_path = '' as $$ begin new.user_id := auth.uid(); new.username := (select n.username from public.usernames n where n.user_id = auth.uid()); new.updated_at := now(); if tg_op = 'UPDATE' then new.created_at := old.created_at; end if; return new; end $$;
+drop trigger if exists profiles_stamp on public.profiles;
+create trigger profiles_stamp before insert or update on public.profiles for each row execute function public.profiles_stamp();
+drop policy if exists "profiles own" on public.profiles;
+drop policy if exists "profiles admin read" on public.profiles;
+create policy "profiles own" on public.profiles for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "profiles admin read" on public.profiles for select to authenticated using (public.is_admin());
+-- Places learned since content/places.ts: any signed-in child's browser may add one; only admins change or remove them.
+create table if not exists public.places (id text primary key, name jsonb not null, state jsonb, alt jsonb not null default '[]', facts jsonb not null default '[]', checked boolean not null default false, learned_by uuid default auth.uid(), created_at timestamptz not null default now());
+alter table public.places enable row level security;
+drop policy if exists "places read" on public.places;
+drop policy if exists "places learn" on public.places;
+drop policy if exists "places admin change" on public.places;
+drop policy if exists "places admin remove" on public.places;
+create policy "places read" on public.places for select to authenticated using (true);
+create policy "places learn" on public.places for insert to authenticated with check (checked = false and learned_by = auth.uid());
+create policy "places admin change" on public.places for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "places admin remove" on public.places for delete to authenticated using (public.is_admin());
+notify pgrst, 'reload schema';

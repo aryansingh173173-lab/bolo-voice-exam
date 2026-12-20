@@ -1,0 +1,273 @@
+import { describe, it, expect } from 'vitest'
+import { ageOf, homeOf, nameOf, siblingsOf, type Profile } from '../src/lib/about'
+import { friendFor, matchPlace, placeFacts, FRIENDS } from '../src/lib/places'
+import { parsePlaceAsk, parsePlaceReply, placeId } from '../api/_place'
+import { guessesGender } from '../api/_talk'
+import { AGENT } from '../src/lib/i18n'
+import { PLACES } from '../src/content/places'
+import { WONDERS } from '../src/content/wonders'
+import { DREAMS } from '../src/content/dreams'
+import { makePaper } from '../src/content/quiz'
+import { LANGS, type Lang, type McqQuestion, type Tri } from '../src/content/types'
+import { ExamRunner, type AboutOptions, type VoiceIn, type VoiceOut } from '../src/lib/runner'
+import type { AcharyaId } from '../src/content/acharyas'
+
+/**
+ * The opening (Mahacharya Ji and Aryan, 20 Dec 2026): a story, the child's details by
+ * voice, a fact about their town (learned when he doesn't know it), a made-up classmate,
+ * a summary; a fascinating fact once a subject is picked; dream scenes in some test papers.
+ */
+
+describe("understanding the child's answers", () => {
+  it('names, in three languages and however they are said', () => {
+    expect(nameOf('my name is riya')).toBe('Riya')
+    expect(nameOf("I'm Aman.")).toBe('Aman')
+    expect(nameOf('Kabir')).toBe('Kabir')
+    expect(nameOf('मेरा नाम रिया है')).toBe('रिया')
+    expect(nameOf('मेरा नाम अमन कुमार है।')).toBe('अमन कुमार')
+    expect(nameOf('আমার নাম সৌরভ')).toBe('সৌরভ')
+    expect(nameOf('mera naam rohan hai')).toBe('Rohan')
+    expect(nameOf('')).toBeNull()
+    expect(nameOf('12345')).toBeNull()
+  })
+
+  it("ages: the number said, if it is a child's age", () => {
+    expect(ageOf('I am nine')).toBe(9)
+    expect(ageOf('नौ साल')).toBe(9)
+    expect(ageOf('আমার বয়স দশ')).toBe(10)
+    expect(ageOf('8 years')).toBe(8)
+    expect(ageOf('a hundred')).toBeNull()
+    expect(ageOf("I don't know")).toBeNull()
+  })
+
+  it('brothers and sisters: counted, one when no number, none, or only a total', () => {
+    expect(siblingsOf('two brothers and one sister')).toEqual({ brothers: 2, sisters: 1, siblings: 3 })
+    expect(siblingsOf('दो भाई और एक बहन')).toEqual({ brothers: 2, sisters: 1, siblings: 3 })
+    expect(siblingsOf('এক ভাই আর দুই বোন')).toEqual({ brothers: 1, sisters: 2, siblings: 3 })
+    expect(siblingsOf('I have a sister')).toEqual({ brothers: 0, sisters: 1, siblings: 1 })
+    expect(siblingsOf('ek bhai')).toEqual({ brothers: 1, sisters: 0, siblings: 1 })
+    expect(siblingsOf('none')).toEqual({ brothers: 0, sisters: 0, siblings: 0 })
+    expect(siblingsOf('कोई नहीं')).toEqual({ brothers: 0, sisters: 0, siblings: 0 })
+    expect(siblingsOf('three')).toEqual({ brothers: null, sisters: null, siblings: 3 })
+    expect(siblingsOf('')).toEqual({ brothers: null, sisters: null, siblings: null })
+  })
+
+  it('who is at home: their own words, without the question echoed', () => {
+    expect(homeOf('at home there is mummy papa and dadi.')).toBe('mummy papa and dadi')
+    expect(homeOf('घर पर मम्मी पापा और दादी')).toBe('मम्मी पापा और दादी')
+    expect(homeOf('বাড়িতে মা বাবা')).toBe('মা বাবা')
+    expect(homeOf('')).toBeNull()
+  })
+})
+
+describe('places', () => {
+  const patna = PLACES.find((p) => p.id === 'patna')!
+  it('the known places cover the children’s states and the big cities, each with facts in three languages', () => {
+    expect(PLACES.length).toBeGreaterThanOrEqual(40)
+    for (const id of ['patna', 'nawada', 'gaya', 'kolkata', 'delhi', 'ranchi', 'varanasi']) expect(PLACES.some((p) => p.id === id), id).toBe(true)
+    expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length)
+    for (const p of PLACES) {
+      expect(p.facts.length, p.id).toBeGreaterThanOrEqual(3)
+      for (const f of [p.name, p.state, ...p.facts]) checkTri(f, p.id)
+    }
+  })
+
+  it('finds the place in what the child said, in any script', () => {
+    expect(matchPlace('I live in Patna', PLACES)?.id).toBe('patna')
+    expect(matchPlace('मैं पटना में रहता हूँ', PLACES)?.id).toBe('patna')
+    expect(matchPlace('আমি পাটনায় থাকি', PLACES)?.id).toBe('patna')
+    expect(matchPlace('nawada', PLACES)?.id).toBe('nawada')
+    expect(matchPlace('मेरा घर नवादा में है', PLACES)?.id).toBe('nawada')
+    expect(matchPlace('bodh gaya', PLACES)?.id).toBe('bodh-gaya') // the longest name wins
+    expect(matchPlace('मैं कल बाज़ार गया', PLACES)).toBeNull() // "गया" = went, not Gaya
+    expect(matchPlace('मैं आराम से हूँ', PLACES)).toBeNull() // "आराम" (rest) is not आरा (Arrah)
+    expect(matchPlace('আমি আরামে আছি', PLACES)).toBeNull()
+    expect(matchPlace('আমি কলকাতাতে থাকি', PLACES)?.id).toBe('kolkata')
+    expect(matchPlace('गया जी', PLACES)?.id).toBe('gaya')
+    expect(matchPlace('गया', PLACES)?.id).toBe('gaya')
+    expect(matchPlace('somewhere far away', PLACES)).toBeNull()
+  })
+
+  it('says one or two of its facts', () => {
+    const fs = placeFacts(patna, 'hi', 2)
+    expect(fs).toHaveLength(2)
+    expect(new Set(fs).size).toBe(2)
+    for (const f of fs) expect(patna.facts.map((x) => x.hi)).toContain(f)
+  })
+
+  it('a made-up child from the same place, never with the child’s own name', () => {
+    for (let i = 0; i < 50; i++) expect(friendFor('Riya').name.en).not.toBe('Riya')
+    expect(FRIENDS.every((f) => LANGS.every((l) => f.name[l].length > 1))).toBe(true)
+  })
+
+  it('learning a place: the request is checked, and only a well-formed answer is kept', () => {
+    expect(parsePlaceAsk({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi' })).toEqual({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi' })
+    expect(parsePlaceAsk({ said: '', lang: 'hi' })).toBeNull()
+    expect(parsePlaceAsk({ said: 'x', lang: 'ta' })).toBeNull()
+    expect(parsePlaceAsk({ said: 'x'.repeat(500), lang: 'en' })!.said).toHaveLength(200)
+    expect(placeId('Bodh Gaya')).toBe('bodh-gaya')
+
+    const reply = `<think>hmm</think>Here you go: {"place": {"en": "Warisaliganj", "hi": "वारिसलीगंज", "bn": "ওয়ারিসলিগঞ্জ"},
+      "state": {"en": "Bihar", "hi": "बिहार", "bn": "বিহার"}, "alt": ["warsaliganj", "http://x.com"],
+      "facts": [
+        {"en": "It is a town in Nawada district of Bihar.", "hi": "यह बिहार के नवादा ज़िले का एक शहर है।", "bn": "এটি বিহারের নওয়াদা জেলার একটি শহর, 2 নম্বর।"},
+        {"en": "Visit www.example.com", "hi": "देखो", "bn": "দেখো"},
+        {"en": "It is lovely.", "hi": "तुम बहुत अच्छे हो।", "bn": "সুন্দর।"},
+        {"en": "Only English", "hi": "Only English", "bn": "Only English"}
+      ]}`
+    const p = parsePlaceReply(reply)!
+    expect(p.id).toBe('warisaliganj')
+    expect(p.name.hi).toBe('वारिसलीगंज')
+    expect(p.alt).toEqual(['warsaliganj']) // the link is dropped
+    expect(p.facts).toHaveLength(1) // a link, a guess at the child's gender, the wrong script: dropped
+    expect(p.facts[0].bn).toContain('২') // Bengali digits
+    expect(parsePlaceReply('{"place": null}')).toBeNull()
+    expect(parsePlaceReply('not json')).toBeNull()
+    expect(parsePlaceReply('{"place": {"en": "X", "hi": "Latin", "bn": "নাম"}}')).toBeNull()
+  })
+})
+
+describe('the words', () => {
+  it('the subject facts: ten each, in three languages, never guessing the child’s gender', () => {
+    for (const [s, list] of Object.entries(WONDERS)) {
+      expect(list.length, s).toBeGreaterThanOrEqual(8)
+      for (const w of list) checkTri(w, s)
+    }
+  })
+  it('the dream scenes', () => {
+    expect(DREAMS.length).toBeGreaterThanOrEqual(6)
+    for (const d of DREAMS) checkTri(d, 'dream')
+  })
+  it('the summary says what was noted, in each language', () => {
+    const p = { name: 'Riya', age: 9, place: 'Patna', brothers: 2, sisters: 1, siblings: 3, home: 'mummy and papa' }
+    expect(AGENT.summary('en', p)).toBe("So: your name is Riya, you are 9 years old, you live in Patna, you have 2 brothers and 1 sister and at home there is mummy and papa. I've noted it all down!")
+    expect(AGENT.summary('hi', { ...p, name: 'रिया', place: 'पटना', home: 'मम्मी और पापा' })).toBe('तो: तुम्हारा नाम रिया है, उम्र 9 साल, घर पटना में, 2 भाई और 1 बहन, और घर पर मम्मी और पापा। मैंने सब याद रख लिया!')
+    expect(AGENT.summary('bn', { ...p, brothers: 0, sisters: 0 })).toContain('কোনো ভাইবোন নেই')
+    expect(AGENT.summary('bn', { ...p, brothers: 0, sisters: 0 })).toContain('৯')
+    expect(AGENT.summary('en', { name: null, age: null, place: null, brothers: null, sisters: null, siblings: null, home: null })).toBe("Let's begin!")
+    for (const l of LANGS) expect(guessesGender(AGENT.summary(l, p), l), l).toBe(false)
+    for (const l of LANGS) for (const f of [true, false]) expect(guessesGender(AGENT.friend(l, 'Aarav', f, '4', 'Patna'), l)).toBe(false)
+  })
+})
+
+describe('dream scenes in test papers', () => {
+  it('some papers set one question in a dream; the questions themselves stay the same', () => {
+    let dreams = 0
+    for (let no = 1; no <= 20; no++) {
+      const p = makePaper(4, no).questions
+      const leads = p.filter((q) => q.lead)
+      expect(leads.length).toBeLessThanOrEqual(1)
+      dreams += leads.length
+      if (leads.length) expect(DREAMS).toContain(leads[0].lead)
+    }
+    expect(dreams).toBeGreaterThan(5)
+    expect(dreams).toBeLessThan(20)
+  })
+})
+
+// ---- the opening, with a pretend voice, ears and places -----------------------------------
+
+const tri = (en: string, hi = en, bn = en): Tri => ({ en, hi, bn })
+const LIGHT: McqQuestion = {
+  id: 'light', kind: 'mcq', answer: 0,
+  prompt: tri('Which of these gives us light?'),
+  choices: [{ text: tri('Sun'), alt: [] }, { text: tri('Stone'), alt: [] }, { text: tri('Chair'), alt: [] }],
+}
+
+function rig(heard: (string | null)[], about: Partial<AboutOptions> = {}, lang: Lang = 'en') {
+  const said: { text: string; who?: AcharyaId }[] = []
+  const saved: Profile[] = []
+  const voice: VoiceOut = { speak: async (text, _l, who) => void said.push({ text, who }), cancel() {}, unlock() {}, hasVoice: () => true, onSpeaking: () => () => {}, onWord: null }
+  const ears: VoiceIn = {
+    listen: async () => {
+      const next = heard.shift()
+      return next === undefined || next === null ? null : { alternatives: [next], text: next }
+    },
+    finish() {},
+    abort() {},
+    level: () => 0,
+  }
+  const runner = new ExamRunner({
+    lang, mode: 'practice', speaker: voice, listener: ears, tapMode: false, keep: false,
+    build: () => [LIGHT],
+    about: {
+      known: null,
+      save: (p) => void saved.push(p),
+      place: async (s) => {
+        const p = matchPlace(s, PLACES)
+        return p ? { place: p, learned: false } : null
+      },
+      ...about,
+    },
+  })
+  const done = new Promise<void>((resolve) => runner.subscribe(() => runner.getState().closing && resolve()))
+  return { runner, said, saved, lines: () => said.map((x) => x.text), done: () => done.then(() => new Promise((r) => setTimeout(r, 30))) }
+}
+
+describe('the opening', () => {
+  it('a story, the details by voice, a fact about the town, a classmate, a summary; then the class and subject', async () => {
+    const { runner, lines, saved, done } = rig(['my name is riya', 'nine', 'I live in Patna', 'no', 'two brothers and one sister', 'mummy papa and dadi', 'class four', 'physics', '', 'sun', ''])
+    runner.start()
+    await done()
+    const l = lines()
+    expect(l[0]).toBe("Namaste! I'm Mahacharya.")
+    expect(l[1]).toBe(AGENT.story.en)
+    expect(l[2]).toBe(AGENT.askName.en)
+    expect(l).toContain('What a lovely name, Riya! How old are you?')
+    expect(l).toContain('9! A wonderful age. And where is your home? Which town or village?')
+    const placeLine = l.find((x) => x.startsWith('Patna! '))!
+    expect(PLACES.find((p) => p.id === 'patna')!.facts.some((f) => placeLine.includes(f.en))).toBe(true)
+    expect(l.some((x) => /also talks with us from Patna\. Do you know \w+\?$/.test(x))).toBe(true)
+    expect(l).toContain(AGENT.friendNo.en)
+    expect(l).toContain(AGENT.askSiblings.en)
+    expect(l).toContain(AGENT.askHome.en)
+    expect(l).toContain("So: your name is Riya, you are 9 years old, you live in Patna, you have 2 brothers and 1 sister and at home there is mummy papa and dadi. I've noted it all down!")
+    expect(saved[0]).toMatchObject({ name: 'Riya', age: 9, place: 'Patna', placeId: 'patna', brothers: 2, sisters: 1, home: 'mummy papa and dadi', lang: 'en' })
+    expect(l.indexOf("So: your name is Riya, you are 9 years old, you live in Patna, you have 2 brothers and 1 sister and at home there is mummy papa and dadi. I've noted it all down!")).toBeLessThan(l.indexOf(AGENT.askGrade.en))
+    // The subject's Acharya opens with a fact to wonder at.
+    const dev = l.find((x) => x.startsWith("Hello! I'm Dev Acharya. "))!
+    expect(WONDERS.physics.some((w) => dev.includes(w.en))).toBe(true)
+    expect(runner.getState().results[0].verdict).toBe('correct')
+  }, 30000)
+
+  it('a child met before is welcomed by name, with no questions', async () => {
+    const { runner, lines, saved, done } = rig(['class four', 'physics', '', 'sun', ''], { known: { name: 'Riya', age: 9, place: 'Patna', placeId: 'patna', brothers: 0, sisters: 0, siblings: 0, home: null, lang: 'en' } })
+    runner.start()
+    await done()
+    expect(lines()[1]).toBe(AGENT.welcomeName('en', 'Riya'))
+    expect(lines()).not.toContain(AGENT.story.en)
+    expect(saved).toHaveLength(0)
+  }, 30000)
+
+  it('silence never stops it; a place nobody knows is still welcomed', async () => {
+    const { runner, lines, saved, done } = rig([null, null, 'ten', 'Warisaliganj', 'yes', null, null, null, null, 'class four', 'physics', '', 'sun', ''])
+    runner.start()
+    await done()
+    expect(lines()).toContain(AGENT.noHear.en[0] + ' ' + AGENT.askName.en)
+    expect(lines()).toContain(AGENT.placeNew.en)
+    expect(lines()).toContain(AGENT.friendYes.en)
+    expect(saved[0]).toMatchObject({ name: null, age: 10, place: 'Warisaliganj', placeId: null, siblings: null, home: null })
+    expect(runner.getState().results[0].verdict).toBe('correct')
+  }, 30000)
+
+  it('in Hindi, nothing guesses whether the child is a boy or a girl', async () => {
+    const { runner, lines, done } = rig(['मेरा नाम रिया है', 'नौ', 'पटना', 'नहीं', 'एक भाई', 'मम्मी पापा', 'कक्षा चार', 'भौतिकी', '', 'सूरज', ''], {}, 'hi')
+    runner.start()
+    await done()
+    for (const x of lines()) expect(guessesGender(x, 'hi'), x).toBe(false)
+    expect(lines()).toContain('तो: तुम्हारा नाम रिया है, उम्र 9 साल, घर पटना में, 1 भाई, और घर पर मम्मी पापा। मैंने सब याद रख लिया!')
+  }, 30000)
+})
+
+const SCRIPT: Record<Lang, RegExp> = { en: /[A-Za-z]/, hi: /[ऀ-ॿ]/, bn: /[ঀ-৿]/ }
+function checkTri(t: Tri, where: string) {
+  for (const l of LANGS) {
+    const s = t[l]
+    expect(s, `${where}.${l}`).toBeTruthy()
+    const letters = s.match(/\p{L}/gu) ?? []
+    expect(letters.filter((c) => SCRIPT[l].test(c)).length / letters.length, `${where}.${l} script: ${s}`).toBeGreaterThan(0.8)
+    expect(guessesGender(s, l), `${where}.${l} guesses gender: ${s}`).toBe(false)
+    expect(s.length, `${where}.${l} too long: ${s}`).toBeLessThan(260)
+    if (l === 'bn') expect(/[0-9]/.test(s), `${where}.bn has 0-9: ${s}`).toBe(false)
+  }
+}

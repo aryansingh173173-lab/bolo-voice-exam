@@ -193,7 +193,8 @@ describe('the quiz as a conversation', () => {
     await done()
     const s = runner.getState()
     expect(s.results[0].verdict).toBe('correct')
-    expect(said).toContain("Hello! I'm Dev Acharya. " + ACHARYA.dev.warmUp.en)
+    // Hello, a fact about physics to wonder at, then the warm-up question.
+    expect(said.some((l) => l.startsWith("Hello! I'm Dev Acharya. ") && l.endsWith(' ' + ACHARYA.dev.warmUp.en))).toBe(true)
     expect(said.some((l) => l.startsWith('Kites ride the wind') && l.includes("I'll ask you 1 questions"))).toBe(true)
     expect(said).toContain('The Sun it is. Where do you see sunlight at home?')
     expect(said.at(-1)).toBe('You told me about kites. Shall we talk some more?')
@@ -314,7 +315,8 @@ describe('the same child, next week', () => {
     runner.start()
     await done()
     const s = runner.getState()
-    expect(said).toContain('Welcome back! Last time we said we would come back to this: the biggest ocean. Let\'s start there.')
+    // A fact to wonder at first, then the welcome back.
+    expect(said.some((l) => l.endsWith('Welcome back! Last time we said we would come back to this: the biggest ocean. Let\'s start there.'))).toBe(true)
     expect(s.results[0].question.id).toBe('gk-4-1')
     expect(s.carried).toEqual(['gk-4-1'])
     expect(s.last?.items[0].topic).toBe('the biggest ocean')

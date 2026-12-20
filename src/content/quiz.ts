@@ -5,6 +5,7 @@ import chemistry from './chemistry'
 import biology from './biology'
 import gk from './gk'
 import { QUIZ_LENGTH, TEST } from './session'
+import { DREAMS } from './dreams'
 
 /** The question banks and the quiz builder: a separate chunk, loaded after the first screen. */
 
@@ -105,15 +106,18 @@ export function makePaper(grade: Grade, no: number): Paper {
     // Maths is generated, so its ids are made from the paper: the same question has the same id for every child.
     picked.push(...qs.map((q, j) => ({ ...q, subject, ...(subject === 'maths' ? { id: `maths-${grade}-p${no}-${j + 1}` } : {}) })))
   })
-  return {
-    grade,
-    no,
-    questions: shuffleWith(picked, rnd).map((q) => {
-      if (q.kind !== 'mcq') return q
-      const order = shuffleWith(q.choices.map((_, i) => i), rnd)
-      return { ...q, choices: order.map((i) => q.choices[i]), answer: order.indexOf(q.answer) }
-    }),
+  const questions = shuffleWith(picked, rnd).map((q) => {
+    if (q.kind !== 'mcq') return q
+    const order = shuffleWith(q.choices.map((_, i) => i), rnd)
+    return { ...q, choices: order.map((i) => q.choices[i]), answer: order.indexOf(q.answer) }
+  })
+  // Some papers set one question in a dream (Mahacharya Ji: "a little variation"). Drawn after
+  // everything above, so the papers' questions and order stay as they were.
+  if (rnd() < 0.6) {
+    const k = 2 + Math.floor(rnd() * Math.max(1, questions.length - 4))
+    questions[k] = { ...questions[k], lead: DREAMS[Math.floor(rnd() * DREAMS.length)] }
   }
+  return { grade, no, questions }
 }
 
 const PAPERS_KEY = 'bolo.papers.v1'

@@ -12,6 +12,9 @@ import type { Chat, TalkRequest } from '../voice/talk'
 import { AGENT, SUBJECT_TEXT, num } from './i18n'
 import { recall, remember, toComeBack, type TalkRecord } from './record'
 import { ACHARYA, teacherOf, type AcharyaId } from '../content/acharyas'
+import { WONDERS } from '../content/wonders'
+import { ageOf, emptyProfile, homeOf, nameOf, siblingsOf, type Profile } from './about'
+import { friendFor, placeFacts, type Place } from './places'
 
 /**
  * The quiz as a conversation. What is asked, whether an answer is right, when to give
@@ -38,7 +41,7 @@ import { ACHARYA, teacherOf, type AcharyaId } from '../content/acharyas'
 export type Phase = 'ready' | 'intro' | 'speaking' | 'thinking' | 'listening' | 'feedback' | 'paused' | 'done' | 'error'
 export type Mode = 'practice' | 'test'
 /** What Mahacharya is asking the child to pick before the quiz starts. */
-export type Step = 'grade' | 'subject'
+export type Step = 'grade' | 'subject' | 'about'
 
 /** One line of the conversation on screen. */
 export interface Turn {
@@ -161,10 +164,24 @@ export interface RunnerOptions {
   build?: (subject: SubjectId, grade: Grade) => Question[] | Promise<Question[]>
   /** A timed test of all subjects mixed, instead of a talk on one subject. */
   test?: TestOptions
+  /** The opening: a story and the child's details by voice (lib/about.ts). Without it, Mahacharya Ji goes straight to the class. */
+  about?: AboutOptions
   /** Rewords some of the Acharya's lines (Sarvam's chat model). Without it, every line is the written one. */
   chat?: Chat
   /** Keeps the record for next time (default: this browser's localStorage). */
   keep?: boolean
+}
+
+/** What the opening needs (App passes it; tests pass their own). */
+export interface AboutOptions {
+  /** What this login already told Mahacharya Ji; null: ask. */
+  known: Profile | null
+  /** Keep the details (this browser and Supabase). */
+  save: (p: Profile) => void
+  /** The place in what the child said, known or learned (lib/places.ts findPlace). */
+  place: (said: string, lang: Lang) => Promise<{ place: Place; learned: boolean } | null>
+  /** Words to expect when the child says where they live (place names). */
+  placeHints?: (lang: Lang) => Promise<string[]>
 }
 
 /**
@@ -219,6 +236,10 @@ export class ExamRunner {
   private meter = new MicMeter()
   private gen = 0
   private greeted = false
+  /** The opening (story, details, summary) is done, or not wanted ("Tell me more", "Another subject", no `about`). */
+  private opened = false
+  /** What the child told Mahacharya Ji in the opening (for the record of this talk). */
+  private profile: Profile | null = null
   private briefed = false
   private questions: Question[] = []
   private queued: Input | null = null
@@ -251,6 +272,7 @@ export class ExamRunner {
     }
     // "Tell me more" or "Another subject": the child has already been greeted.
     this.greeted = o.grade !== undefined
+    this.opened = o.grade !== undefined || !o.about
     this.listener = o.listener ?? new Listener()
     this.unsubSpeaker = o.speaker.onSpeaking((v) => (this.speaking = v))
     o.speaker.onWord = () => (this.wordAt = performance.now())
@@ -269,6 +291,11 @@ export class ExamRunner {
   /** The questions, in order (a test's paper, for the evaluation). */
   get paperQuestions(): Question[] {
     return this.questions
+  }
+
+  /** What the child told Mahacharya Ji in the opening (or last time), if anything. */
+  get aboutChild(): Profile | null {
+    return this.profile
   }
 
   /** A timed test of all subjects (not a talk on one). */
@@ -491,7 +518,7 @@ export class ExamRunner {
   }
 
   /** Wait for a worded line, showing "thinking" if it isn't there yet. */
-  private async await(line: Promise<string>, gen: number): Promise<string> {
+  private async await<T>(line: Promise<T>, gen: number): Promise<T> {
     let ready = false
     void line.then(() => (ready = true))
     await Promise.resolve()
@@ -514,6 +541,10 @@ export class ExamRunner {
         this.set({ phase: 'intro' })
         await this.say((this.o.test ? AGENT.testHello : AGENT.hello)[lang], gen)
         this.greeted = true
+      }
+      if (!this.opened) {
+        await this.opening(gen)
+        this.opened = true
       }
       if (this.state.grade === null) await this.choose('grade', gen)
       if (this.o.test) return await this.runTest(gen)
@@ -565,7 +596,10 @@ export class ExamRunner {
       await sleep(700) // the scene turns to the new Acharya's world
       this.check(gen)
     }
-    const hello = fresh ? AGENT.iAm(lang, teacher.name[lang]) + ' ' : ''
+    // Something to wonder at, first (Aryan, 20 Dec 2026: "when someone picks a subject, they can tell an interesting fact").
+    const wonders = WONDERS[subject]
+    const wonder = wonders?.length ? wonders[Math.floor(Math.random() * wonders.length)][lang] + ' ' : ''
+    const hello = (fresh ? AGENT.iAm(lang, teacher.name[lang]) + ' ' : '') + wonder
     const brief = AGENT.brief(lang, num(this.total, lang), mode === 'test', teacher.female)
     const first = this.questions.find((q) => this.state.carried.includes(q.id))
     if (this.o.more) {
@@ -591,6 +625,93 @@ export class ExamRunner {
       }
     }
     this.briefed = true
+  }
+
+  /**
+   * The opening (Mahacharya Ji, 20 Dec 2026: before the class or subject, "start the game":
+   * a story, then the child's name, age, home, brothers and sisters and who lives with
+   * them, and a summary of what was noted). Once per login: a child he has met before is
+   * welcomed by name. A known place gets one or two facts; a new one is learned for next
+   * time (lib/places.ts). Then a made-up child "from your town" (for now) and "Do you know
+   * them?". Silence never stops it: a question goes unanswered and the next one comes.
+   */
+  private async opening(gen: number) {
+    const a = this.o.about
+    if (!a) return
+    const { lang } = this.o
+    if (a.known?.name) {
+      this.profile = a.known
+      this.set({ phase: 'intro' })
+      await this.say(AGENT.welcomeName(lang, a.known.name), gen)
+      return
+    }
+    this.set({ phase: 'intro', step: 'about', question: null })
+    await this.say(AGENT.story[lang], gen)
+    const p = emptyProfile(lang)
+
+    p.name = nameOf(await this.askAbout(AGENT.askName[lang], gen))
+    p.age = ageOf(await this.askAbout((p.name ? AGENT.nameOk(lang, p.name) : AGENT.metYou[lang]) + ' ' + AGENT.askAge[lang], gen))
+
+    const hints = a.placeHints ? await a.placeHints(lang).catch(() => []) : []
+    this.check(gen)
+    const placeSaid = await this.askAbout((p.age !== null ? AGENT.ageOk(lang, num(p.age, lang)) + ' ' : '') + AGENT.askPlace[lang], gen, hints)
+    let placeName: string | null = null
+    if (placeSaid) {
+      const found = await this.await(a.place(placeSaid, lang).catch(() => null), gen)
+      if (found) {
+        placeName = found.place.name[lang]
+        p.place = found.place.name.en
+        p.placeId = found.place.id
+      } else {
+        p.place = placeSaid.slice(0, 60)
+      }
+      this.set({ phase: 'speaking' })
+      const facts = found ? placeFacts(found.place, lang, 2).join(' ') : ''
+      await this.say(found && facts ? AGENT.placeKnown(lang, placeName!, facts) : AGENT.placeNew[lang], gen)
+      // A child from the same place, made up for now; any class from 2 to 6.
+      const f = friendFor(p.name)
+      const grade = num(GRADES[Math.floor(Math.random() * GRADES.length)], lang)
+      const asked = AGENT.friend(lang, f.name[lang], f.female, grade, placeName)
+      await this.say(asked, gen)
+      const reply = await this.hearFree(gen, asked)
+      if (reply) {
+        this.set({ phase: 'speaking' })
+        await this.say(/\b(?:yes|yeah|yep|haan|ha|han|ji)\b|हाँ|हां|जी|जानता|जानती|पहचान|হ্যাঁ|চিনি|জানি/i.test(reply) && !/\b(?:no|nahi|nahin)\b|नहीं|না/i.test(reply) ? AGENT.friendYes[lang] : AGENT.friendNo[lang], gen)
+      }
+    }
+
+    Object.assign(p, siblingsOf(await this.askAbout(AGENT.askSiblings[lang], gen)))
+    p.home = homeOf(await this.askAbout(AGENT.askHome[lang], gen))
+
+    this.profile = p
+    a.save(p)
+    this.set({ phase: 'intro', step: null })
+    await this.say(AGENT.summary(lang, { ...p, place: placeName ?? p.place }), gen)
+  }
+
+  /** One question of the opening: asked, listened to (once more after silence), and what the child said, or ''. */
+  private async askAbout(question: string, gen: number, hints: string[] = []): Promise<string> {
+    this.set({ phase: 'speaking', step: 'about' })
+    await this.say(question, gen)
+    for (let tries = 0; tries < 2; tries++) {
+      const input = await this.listenOrTap(() => false, gen, hints)
+      if (input.kind === 'speech') {
+        const said = input.heard.alternatives[0]?.trim() ?? ''
+        this.childSaid(said)
+        return said
+      }
+      if (input.kind === 'text') {
+        this.childSaid(input.text)
+        return input.text.trim()
+      }
+      if (input.kind === 'cmd' && input.cmd === 'skip') return ''
+      // Silence or "say it again": ask once more, then go on.
+      if (tries === 0) {
+        this.set({ phase: 'speaking' })
+        await this.say(input.kind === 'none' ? AGENT.noHear[this.o.lang][0] + ' ' + question : question, gen)
+      }
+    }
+    return ''
   }
 
   /**
@@ -681,8 +802,10 @@ export class ExamRunner {
   /** The question as the Acharya asks it: their own words, never the choices read out. */
   private questionSpeech(q: Question, i: number): string {
     const { lang } = this.o
-    const lead = i === this.total - 1 && this.total > 1 ? AGENT.last[lang] + ' ' : ''
-    return lead + (q.talk?.ask?.[lang] ?? q.prompt[lang])
+    const last = i === this.total - 1 && this.total > 1 ? AGENT.last[lang] + ' ' : ''
+    // A dream scene, in some test papers (content/dreams.ts).
+    const dream = q.lead ? q.lead[lang] + ' ' : ''
+    return last + dream + (q.talk?.ask?.[lang] ?? q.prompt[lang])
   }
 
   /** What the child said, in words the Acharya can repeat: the choice they picked, or their own words. */

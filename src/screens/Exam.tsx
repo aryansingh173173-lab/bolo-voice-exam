@@ -94,7 +94,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
         } else if (s.step === 'subject' && n <= SUBJECT_ORDER.length) runner.tap(n - 1)
         else if (chips && q?.kind === 'mcq' && n <= q.choices.length && !s.tried.includes(n - 1)) runner.tap(n - 1)
       } else if (e.key === 'r' || e.key === 'R') runner.repeat()
-      else if ((e.key === 's' || e.key === 'S') && !s.step) runner.skip()
+      else if ((e.key === 's' || e.key === 'S') && (!s.step || s.step === 'about')) runner.skip()
       else if (e.key === ' ') {
         e.preventDefault()
         runner.talk()
@@ -254,12 +254,13 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
                 )
               })}
             </motion.div>
-          ) : q && q.kind !== 'mcq' && s.tapMode && active && !s.settled ? (
-            <form className="answerbox" onSubmit={(e) => (e.preventDefault(), runner.type(typed))}>
+          ) : (s.step === 'about' || (q && q.kind !== 'mcq' && !s.settled)) && s.tapMode && active ? (
+            // Tapping (no microphone): type the answer, or in the opening, your name, age, home…
+            <form className="answerbox" onSubmit={(e) => (e.preventDefault(), runner.type(typed), setTyped(''))}>
               <input
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
-                inputMode={q.kind === 'number' ? 'numeric' : 'text'}
+                inputMode={q?.kind === 'number' ? 'numeric' : 'text'}
                 placeholder={t.typeHere}
                 aria-label={t.typeHere}
                 autoFocus
@@ -277,7 +278,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
           <Repeat size={22} />
         </button>
         <TalkButton s={s} runner={runner} label={s.tapMode ? t.repeat : t.status[listening ? 'listening' : s.phase === 'paused' || s.phase === 'error' ? 'paused' : thinking ? 'thinking' : 'speaking']} />
-        <button className="round-btn big" onClick={() => runner.skip()} disabled={!active || !!s.step} aria-label={t.skip} title={t.skip}>
+        <button className="round-btn big" onClick={() => runner.skip()} disabled={!active || (!!s.step && s.step !== 'about')} aria-label={t.skip} title={t.skip}>
           <Skip size={22} />
         </button>
       </footer>

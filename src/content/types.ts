@@ -35,6 +35,8 @@ interface Base {
   id: string
   /** Set on a test paper's questions, where the subjects are mixed (content/quiz.ts `makePaper`). */
   subject?: SubjectId
+  /** Said just before the question: a dream scene, in some test papers (content/dreams.ts). */
+  lead?: Tri
   prompt: Tri
   explain?: Tri
   talk?: QuestionTalk

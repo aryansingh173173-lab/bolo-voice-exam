@@ -464,6 +464,79 @@ export const AGENT = {
     ({ en: `That's okay. The answer is ${answer}.`, hi: `कोई बात नहीं। सही जवाब है ${answer}।`, bn: `কোনো ব্যাপার না। সঠিক উত্তর হলো ${answer}।` })[lang],
   neutral: (lang: Lang, fem = false) => pick({ en: ['Got it.', 'Okay, thank you.', 'Noted.'], hi: ['ठीक है।', fem ? 'समझ गई।' : 'समझ गया।', 'धन्यवाद।'], bn: ['আচ্ছা।', 'বুঝেছি।', 'ধন্যবাদ।'] }[lang]),
 
+  // ---- the opening (Mahacharya Ji, 20 Dec 2026): a story, then the child's details by voice, then a summary.
+  story: {
+    en: "Let me tell you a little story first. Long ago, under a big banyan tree, a child asked me: Acharya Ji, why is the sky blue? I said: let's find out together! Since that day, children come to talk with us, the Acharyas of the Karmayog Ashram. Many children like you begin this journey. First we talk, just like this. Then come more stages, like a festival, and children who go far can win a scholarship for their studies. Today, your journey begins!",
+    hi: 'पहले एक छोटी सी कहानी सुनो। बहुत पहले, एक बड़े बरगद के पेड़ के नीचे, एक बच्चे ने मुझसे पूछा: आचार्य जी, आसमान नीला क्यों है? मैंने कहा: चलो, साथ मिलकर पता लगाते हैं! उस दिन से बच्चे हमसे, कर्मयोग आश्रम के आचार्यों से, बात करने आते हैं। तुम्हारे जैसे बहुत से बच्चे यह सफ़र शुरू करते हैं। पहले हम ऐसे ही बातें करते हैं। फिर उत्सव जैसे और पड़ाव आते हैं, और जो बच्चे दूर तक पहुँचते हैं, उन्हें पढ़ाई के लिए छात्रवृत्ति मिल सकती है। आज तुम्हारा सफ़र शुरू होता है!',
+    bn: 'আগে একটা ছোট্ট গল্প শোনো। অনেক দিন আগে, এক বিশাল বটগাছের নিচে, একটি শিশু আমাকে জিজ্ঞেস করেছিল: আচার্যজি, আকাশ নীল কেন? আমি বললাম: চলো, একসঙ্গে খুঁজে বের করি! সেই দিন থেকে শিশুরা আমাদের সঙ্গে, কর্মযোগ আশ্রমের আচার্যদের সঙ্গে, কথা বলতে আসে। তোমার মতো অনেক শিশু এই যাত্রা শুরু করে। প্রথমে আমরা এভাবেই কথা বলি। তারপর আসে উৎসবের মতো আরও কয়েকটা ধাপ, আর যারা অনেক দূর যায়, তারা পড়াশোনার জন্য বৃত্তি পেতে পারে। আজ তোমার যাত্রা শুরু!',
+  } as Record<Lang, string>,
+  askName: { en: "First, tell me: what's your name?", hi: 'पहले बताओ, तुम्हारा नाम क्या है?', bn: 'আগে বলো, তোমার নাম কী?' } as Record<Lang, string>,
+  nameOk: (lang: Lang, name: string) => ({ en: `What a lovely name, ${name}!`, hi: `कितना सुंदर नाम है, ${name}!`, bn: `কী সুন্দর নাম, ${name}!` })[lang],
+  metYou: { en: 'Lovely to meet you!', hi: 'तुमसे मिलकर बहुत अच्छा लगा!', bn: 'তোমার সঙ্গে আলাপ করে খুব ভালো লাগল!' } as Record<Lang, string>,
+  askAge: { en: 'How old are you?', hi: 'तुम्हारी उम्र कितनी है?', bn: 'তোমার বয়স কত?' } as Record<Lang, string>,
+  ageOk: (lang: Lang, age: string) => ({ en: `${age}! A wonderful age.`, hi: `${age} साल! बहुत बढ़िया उम्र।`, bn: `${age} বছর! দারুণ বয়স।` })[lang],
+  askPlace: { en: 'And where is your home? Which town or village?', hi: 'और तुम्हारा घर कहाँ है? कौन सा शहर या गाँव?', bn: 'আর তোমার বাড়ি কোথায়? কোন শহর বা গ্রাম?' } as Record<Lang, string>,
+  /** A place Mahacharya Ji knows: its name and one or two facts. */
+  placeKnown: (lang: Lang, place: string, facts: string) => ({ en: `${place}! ${facts}`, hi: `${place}! ${facts}`, bn: `${place}! ${facts}` })[lang],
+  placeNew: { en: "What a lovely place! I'll find out more about it.", hi: 'वाह, बढ़िया जगह! मैं इसके बारे में और पता करूँगा।', bn: 'বাহ, সুন্দর জায়গা! আমি এর সম্পর্কে আরও জেনে নেব।' } as Record<Lang, string>,
+  /** A made-up child from the same place (Aryan, 20 Dec 2026: "for now, make up names"). */
+  friend: (lang: Lang, friend: string, female: boolean, grade: string, place: string | null) =>
+    ({
+      en: `${friend}, who is in class ${grade}, also talks with us from ${place ?? 'your town'}. Do you know ${friend}?`,
+      hi: `${place ? `${place} से` : 'तुम्हारे यहाँ से'} कक्षा ${grade} ${female ? 'की' : 'का'} ${friend} भी हमसे बात ${female ? 'करती' : 'करता'} है। क्या ${friend} से तुम्हारी पहचान है?`,
+      bn: `${place ? `${place}-এর` : 'তোমার এলাকার'} ক্লাস ${grade}-এর ${friend}ও আমাদের সঙ্গে কথা বলে। ${friend}কে চেনো?`,
+    })[lang],
+  friendYes: { en: 'How wonderful! Say hello from me.', hi: 'वाह! मेरी तरफ़ से नमस्ते कहना।', bn: 'বাহ! আমার হয়ে নমস্কার জানিও।' } as Record<Lang, string>,
+  friendNo: { en: 'Maybe you will be friends one day!', hi: 'शायद एक दिन तुम्हारी दोस्ती हो जाए!', bn: 'হয়তো একদিন তোমাদের বন্ধুত্ব হবে!' } as Record<Lang, string>,
+  askSiblings: { en: 'How many brothers and sisters do you have?', hi: 'तुम्हारे कितने भाई-बहन हैं?', bn: 'তোমার কজন ভাইবোন আছে?' } as Record<Lang, string>,
+  askHome: { en: 'And who else lives at home with you?', hi: 'और घर पर तुम्हारे साथ और कौन-कौन रहता है?', bn: 'আর বাড়িতে তোমার সঙ্গে আর কে কে থাকে?' } as Record<Lang, string>,
+  /** The summary at the end of the opening: what was noted (Mahacharya Ji: "this is your name, your age, where you live…"). */
+  summary(lang: Lang, p: { name: string | null; age: number | null; place: string | null; brothers: number | null; sisters: number | null; siblings: number | null; home: string | null }) {
+    const n = (x: number) => num(x, lang)
+    const parts: string[] = []
+    const b = p.brothers, s = p.sisters
+    if (lang === 'en') {
+      if (p.name) parts.push(`your name is ${p.name}`)
+      if (p.age !== null) parts.push(`you are ${n(p.age)} years old`)
+      if (p.place) parts.push(`you live in ${p.place}`)
+      if (b !== null && s !== null) {
+        if (b + s === 0) parts.push('you have no brothers or sisters')
+        else parts.push(`you have ${[b ? `${n(b)} ${b === 1 ? 'brother' : 'brothers'}` : '', s ? `${n(s)} ${s === 1 ? 'sister' : 'sisters'}` : ''].filter(Boolean).join(' and ')}`)
+      } else if (p.siblings !== null) parts.push(p.siblings ? `you have ${n(p.siblings)} brothers and sisters` : 'you have no brothers or sisters')
+      if (p.home) parts.push(`at home there is ${p.home}`)
+      if (!parts.length) return "Let's begin!"
+      const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
+      return `So: ${list}. I've noted it all down!`
+    }
+    if (lang === 'hi') {
+      if (p.name) parts.push(`तुम्हारा नाम ${p.name} है`)
+      if (p.age !== null) parts.push(`उम्र ${n(p.age)} साल`)
+      if (p.place) parts.push(`घर ${p.place} में`)
+      if (b !== null && s !== null) {
+        if (b + s === 0) parts.push('कोई भाई-बहन नहीं')
+        else parts.push([b ? `${n(b)} भाई` : '', s ? `${n(s)} ${s === 1 ? 'बहन' : 'बहनें'}` : ''].filter(Boolean).join(' और '))
+      } else if (p.siblings !== null) parts.push(p.siblings ? `${n(p.siblings)} भाई-बहन` : 'कोई भाई-बहन नहीं')
+      if (p.home) parts.push(`घर पर ${p.home}`)
+      if (!parts.length) return 'चलो, शुरू करते हैं!'
+      const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, और ${parts.at(-1)}` : parts[0]
+      return `तो: ${list}। मैंने सब याद रख लिया!`
+    }
+    if (p.name) parts.push(`তোমার নাম ${p.name}`)
+    if (p.age !== null) parts.push(`বয়স ${n(p.age)} বছর`)
+    if (p.place) parts.push(`বাড়ি ${p.place}-তে`)
+    if (b !== null && s !== null) {
+      if (b + s === 0) parts.push('কোনো ভাইবোন নেই')
+      else parts.push([b ? `${n(b)} ভাই` : '', s ? `${n(s)} বোন` : ''].filter(Boolean).join(' আর '))
+    } else if (p.siblings !== null) parts.push(p.siblings ? `${n(p.siblings)} ভাইবোন` : 'কোনো ভাইবোন নেই')
+    if (p.home) parts.push(`বাড়িতে আছে ${p.home}`)
+    if (!parts.length) return 'চলো, শুরু করি!'
+    const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, আর ${parts.at(-1)}` : parts[0]
+    return `তাহলে: ${list}। সব মনে রাখলাম!`
+  },
+  /** A child Mahacharya Ji has met before: by name, no questions. */
+  welcomeName: (lang: Lang, name: string) =>
+    ({ en: `Welcome back, ${name}! Your journey goes on.`, hi: `फिर से स्वागत है, ${name}! तुम्हारा सफ़र आगे बढ़ता है।`, bn: `আবার স্বাগত, ${name}! তোমার যাত্রা এগিয়ে চলেছে।` })[lang],
+
   // ---- the test: Mahacharya Ji opens and closes it; each question is asked by its own subject's Acharya.
   testHello: { en: "Namaste! I'm Mahacharya. Welcome to your test.", hi: 'नमस्ते! मैं महाचार्य हूँ। तुम्हारी परीक्षा में स्वागत है।', bn: 'নমস্কার! আমি মহাচার্য। তোমার পরীক্ষায় স্বাগত।' } as Record<Lang, string>,
   testBrief: (lang: Lang, n: string) =>

@@ -161,4 +161,5 @@
 .adm-verdict.ok { color: var(--a-green); }
 .adm-verdict.no { color: var(--a-red); }
 .adm-btn:disabled { opacity: 0.5; cursor: default; }
-
+.adm-place-acts { display: inline-flex; gap: 6px; align-items: center; }
+.adm-place-acts em { font-style: normal; color: var(--a-green); font-weight: 600; }

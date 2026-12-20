@@ -38,6 +38,7 @@ export function Home({
   onStart,
   onTest,
   onLang,
+  onForget,
   hasVoice,
   note,
   onSignOut,
@@ -49,6 +50,8 @@ export function Home({
   onTest: (l: Lang) => void
   /** Picks the language without starting anything (the test's language). */
   onLang: (l: Lang) => void
+  /** Also forget what the child told Mahacharya Ji (their name, home…), with the saved talks. */
+  onForget?: () => void
   hasVoice: (l: Lang) => boolean
   note: string | null
   /** Only when sign-in is on: the parents' sheet then has a Sign out button. */
@@ -283,7 +286,7 @@ export function Home({
             {t.parentsNote.map((p) => (
               <p key={p}>{p}</p>
             ))}
-            <button className="ghost-btn forget" onClick={() => (forgetAll(), setForgot(true))} disabled={forgot}>
+            <button className="ghost-btn forget" onClick={() => (forgetAll(), onForget?.(), setForgot(true))} disabled={forgot}>
               {forgot ? t.forgotten : t.forget}
             </button>
             {onAdmin && (

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
 import { ACHARYA, faceOf, type AcharyaId } from '../content/acharyas'
 import type { Stage } from '../lib/telemetry'
-import { loadAccounts, loadTalks, sampleTalks } from './data'
+import { checkPlace, loadAccounts, loadLearned, loadProfiles, loadTalks, removePlace, sampleLearned, sampleProfiles, sampleTalks, type ChildInfo, type LearnedRow } from './data'
 import {
   acharyaCosts, answeredOf, attention, children, costOf, funnel, groupBy, inRange, isTest, notReachedOf, overview, paperStats, perDay, questionStats, ranking, rankingCsv, rightOf, shareCost, statusOf, toCsv, voice,
   ACHARYA_IDS, PRICE, CHAT_TOKENS, TEST_SUBJECTS,
@@ -18,7 +18,7 @@ import './admin.css'
  * Reads public.talks (numbers only; see lib/telemetry.ts). Admins only: public.admins.
  */
 
-type Page = 'overview' | 'ranking' | 'talks' | 'children' | 'voice' | 'dropoff'
+type Page = 'overview' | 'ranking' | 'talks' | 'children' | 'places' | 'voice' | 'dropoff'
 const PAGES: { id: Page; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'ranking', label: 'Ranking' },
@@ -26,6 +26,7 @@ const PAGES: { id: Page; label: string }[] = [
   { id: 'children', label: 'Children' },
   { id: 'voice', label: 'Voice' },
   { id: 'dropoff', label: 'Drop-off' },
+  { id: 'places', label: 'Places' },
 ]
 
 // Chart colours, checked for colour-blind separation (dataviz validator): green, gold.
@@ -36,7 +37,7 @@ const SUBJECT_SHORT: Record<string, string> = { maths: 'Maths', physics: 'Physic
 const SUBJECT: Record<string, string> = { gk: 'General knowledge', maths: 'Maths', physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology', test: 'Test (all subjects)' }
 const LANG: Record<string, string> = { en: 'English', hi: 'Hindi', bn: 'Bengali' }
 export const STAGE_LABEL: Record<Stage, string> = {
-  hello: 'Greeting', class: 'Choosing class', subject: 'Choosing subject', warmup: 'Warm-up',
+  hello: 'Greeting and details', class: 'Choosing class', subject: 'Choosing subject', warmup: 'Warm-up',
   q1: 'Question 1', q2: 'Question 2', q3: 'Question 3', q4: 'Question 4', q5: 'Question 5', closing: 'Closing', done: 'Finished',
 }
 
@@ -67,6 +68,7 @@ export default function Admin({ demo, onExit }: { demo: boolean; onExit: () => v
   const [range, setRange] = useState<Range>(30)
   const [rows, setRows] = useState<Row[] | null>(demo ? sampleTalks() : null)
   const [accounts, setAccounts] = useState<string[]>(demo ? Array.from({ length: 10 }, (_, i) => `user${String(i + 1).padStart(2, '0')}`) : [])
+  const [profiles, setProfiles] = useState<ChildInfo[]>(demo ? sampleProfiles() : [])
   const [error, setError] = useState<string | null>(null)
   const [loadedAt, setLoadedAt] = useState(Date.now())
 
@@ -74,7 +76,8 @@ export default function Admin({ demo, onExit }: { demo: boolean; onExit: () => v
     if (demo) return
     setError(null)
     try {
-      const [t, a] = await Promise.all([loadTalks(), loadAccounts()])
+      const [t, a, pr] = await Promise.all([loadTalks(), loadAccounts(), loadProfiles().catch(() => [] as ChildInfo[])])
+      setProfiles(pr)
       setRows(t)
       setAccounts(a)
       setLoadedAt(Date.now())
@@ -133,7 +136,8 @@ export default function Admin({ demo, onExit }: { demo: boolean; onExit: () => v
             {page === 'overview' && <OverviewPage rows={shown} accounts={accounts} range={range} now={now} go={setPage} />}
             {page === 'ranking' && <RankingPage rows={shown} now={now} />}
             {page === 'talks' && <TalksPage rows={shown} now={now} />}
-            {page === 'children' && <ChildrenPage rows={shown} accounts={accounts} now={now} />}
+            {page === 'children' && <ChildrenPage rows={shown} accounts={accounts} profiles={profiles} now={now} />}
+            {page === 'places' && <PlacesPage demo={demo} />}
             {page === 'voice' && <VoicePage rows={shown} range={range} now={now} />}
             {page === 'dropoff' && <DropPage rows={shown} now={now} />}
           </>
@@ -581,15 +585,75 @@ function AcharyaBars({ rows }: { rows: Row[] }) {
   )
 }
 
-function ChildrenPage({ rows, accounts, now }: { rows: Row[]; accounts: string[]; now: number }) {
+function ChildrenPage({ rows, accounts, profiles, now }: { rows: Row[]; accounts: string[]; profiles: ChildInfo[]; now: number }) {
   const list = children(rows, accounts, now)
+  const about = new Map(profiles.map((p) => [p.username, p]))
+  const sibs = (p: ChildInfo) =>
+    p.brothers !== null && p.sisters !== null ? (p.brothers + p.sisters === 0 ? 'none' : `${p.brothers} b · ${p.sisters} s`) : p.siblings !== null ? String(p.siblings) : '—'
   return (
-    <Panel title={`${n(list.length)} children`} note="one login = one child">
-      <Table
-        head={['Child', 'Talks', 'Finished', 'Minutes', 'Voice turns', 'Subjects', 'Right first try', 'Last active']}
-        rows={list.map((c) => [c.username, c.talks, c.finished, one(c.minutes), c.voiceTurns, c.subjects, c.talks ? pct(c.rightFirst) : '—', c.lastAt ? when(c.lastAt) : 'never'])}
-        numeric={[1, 2, 3, 4, 5, 6]}
-      />
+    <>
+      <Panel title={`${n(list.length)} children`} note="one login = one child">
+        <Table
+          head={['Login', 'Name', 'Age', 'Lives in', 'Talks', 'Finished', 'Minutes', 'Voice turns', 'Right first try', 'Last active']}
+          rows={list.map((c) => {
+            const p = about.get(c.username)
+            return [c.username, p?.name ?? '—', p?.age ?? '—', p?.place ?? '—', c.talks, c.finished, one(c.minutes), c.voiceTurns, c.talks ? pct(c.rightFirst) : '—', c.lastAt ? when(c.lastAt) : 'never']
+          })}
+          numeric={[2, 4, 5, 6, 7, 8]}
+        />
+      </Panel>
+      <Panel title="What children told Mahacharya Ji" note="the opening: their application, by voice">
+        <Table
+          head={['Login', 'Name', 'Age', 'Lives in', 'Brothers · sisters', 'At home', 'Told on']}
+          rows={profiles.map((p) => [p.username, p.name ?? '—', p.age ?? '—', p.place ?? '—', sibs(p), <span key="h" className="adm-q">{p.home ?? '—'}</span>, when(p.updated_at)])}
+          numeric={[2]}
+        />
+        <p className="adm-note">Personal details of children: keep this to admins, and get parents' consent before a public launch (DPDP Act).</p>
+      </Panel>
+    </>
+  )
+}
+
+/** Places Mahacharya Ji learned from children (not in content/places.ts): look them over, keep or remove. */
+function PlacesPage({ demo }: { demo: boolean }) {
+  const [list, setList] = useState<LearnedRow[] | null>(demo ? sampleLearned() : null)
+  const [known, setKnown] = useState<number | null>(null)
+  useEffect(() => {
+    void import('../content/places').then((m) => setKnown(m.PLACES.length))
+    if (!demo) void loadLearned().then(setList)
+  }, [demo])
+  const act = async (id: string, what: 'check' | 'remove') => {
+    if (demo) return setList((l) => (what === 'remove' ? l!.filter((x) => x.id !== id) : l!.map((x) => (x.id === id ? { ...x, checked: true } : x))))
+    const ok = what === 'remove' ? await removePlace(id) : await checkPlace(id)
+    if (ok) setList((l) => (what === 'remove' ? l!.filter((x) => x.id !== id) : l!.map((x) => (x.id === id ? { ...x, checked: true } : x))))
+  }
+  return (
+    <Panel title={list ? `${n(list.length)} ${list.length === 1 ? 'place' : 'places'} learned` : 'Places learned'} note={known !== null ? `besides the ${n(known)} places he already knows` : undefined}>
+      {!list ? (
+        <p className="adm-muted">Loading…</p>
+      ) : (
+        <Table
+          head={['Place', 'State', 'Facts he will say', 'Learned', '']}
+          rows={list.map((p) => [
+            <span key="n">
+              <b>{p.name.en}</b> · {p.name.hi} · {p.name.bn}
+            </span>,
+            p.state?.en ?? '—',
+            <span key="f" className="adm-q">
+              {p.facts.length ? p.facts.map((f) => f.en).join(' ') : 'none yet: he only says "what a lovely place"'}
+            </span>,
+            when(p.created_at),
+            <span key="a" className="adm-place-acts">
+              {p.checked ? <em>looked over</em> : <button className="adm-btn" onClick={() => void act(p.id, 'check')}>Looks right</button>}
+              <button className="adm-btn" onClick={() => void act(p.id, 'remove')}>Remove</button>
+            </span>,
+          ])}
+        />
+      )}
+      <p className="adm-note">
+        When a child names a town Mahacharya Ji doesn't know, Sarvam's chat model gives its names and a few facts, and the next child from there hears them at once. Nobody has checked these facts yet: read them, and
+        remove any that are wrong (he will learn the place again the next time a child names it).
+      </p>
     </Panel>
   )
 }

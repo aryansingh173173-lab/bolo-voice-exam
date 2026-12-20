@@ -1,4 +1,5 @@
 import { rest } from '../lib/auth'
+import type { Place } from '../content/places'
 import { STAGES, type AcharyaShare, type AnswerRow } from '../lib/telemetry'
 import type { Row } from './metrics'
 
@@ -175,3 +176,61 @@ export function sampleTalks(now = Date.now()): Row[] {
   }
   return rows.sort((a, b) => b.started_at.localeCompare(a.started_at))
 }
+
+/** What each child told Mahacharya Ji in the opening (public.profiles; admins read all). */
+export interface ChildInfo {
+  username: string
+  name: string | null
+  age: number | null
+  place: string | null
+  brothers: number | null
+  sisters: number | null
+  siblings: number | null
+  home: string | null
+  updated_at: string
+}
+
+export async function loadProfiles(): Promise<ChildInfo[]> {
+  const r = await rest('profiles?select=username,name,age,place,brothers,sisters,siblings,home,updated_at&order=updated_at.desc')
+  return r.ok ? ((await r.json()) as ChildInfo[]) : []
+}
+
+/** Places learned since content/places.ts (public.places), newest first. */
+export interface LearnedRow extends Place {
+  checked: boolean
+  created_at: string
+}
+export async function loadLearned(): Promise<LearnedRow[]> {
+  const r = await rest('places?select=id,name,state,alt,facts,checked,created_at&order=created_at.desc')
+  return r.ok ? ((await r.json()) as LearnedRow[]) : []
+}
+
+/** Mark a learned place looked over, or remove it (admins only, by row-level security). */
+export async function checkPlace(id: string): Promise<boolean> {
+  const r = await rest(`places?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ checked: true }) })
+  return r.ok
+}
+export async function removePlace(id: string): Promise<boolean> {
+  const r = await rest(`places?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } })
+  return r.ok
+}
+
+/** Sample details and learned places for #/admin-demo. */
+export function sampleProfiles(): ChildInfo[] {
+  const at = new Date().toISOString()
+  return [
+    { username: 'user01', name: 'Riya', age: 9, place: 'Patna', brothers: 1, sisters: 1, siblings: 2, home: 'mummy, papa and dadi', updated_at: at },
+    { username: 'user02', name: 'Aman', age: 10, place: 'Nawada', brothers: 0, sisters: 2, siblings: 2, home: 'my parents and my uncle', updated_at: at },
+    { username: 'user04', name: 'Sourav', age: 8, place: 'Howrah', brothers: 0, sisters: 0, siblings: 0, home: 'baba, ma and thakuma', updated_at: at },
+  ]
+}
+export function sampleLearned(): LearnedRow[] {
+  return [
+    {
+      id: 'warisaliganj', checked: false, created_at: new Date().toISOString(),
+      name: { en: 'Warisaliganj', hi: 'वारिसलीगंज', bn: 'ওয়ারিসলিগঞ্জ' }, state: { en: 'Bihar', hi: 'बिहार', bn: 'বিহার' }, alt: [],
+      facts: [{ en: 'It is a town in Nawada district of Bihar.', hi: 'यह बिहार के नवादा ज़िले का एक शहर है।', bn: 'এটি বিহারের নওয়াদা জেলার একটি শহর।' }],
+    },
+  ]
+}
+
