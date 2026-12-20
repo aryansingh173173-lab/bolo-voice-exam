@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, useAnimationFrame } from 'motion/react'
 import { ACHARYA, faceOf, photoOf, sceneOf, tallOf, type AcharyaId } from '../content/acharyas'
+import { Air } from './Ashram'
 
 /**
  * An Acharya in their own world (ashram verandah, kitchen lab, school veranda, workshop,
@@ -106,6 +107,11 @@ export function AcharyaStage({
 }) {
   const root = useRef<HTMLDivElement>(null)
   const sm = useRef(0)
+  // A right answer in a talk (mood "happy"; never in the test) throws up a handful of petals.
+  const [burst, setBurst] = useState(0)
+  useEffect(() => {
+    if (mood === 'happy') setBurst((n) => n + 1)
+  }, [mood])
   useAnimationFrame(() => {
     if (!level) return
     const v = mood === 'listen' ? level(performance.now()) * 0.6 : level(performance.now())
@@ -129,6 +135,7 @@ export function AcharyaStage({
           </picture>
         </motion.div>
       </AnimatePresence>
+      <Air kind="stage" burst={burst} />
       <i className="stage-glow" />
       <span className="plate" aria-hidden="true">
         <span className="bars">

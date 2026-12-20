@@ -4,6 +4,7 @@ import { LANGS } from '../content/types'
 import { faceOf } from '../content/acharyas'
 import { UI_TEXT } from '../lib/i18n'
 import { signIn, type Session } from '../lib/auth'
+import { Courtyard, Garland } from '../components/Ashram'
 
 const LANG_NAME: Record<Lang, string> = { en: 'English', hi: 'हिन्दी', bn: 'বাংলা' }
 
@@ -35,6 +36,8 @@ export function Login({ lang, setLang, ready, onSignedIn }: { lang: Lang; setLan
 
   return (
     <div className="home login">
+      <Courtyard />
+      <Garland />
       <form className="login-card" onSubmit={submit}>
         <img className="login-face" src={faceOf('mahacharya')} alt="" width={96} height={96} />
         <h1>{t.signInTitle}</h1>

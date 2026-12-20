@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { AnimatePresence, motion } from 'motion/react'
 import { LANGS, type Lang } from '../content/types'
 import { hueOf } from '../content/session'
-import { MEET, TEAM, photoOf, washOf, type Acharya as AcharyaInfo, type AcharyaId } from '../content/acharyas'
+import { MEET, TEAM, photoOf, type Acharya as AcharyaInfo, type AcharyaId } from '../content/acharyas'
 import { LANG_NAMES, UI_TEXT } from '../lib/i18n'
 import { forgetAll } from '../lib/record'
 import { Acharya } from '../components/Acharya'
+import { Air, Courtyard, Garland } from '../components/Ashram'
 import { Close, Info, Mic, SpeakerOff, SubjectIcon, Timer } from '../components/Icons'
 
 const GLYPH: Record<Lang, string> = { en: 'Aa', hi: 'अ', bn: 'অ' }
@@ -31,7 +32,8 @@ const FAN = [
  * Acharyas: each teaches one (the badge on their photo), Mahacharya Ji General
  * knowledge. He greets the child in English, Hindi and Bangla in turn. Touching him or the big button starts the spoken
  * quiz; each language button starts it in that language. Below the first screen, a card
- * for each Acharya says what they do.
+ * for each Acharya says what they do. Behind them, the KarmYog Ashram courtyard on a sunny
+ * morning, a marigold garland, petals, butterflies and kites (components/Ashram.tsx).
  */
 export function Home({
   lang,
@@ -111,7 +113,11 @@ export function Home({
   const greet = LANGS[turn]
 
   return (
-    <div className="home" style={{ ['--wash' as string]: `url(${washOf('mahacharya')})` } as CSSProperties}>
+    <div className="home">
+      {/* The KarmYog Ashram courtyard, dressed for a festival, with life in the air. */}
+      <Courtyard />
+      <Garland />
+      <Air kind="home" />
       <header className="bar">
         <div className="brand">
           <span className="brand-face">

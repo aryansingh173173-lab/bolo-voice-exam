@@ -1,8 +1,10 @@
 /*
   VOICE   warm and kind, like a favourite teacher: spoken first, read second
   PICTURE real people in real places: Mahacharya Ji's own photo in front, four Acharyas fanned round him like photo cards,
-          each one standing in their own world (one light, one camera height); slow, gentle motion only
-  COLOUR  cream #FFF7EA, plum ink #2D2340, saffron talk button, one bright colour per subject
+          each one standing in their own corner of the KarmYog Ashram on a bright sunny morning (one light, one camera height)
+  ASHRAM  the courtyard behind the home page, a marigold garland, petals, butterflies, kites (components/Ashram.tsx):
+          drawn in code, transform/opacity motion only, all of it still for "reduce motion"
+  COLOUR  sunshine and marigold, turquoise pillars, leaf green, sky; cream #FFF7EA, plum ink #2D2340, saffron talk button
   TYPE    Baloo 2 (Latin + Devanagari) and Baloo Da 2 (Bengali): round, friendly, easy for new readers
 */
 :root {
@@ -17,6 +19,11 @@
   --gutter: clamp(14px, 3vw, 28px);
   --sans: 'Baloo 2', 'Baloo Da 2', ui-rounded, system-ui, sans-serif;
   --hue: #ff8a3d;
+  --sun: #ffc21a;
+  --marigold: #ff8a1a;
+  --turq: #13b5a8;
+  /* Alpana: a white-rice lotus motif on the floor of the ashram, drawn faintly behind the pages. */
+  --alpana: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='76' viewBox='0 0 76 76'%3E%3Cg fill='none' stroke='%23f59e0b' stroke-opacity='.17' stroke-width='1.6'%3E%3Ccircle cx='38' cy='38' r='4.5'/%3E%3Ccircle cx='38' cy='38' r='17' stroke-dasharray='2 5'/%3E%3Cpath d='M38 23c5 6 5 10 0 15c-5-5-5-9 0-15zM38 53c5-6 5-10 0-15c-5 5-5 9 0 15zM23 38c6-5 10-5 15 0c-5 5-9 5-15 0zM53 38c-6-5-10-5-15 0c5 5 9 5 15 0z'/%3E%3C/g%3E%3Cg fill='%2313b5a8' fill-opacity='.16'%3E%3Ccircle cx='0' cy='0' r='3'/%3E%3Ccircle cx='76' cy='0' r='3'/%3E%3Ccircle cx='0' cy='76' r='3'/%3E%3Ccircle cx='76' cy='76' r='3'/%3E%3C/g%3E%3C/svg%3E");
   color-scheme: light;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
@@ -83,18 +90,19 @@ input { font: inherit; color: inherit; }
 @keyframes breathe { 0%, 100% { transform: scale(0.94); opacity: 0.7; } 50% { transform: scale(1.06); opacity: 1; } }
 
 /* ---------- home ---------- */
-.home { position: relative; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: hidden; overflow-x: clip; background: radial-gradient(90% 50% at 50% 28%, rgba(255, 250, 240, 0.85) 0%, rgba(255, 250, 240, 0) 70%), linear-gradient(180deg, rgba(248, 238, 220, 0.72) 0%, rgba(243, 232, 212, 0.86) 50%, #e7eddc 100%), var(--wash, none) top center / 100% 100vh no-repeat, #f3e8d4; }
+.home { position: relative; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: hidden; overflow-x: clip; background: var(--alpana) 0 0 / 76px 76px, linear-gradient(180deg, #fff3d6, #fff8ea 60%, #fff3d6); }
 .bar { position: relative; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: max(12px, env(safe-area-inset-top)) var(--gutter) 6px; }
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand-face { width: 46px; height: 46px; border-radius: 50%; overflow: hidden; background: #e9dcc8; border: 3px solid #fff; box-shadow: 0 3px 0 rgba(45, 35, 64, 0.1); }
+.brand { display: flex; align-items: center; gap: 10px; padding: 3px 16px 3px 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.82); box-shadow: 0 4px 14px rgba(120, 60, 0, 0.16); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.bar .ghost-btn { background: rgba(255, 255, 255, 0.85); color: #7a3d12; box-shadow: 0 4px 14px rgba(120, 60, 0, 0.16); }
+.brand-face { width: 46px; height: 46px; border-radius: 50%; overflow: hidden; background: #e9dcc8; border: 3px solid var(--sun); }
 .brand-face > * { display: block; width: 100%; height: 100%; }
 .brand-name { font-weight: 800; font-size: 27px; letter-spacing: -0.01em; color: #5b2a14; }
 
 .landing { position: relative; flex: none; min-height: calc(100vh - 64px); min-height: calc(100dvh - 64px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(14px, 2.4vh, 24px); padding: 0 var(--gutter) calc(18px + env(safe-area-inset-bottom)); }
 
 /* The five photos, fanned like cards in a hand: Mahacharya Ji in front, the four Acharyas behind. */
-.team { --px: 0; --py: 0; position: relative; z-index: 2; width: clamp(290px, min(96vw, (100dvh - 400px) * 2.1), 840px); aspect-ratio: 1 / 0.47; margin-top: 46px; }
-.team-glow { position: absolute; left: 50%; bottom: 6%; width: 64%; aspect-ratio: 1.5; translate: -50% 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 196, 70, 0.5), rgba(255, 196, 70, 0)); animation: breathe 5s ease-in-out infinite; pointer-events: none; }
+.team { --px: 0; --py: 0; position: relative; z-index: 2; width: clamp(290px, min(96vw, (100dvh - 430px) * 2.1), 840px); aspect-ratio: 1 / 0.47; margin-top: 46px; }
+.team-glow { position: absolute; left: 50%; bottom: 2%; width: 78%; aspect-ratio: 1.5; translate: -50% 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 236, 160, 0.85), rgba(255, 200, 60, 0.35) 55%, rgba(255, 196, 70, 0)); animation: breathe 5s ease-in-out infinite; pointer-events: none; }
 .p0 { --x: 10.5%; --w: 21%; }
 .p1 { --x: 27%; --w: 25%; }
 .p2 { --x: 50%; --w: 36%; }
@@ -129,16 +137,16 @@ input { font: inherit; color: inherit; }
 
 .start { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .hero-talk { width: 112px; height: 112px; }
-.talk-hint { color: #7a3d12; font-weight: 800; font-size: 22px; }
+.talk-hint { padding: 0 16px 2px; border-radius: 999px; background: rgba(255, 255, 255, 0.86); color: #7a3d12; font-weight: 800; font-size: 22px; box-shadow: 0 4px 14px rgba(120, 60, 0, 0.14); }
 .note { max-width: 440px; text-align: center; font-size: 14px; color: var(--muted); }
 
 /* Meet the Acharyas: a card for each, saying what they do (like the Gunakul pages). */
-.meet { width: 100%; max-width: 1180px; margin: 0 auto; padding: 22px var(--gutter) calc(44px + env(safe-area-inset-bottom)); }
+.meet { position: relative; width: 100%; max-width: 1180px; margin: 0 auto; padding: 22px var(--gutter) calc(44px + env(safe-area-inset-bottom)); }
 .meet h2 { margin-bottom: 18px; text-align: center; font-size: clamp(26px, 3.4vw, 36px); font-weight: 800; color: #5b2a14; }
 .meet-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; align-items: start; }
-.mcard { padding: 12px 12px 16px; border-radius: 20px; background: #fbf4e6; border: 1px solid rgba(120, 80, 30, 0.12); box-shadow: 0 10px 24px rgba(120, 80, 30, 0.08); scroll-margin: 24px; transition: box-shadow 0.35s, translate 0.35s; }
+.mcard { padding: 12px 12px 16px; border-radius: 20px; background: #fff; border: 1px solid rgba(120, 80, 30, 0.1); border-top: 6px solid var(--c); box-shadow: 0 12px 26px rgba(160, 90, 10, 0.12); scroll-margin: 24px; transition: box-shadow 0.35s, translate 0.35s; }
 .mcard:nth-child(even) { margin-top: 30px; }
-.mcard.main { background: #fff5d8; border-color: #f2c45a; }
+.mcard.main { background: linear-gradient(180deg, #fff6d0, #fff); border-color: #f2c45a; border-top-color: var(--sun); }
 .mcard.spot { translate: 0 -4px; box-shadow: 0 0 0 4px var(--c), 0 16px 32px rgba(120, 80, 30, 0.16); }
 .mphoto { overflow: hidden; aspect-ratio: 4 / 5; border-radius: 14px; background: #e9dcc8; }
 .mphoto img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s; }
@@ -163,9 +171,102 @@ input { font: inherit; color: inherit; }
 .sheet p { margin-top: 10px; color: var(--muted); line-height: 1.5; }
 .sheet-close { position: absolute; top: 14px; right: 14px; background: #f5efe6; box-shadow: none; }
 
+/* ---------- the KarmYog Ashram around them (components/Ashram.tsx) ---------- */
+/* The courtyard behind the first screen: a tiny blurred copy at once, the picture fading in. */
+.courtyard { position: absolute; top: 0; left: 0; right: 0; height: 100vh; height: 100dvh; z-index: 0; overflow: hidden; background: #ffe39a var(--wash-wide) center / cover no-repeat; pointer-events: none; }
+.courtyard picture, .courtyard img { display: block; width: 100%; height: 100%; }
+.courtyard img { object-fit: cover; object-position: 50% 42%; opacity: 0; transition: opacity 0.9s ease; transform-origin: 50% 40%; animation: kb 32s ease-in-out infinite alternate; }
+.courtyard img.in { opacity: 1; }
+/* Light behind the cards and buttons so they read; the bottom melts into the page (Meet the Acharyas). */
+.courtyard::after { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 40% at 50% 52%, rgba(255, 250, 232, 0.4), rgba(255, 250, 232, 0) 70%), linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 20%, rgba(255, 243, 214, 0) 62%, rgba(255, 243, 214, 0.75) 88%, #fff3d6 100%); }
+@media (orientation: portrait) { .courtyard { background-image: var(--wash-tall); } }
+.home > .landing, .home > .meet { position: relative; z-index: 2; }
+.login > .courtyard { height: 100%; }
+
+/* The marigold garland across the top: loops side by side, centred, each swaying a little. */
+.garland { --gh: clamp(46px, 6vw, 76px); position: absolute; top: 0; left: 0; right: 0; z-index: 1; display: flex; justify-content: center; height: var(--gh); overflow: hidden; pointer-events: none; }
+/* Each loop's picture starts with its tie, 28 of its 278 units wide: the next loop overlaps it by that much. */
+.garland .loop { flex: none; height: 100%; aspect-ratio: 278 / 96; margin-right: calc(var(--gh) * -28 / 96); transform-origin: 50% 8%; animation: swag 6s ease-in-out infinite alternate; }
+.garland .loop svg { display: block; width: 100%; height: 100%; overflow: visible; }
+@keyframes swag { from { transform: rotate(-1.4deg); } to { transform: rotate(1.4deg); } }
+
+/* The life in the air. Each moving thing is its own element, moved by transform only. */
+.air { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; container-type: size; }
+.home > .air { bottom: auto; height: 100vh; height: 100dvh; }
+.stage .air { z-index: 1; }
+.petal { position: absolute; top: 0; left: var(--x); animation: fall var(--t) linear var(--d) infinite; }
+.petal-sway { display: block; animation: sway var(--sw) ease-in-out infinite alternate; }
+.petal i { display: block; width: var(--s); height: calc(var(--s) * 0.62); border-radius: 60% 10% 60% 10%; background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 55%), var(--c); box-shadow: 0 1px 2px rgba(120, 60, 0, 0.2); animation: flutter calc(var(--sw) * 0.9) ease-in-out infinite; }
+@keyframes fall { from { transform: translate3d(0, -40px, 0); } to { transform: translate3d(var(--dx), 105vh, 0); transform: translate3d(var(--dx), calc(100cqh + 40px), 0); } }
+@keyframes sway { from { transform: translateX(-14px); } to { transform: translateX(14px); } }
+@keyframes flutter { 0% { transform: rotate(0deg) rotateX(0deg); } 50% { transform: rotate(170deg) rotateX(65deg); } 100% { transform: rotate(360deg) rotateX(0deg); } }
+
+.butterfly { position: absolute; left: 0; top: 0; animation: fly-a 28s ease-in-out infinite; }
+.butterfly.fly-b { animation-name: fly-b; animation-duration: 34s; }
+.butterfly svg { display: block; animation: bob 1.8s ease-in-out infinite; }
+.butterfly .wing { transform-box: view-box; transform-origin: 20px 16px; animation: flapw 0.2s ease-in-out infinite alternate; }
+.stage .butterfly svg { width: 26px; height: 21px; }
+@keyframes flapw { from { transform: scaleX(1); } to { transform: scaleX(0.22); } }
+@keyframes fly-a {
+  0% { transform: translate(-10cqw, 72cqh) rotate(12deg); }
+  18% { transform: translate(14cqw, 46cqh) rotate(-6deg); }
+  36% { transform: translate(30cqw, 64cqh) rotate(8deg); }
+  55% { transform: translate(55cqw, 34cqh) rotate(-8deg); }
+  75% { transform: translate(80cqw, 52cqh) rotate(6deg); }
+  100% { transform: translate(112cqw, 26cqh) rotate(-4deg); }
+}
+@keyframes fly-b {
+  0% { transform: translate(110cqw, 40cqh) scaleX(-1); }
+  25% { transform: translate(78cqw, 62cqh) scaleX(-1) rotate(6deg); }
+  50% { transform: translate(52cqw, 30cqh) scaleX(-1) rotate(-6deg); }
+  75% { transform: translate(22cqw, 56cqh) scaleX(-1) rotate(5deg); }
+  100% { transform: translate(-12cqw, 34cqh) scaleX(-1); }
+}
+/* Over an Acharya: along the top of the picture, above their head, and back. */
+.butterfly.fly-c { animation-name: fly-c; animation-duration: 30s; }
+@keyframes fly-c {
+  0% { transform: translate(-8cqw, 14cqh) rotate(8deg); }
+  25% { transform: translate(24cqw, 4cqh) rotate(-6deg); }
+  50% { transform: translate(52cqw, 9cqh) rotate(5deg); }
+  75% { transform: translate(80cqw, 3cqh) rotate(-5deg); }
+  100% { transform: translate(110cqw, 12cqh) rotate(4deg); }
+}
+@supports not (width: 1cqw) { .butterfly { display: none; } }
+
+.kite { position: absolute; transform-origin: 50% 12%; animation: kite 6s ease-in-out infinite alternate; }
+.kite svg { display: block; }
+.kite.k1 { left: 5%; top: 17%; }
+.kite.k2 { right: 7%; top: 10%; animation-duration: 7.5s; animation-delay: -2s; }
+.kite-tail { transform-box: fill-box; transform-origin: 50% 0; animation: swag 1.6s ease-in-out infinite alternate; }
+@keyframes kite { from { transform: translate(0, 0) rotate(-9deg); } to { transform: translate(12px, -14px) rotate(8deg); } }
+
+.birds { position: absolute; top: 9%; left: 0; animation: birds 36s linear infinite; animation-delay: -6s; }
+.birds svg { display: block; overflow: visible; }
+.bird { transform-box: fill-box; transform-origin: 50% 100%; animation: flap 0.45s ease-in-out infinite alternate; }
+@keyframes birds { 0% { transform: translateX(-100px); } 50%, 100% { transform: translateX(calc(100cqw + 100px)); } }
+@keyframes flap { from { transform: scaleY(1); } to { transform: scaleY(0.4); } }
+
+/* Sunlight: soft rays turning slowly from the top-left corner. */
+.sunrays { position: absolute; left: -30vmax; top: -30vmax; width: 72vmax; height: 72vmax; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 248, 210, 0.55), rgba(255, 248, 210, 0) 60%), repeating-conic-gradient(from 0deg, rgba(255, 250, 225, 0.16) 0deg 7deg, rgba(255, 250, 225, 0) 7deg 20deg); -webkit-mask-image: radial-gradient(closest-side, #000 10%, rgba(0, 0, 0, 0.5) 45%, transparent 100%); mask-image: radial-gradient(closest-side, #000 10%, rgba(0, 0, 0, 0.5) 45%, transparent 100%); filter: blur(2px); animation: turn 140s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+
+/* A right answer in a talk: a handful of petals thrown up from the table. */
+.burst { position: absolute; left: 50%; bottom: 22%; }
+.burst i { position: absolute; width: 17px; height: 11px; border-radius: 60% 10% 60% 10%; background: var(--c); opacity: 0; animation: burst 1.7s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@keyframes burst { 0% { transform: translate(0, 0) rotate(0deg); opacity: 1; } 45% { transform: translate(var(--bx), var(--by)) rotate(calc(var(--r) / 2)); opacity: 1; } 100% { transform: translate(calc(var(--bx) * 1.2), calc(var(--by) + 170px)) rotate(var(--r)); opacity: 0; } }
+
+@media (max-width: 560px) {
+  .kite svg { width: 34px; height: 62px; }
+  .kite.k1 { top: 15%; left: 3%; }
+  .kite.k2 { top: 9%; right: 3%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .air .petal, .air .butterfly, .air .birds, .burst { display: none; }
+}
+
 /* ---------- the talk screen ---------- */
 /* The Acharya stands large in their own world; the conversation sits on the calm part of it, their table. */
-.room { --stage-h: clamp(250px, 52dvh, 128vw); --overlap: 56px; position: relative; height: 100vh; height: 100dvh; display: grid; grid-template-rows: var(--stage-h) minmax(0, 1fr) auto; overflow: hidden; background: #fff7ea; }
+.room { --stage-h: clamp(250px, 52dvh, 128vw); --overlap: 56px; position: relative; height: 100vh; height: 100dvh; display: grid; grid-template-rows: var(--stage-h) minmax(0, 1fr) auto; overflow: hidden; background: var(--alpana) 0 0 / 76px 76px, #fff7ea; }
 .room.choosing { --stage-h: clamp(220px, 42dvh, 118vw); }
 .stage { position: relative; overflow: hidden; background: #e9dcc8; isolation: isolate; }
 .room .stage { grid-row: 1; grid-column: 1; }
@@ -202,7 +303,7 @@ input { font: inherit; color: inherit; }
 .convo::-webkit-scrollbar { display: none; }
 .convo > :first-child { margin-top: auto; }
 .line { flex: none; max-width: 90%; padding: 9px 15px 10px; border-radius: 20px; font-size: 18px; line-height: 1.38; font-weight: 600; box-shadow: 0 3px 12px rgba(80, 50, 20, 0.12); }
-.line.acharya { align-self: flex-start; background: #fff; border-bottom-left-radius: 6px; }
+.line.acharya { align-self: flex-start; background: #fff; border-bottom-left-radius: 6px; border-left: 4px solid var(--c, var(--sun)); }
 .line.child { align-self: flex-end; background: #dcfce7; color: #14532d; border-bottom-right-radius: 6px; }
 .line.child.live { opacity: 0.8; box-shadow: none; outline: 2px dashed #86efac; }
 .convo .line:not(:nth-last-child(-n + 2)) { opacity: 0.6; }
@@ -253,7 +354,7 @@ input { font: inherit; color: inherit; }
   .stage .plate { left: 16px; bottom: 16px; font-size: 17px; }
   .ears { right: 16px; bottom: 14px; }
   .room .room-bar { right: var(--side); }
-  .talk { grid-row: 1; grid-column: 2; margin-top: 0; padding: 18px 18px 50px; background: #fff7ea; border-left: 1px solid var(--line); }
+  .talk { grid-row: 1; grid-column: 2; margin-top: 0; padding: 18px 18px 50px; background: var(--alpana) 0 0 / 76px 76px, linear-gradient(180deg, #fff6dc, #fff7ea 40%); border-left: 4px solid var(--sun); }
   .dock { grid-row: 2; grid-column: 2; }
   .line { font-size: 19px; }
   .convo { min-height: 120px; }
@@ -265,7 +366,7 @@ input { font: inherit; color: inherit; }
 }
 
 /* ---------- the end: the Acharya's closing turn, and the record ---------- */
-.results-page { min-height: 100vh; min-height: 100dvh; background: #fff7ea; }
+.results-page { min-height: 100vh; min-height: 100dvh; background: var(--alpana) 0 0 / 76px 76px, #fff7ea; }
 .results { max-width: 760px; margin: 0 auto; padding: 0 var(--gutter) calc(40px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .end-stage { position: relative; width: 100%; aspect-ratio: 3 / 2; border-radius: 24px; overflow: hidden; box-shadow: 0 14px 34px rgba(120, 70, 20, 0.22); }
 .end-stage .stage { position: absolute; inset: 0; }
@@ -423,7 +524,7 @@ input { font: inherit; color: inherit; }
 
 /* ---- sign-in (lib/auth.ts, screens/Login.tsx) ---- */
 .login { align-items: center; justify-content: center; padding: 24px 16px; }
-.login-card { width: min(380px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 28px 24px 22px; border-radius: 24px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 10px 30px rgba(45, 35, 64, 0.14); text-align: left; }
+.login-card { position: relative; z-index: 3; width: min(380px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 28px 24px 22px; border-radius: 24px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 10px 30px rgba(45, 35, 64, 0.14); text-align: left; }
 .login-face { align-self: center; width: 96px; height: 96px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 4px #f2c14e; }
 .login-card h1 { margin: 4px 0 6px; text-align: center; font-size: 26px; }
 .login-card label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 15px; color: var(--muted); }

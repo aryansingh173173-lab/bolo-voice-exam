@@ -7,10 +7,13 @@ Reads:
   assets/mahacharya-photo.jpg   Mahacharya Ji's real photo (1024x1280, standing, centred)
   assets/acharyas/<id>.jpg      the four other Acharyas (1024x1280 waist-up portraits)
   assets/masks/<id>.png         each one cut out of their photo (scripts/acharya_masks.py)
-  assets/scenes/<id>.jpg        each one's world, empty, 1536x1024, all made to one brief:
-                                same warm morning light from the left, camera at chest height,
-                                a table across the bottom with their things at its two ends,
-                                and a soft, out-of-focus middle distance behind
+  assets/scenes/<id>.jpg        each one's corner of the KarmYog Ashram, empty, 1536x1024, all made to
+                                one brief (20 Dec 2026, bright for children): clear sunny late morning,
+                                light from the upper left, vivid sunshine yellow, marigold, leaf green,
+                                sky blue, turquoise; marigold garlands, turquoise pillars, alpana, plants;
+                                camera at chest height, a table across the bottom with their things at
+                                its two ends, and a soft, out-of-focus middle distance behind
+  assets/scenes/home-wide.jpg   the ashram courtyard (home page backdrop), and home-tall.jpg for phones
 
 Writes to public/:
   acharyas/<id>.webp            4:5 cards (home page fan, Meet the Acharyas): the Acharya in their scene
@@ -39,11 +42,11 @@ EYE_Y, FACE_X, FACE_W = 372, 768, 180  # where every Acharya's eyes go, and how 
 # In each photo: eye line y, face centre x, face width (cheek to cheek).
 # In each scene: y of the table's back edge (the Acharya stands just behind it).
 PLACE = {
-    'mahacharya': dict(eye=192, cx=510, face=112, table=790),
-    'meera': dict(eye=380, cx=520, face=290, table=762),
-    'tapan': dict(eye=360, cx=516, face=300, table=737),
-    'dev': dict(eye=375, cx=517, face=295, table=678),
-    'ananya': dict(eye=400, cx=525, face=300, table=745),
+    'mahacharya': dict(eye=192, cx=510, face=112, table=775),
+    'meera': dict(eye=380, cx=520, face=290, table=723),
+    'tapan': dict(eye=360, cx=516, face=300, table=704),
+    'dev': dict(eye=375, cx=517, face=295, table=701),
+    'ananya': dict(eye=400, cx=525, face=300, table=760),
 }
 
 CARD_W, CARD_H = 656, 820  # 4:5 round the Acharya, down to a strip of their table
@@ -119,6 +122,15 @@ def main():
         save_webp(scene.resize(WASH, Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.5)), OUT / f'{name}-wash.webp', 70)
         head = MAHACHARYA_HEAD if name == 'mahacharya' else HELPER_HEAD
         save_webp(Image.open(photo_of(name)).convert('RGB').crop(head).resize((256, 256), Image.LANCZOS), OUT / f'{name}-face.webp', 82)
+
+    # The home page: the ashram courtyard behind the five cards (wide screens; -tall for phones
+    # held upright), and a tiny blurred copy that shows at once while the real one loads. A
+    # little soft, like a background out of focus: the cards stay sharp in front, and the file
+    # is half the size (about 85 KB wide, 70 KB tall; a phone loads only one).
+    for kind, size, soft, wash, q in [('wide', (1536, 864), 1.6, (48, 27), 60), ('tall', (720, 1080), 1.0, (24, 36), 58)]:
+        src = Image.open(ASSETS / 'scenes' / f'home-{kind}.jpg').convert('RGB')
+        save_webp(src.resize(size, Image.LANCZOS).filter(ImageFilter.GaussianBlur(soft)), PUBLIC / 'ashram' / f'courtyard-{kind}.webp', q)
+        save_webp(src.resize(wash, Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.2)), PUBLIC / 'ashram' / f'courtyard-{kind}-wash.webp', 70)
 
     # App icons: his real face. The OS rounds the corners; the maskable one keeps
     # the face inside the central safe circle.
