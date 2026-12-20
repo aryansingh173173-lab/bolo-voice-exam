@@ -490,8 +490,12 @@ export const AGENT = {
   friendNo: { en: 'Maybe you will be friends one day!', hi: 'शायद एक दिन तुम्हारी दोस्ती हो जाए!', bn: 'হয়তো একদিন তোমাদের বন্ধুত্ব হবে!' } as Record<Lang, string>,
   askSiblings: { en: 'How many brothers and sisters do you have?', hi: 'तुम्हारे कितने भाई-बहन हैं?', bn: 'তোমার কজন ভাইবোন আছে?' } as Record<Lang, string>,
   askHome: { en: 'And who else lives at home with you?', hi: 'और घर पर तुम्हारे साथ और कौन-कौन रहता है?', bn: 'আর বাড়িতে তোমার সঙ্গে আর কে কে থাকে?' } as Record<Lang, string>,
+  askMother: { en: "What is your mother's name?", hi: 'तुम्हारी माँ का नाम क्या है?', bn: 'তোমার মায়ের নাম কী?' } as Record<Lang, string>,
+  askFather: { en: "And your father's name?", hi: 'और पिताजी का नाम?', bn: 'আর বাবার নাম?' } as Record<Lang, string>,
+  askLikes: { en: 'What do you like doing most of all?', hi: 'तुम्हें सबसे ज़्यादा क्या करना अच्छा लगता है?', bn: 'তোমার সবচেয়ে বেশি কী করতে ভালো লাগে?' } as Record<Lang, string>,
+  likesOk: { en: 'That sounds lovely!', hi: 'यह तो बहुत अच्छा है!', bn: 'বাহ, খুব সুন্দর!' } as Record<Lang, string>,
   /** The summary at the end of the opening: what was noted (Mahacharya Ji: "this is your name, your age, where you live…"). */
-  summary(lang: Lang, p: { name: string | null; age: number | null; place: string | null; brothers: number | null; sisters: number | null; siblings: number | null; home: string | null }) {
+  summary(lang: Lang, p: { name: string | null; age: number | null; place: string | null; brothers: number | null; sisters: number | null; siblings: number | null; home: string | null; mother?: string | null; father?: string | null; likes?: string | null }) {
     const n = (x: number) => num(x, lang)
     const parts: string[] = []
     const b = p.brothers, s = p.sisters
@@ -504,6 +508,10 @@ export const AGENT = {
         else parts.push(`you have ${[b ? `${n(b)} ${b === 1 ? 'brother' : 'brothers'}` : '', s ? `${n(s)} ${s === 1 ? 'sister' : 'sisters'}` : ''].filter(Boolean).join(' and ')}`)
       } else if (p.siblings !== null) parts.push(p.siblings ? `you have ${n(p.siblings)} brothers and sisters` : 'you have no brothers or sisters')
       if (p.home) parts.push(`at home there is ${p.home}`)
+      if (p.mother && p.father) parts.push(`your mother is ${p.mother} and your father is ${p.father}`)
+      else if (p.mother) parts.push(`your mother is ${p.mother}`)
+      else if (p.father) parts.push(`your father is ${p.father}`)
+      if (p.likes) parts.push(`you like ${p.likes}`)
       if (!parts.length) return "Let's begin!"
       const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
       return `So: ${list}. I've noted it all down!`
@@ -517,6 +525,9 @@ export const AGENT = {
         else parts.push([b ? `${n(b)} भाई` : '', s ? `${n(s)} ${s === 1 ? 'बहन' : 'बहनें'}` : ''].filter(Boolean).join(' और '))
       } else if (p.siblings !== null) parts.push(p.siblings ? `${n(p.siblings)} भाई-बहन` : 'कोई भाई-बहन नहीं')
       if (p.home) parts.push(`घर पर ${p.home}`)
+      if (p.mother) parts.push(`माँ का नाम ${p.mother}`)
+      if (p.father) parts.push(`पिताजी का नाम ${p.father}`)
+      if (p.likes) parts.push(`तुम्हें अच्छा लगता है: ${p.likes}`)
       if (!parts.length) return 'चलो, शुरू करते हैं!'
       const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, और ${parts.at(-1)}` : parts[0]
       return `तो: ${list}। मैंने सब याद रख लिया!`
@@ -529,10 +540,43 @@ export const AGENT = {
       else parts.push([b ? `${n(b)} ভাই` : '', s ? `${n(s)} বোন` : ''].filter(Boolean).join(' আর '))
     } else if (p.siblings !== null) parts.push(p.siblings ? `${n(p.siblings)} ভাইবোন` : 'কোনো ভাইবোন নেই')
     if (p.home) parts.push(`বাড়িতে আছে ${p.home}`)
+    if (p.mother) parts.push(`মায়ের নাম ${p.mother}`)
+    if (p.father) parts.push(`বাবার নাম ${p.father}`)
+    if (p.likes) parts.push(`তোমার ভালো লাগে: ${p.likes}`)
     if (!parts.length) return 'চলো, শুরু করি!'
     const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, আর ${parts.at(-1)}` : parts[0]
     return `তাহলে: ${list}। সব মনে রাখলাম!`
   },
+  /**
+   * Life questions, one now and then during a talk or a test (Mahacharya Ji, 20 Dec 2026:
+   * "as part of the testing process also we will keep gathering more information"). Each
+   * Acharya asks from their own world; the child's answer is kept, never marked, never timed.
+   */
+  life: {
+    gk: [
+      { k: 'dream', en: 'Tell me, what would you like to become when you grow up?', hi: 'बताओ, आगे चलकर तुम्हारा क्या बनने का सपना है?', bn: 'বলো তো, বড় হয়ে তুমি কী হতে চাও?' },
+      { k: 'friends', en: 'Who is your best friend, and what do you do together?', hi: 'तुम्हारा सबसे पक्का दोस्त कौन है, और साथ में तुम्हें क्या करना अच्छा लगता है?', bn: 'তোমার সবচেয়ে প্রিয় বন্ধু কে, আর তোমরা একসঙ্গে কী করো?' },
+    ],
+    maths: [
+      { k: 'shop', en: 'Do you ever go to the shop? What do you buy there?', hi: 'क्या कभी दुकान जाना होता है? वहाँ से क्या-क्या लाना होता है?', bn: 'তুমি কি কখনো দোকানে যাও? সেখান থেকে কী আনো?' },
+      { k: 'school', en: 'What is your school called, and which class do you like best there?', hi: 'तुम्हारे स्कूल का नाम क्या है, और वहाँ कौन-सी क्लास सबसे अच्छी लगती है?', bn: 'তোমার স্কুলের নাম কী, আর সেখানে কোন ক্লাস সবচেয়ে ভালো লাগে?' },
+    ],
+    physics: [
+      { k: 'play', en: 'What games do you like to play outside?', hi: 'बाहर कौन-से खेल खेलना तुम्हें अच्छा लगता है?', bn: 'বাইরে কোন খেলা খেলতে তোমার ভালো লাগে?' },
+      { k: 'make', en: 'Have you ever made something with your own hands? What was it?', hi: 'क्या तुमने कभी अपने हाथों से कुछ बनाया है? क्या था वह?', bn: 'তুমি কি কখনো নিজের হাতে কিছু বানিয়েছ? সেটা কী ছিল?' },
+    ],
+    chemistry: [
+      { k: 'food', en: 'What is your favourite food at home?', hi: 'घर का कौन-सा खाना तुम्हें सबसे ज़्यादा पसंद है?', bn: 'বাড়ির কোন খাবার তোমার সবচেয়ে প্রিয়?' },
+      { k: 'cook', en: 'Who cooks at your home? Do you help sometimes?', hi: 'तुम्हारे घर में खाना कौन बनाता है? क्या तुम्हें भी कभी मदद करने का मौका मिलता है?', bn: 'তোমাদের বাড়িতে কে রান্না করে? তুমি কি কখনো সাহায্য করো?' },
+    ],
+    biology: [
+      { k: 'animals', en: 'Are there any animals or plants at your home?', hi: 'क्या तुम्हारे घर पर कोई जानवर या पौधे हैं?', bn: 'তোমাদের বাড়িতে কি কোনো পশুপাখি বা গাছ আছে?' },
+      { k: 'outside', en: 'What do you see on your way to school?', hi: 'स्कूल के रास्ते में तुम्हें क्या-क्या दिखता है?', bn: 'স্কুলে যাওয়ার পথে তুমি কী কী দেখো?' },
+    ],
+  } as Record<SubjectId, { k: string; en: string; hi: string; bn: string }[]>,
+  /** Before a life question: it is not part of the test. */
+  lifeLead: { en: "Before the next question, tell me something about you. This one isn't marked.", hi: 'अगले सवाल से पहले, अपने बारे में कुछ बताओ। इसके नंबर नहीं हैं।', bn: 'পরের প্রশ্নের আগে, তোমার কথা একটু বলো। এর কোনো নম্বর নেই।' } as Record<Lang, string>,
+  lifeThanks: { en: 'Thank you for telling me! Now, the next question.', hi: 'बताने के लिए धन्यवाद! अब अगला सवाल।', bn: 'বলার জন্য ধন্যবাদ! এবার পরের প্রশ্ন।' } as Record<Lang, string>,
   /** A child Mahacharya Ji has met before: by name, no questions. */
   welcomeName: (lang: Lang, name: string) =>
     ({ en: `Welcome back, ${name}! Your journey goes on.`, hi: `फिर से स्वागत है, ${name}! तुम्हारा सफ़र आगे बढ़ता है।`, bn: `আবার স্বাগত, ${name}! তোমার যাত্রা এগিয়ে চলেছে।` })[lang],

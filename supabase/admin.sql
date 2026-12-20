@@ -82,6 +82,8 @@ drop policy if exists "profiles own" on public.profiles;
 drop policy if exists "profiles admin read" on public.profiles;
 create policy "profiles own" on public.profiles for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "profiles admin read" on public.profiles for select to authenticated using (public.is_admin());
+-- 20 Dec 2026 (later): the parents' names, what the child likes, and the answers to the Acharyas' life questions during talks and tests.
+alter table public.profiles add column if not exists mother text, add column if not exists father text, add column if not exists likes text, add column if not exists more jsonb not null default '[]';
 -- Places learned since content/places.ts: any signed-in child's browser may add one; only admins change or remove them.
 create table if not exists public.places (id text primary key, name jsonb not null, state jsonb, alt jsonb not null default '[]', facts jsonb not null default '[]', checked boolean not null default false, learned_by uuid default auth.uid(), created_at timestamptz not null default now());
 alter table public.places enable row level security;

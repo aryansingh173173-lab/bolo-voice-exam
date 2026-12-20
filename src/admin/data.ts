@@ -187,11 +187,15 @@ export interface ChildInfo {
   sisters: number | null
   siblings: number | null
   home: string | null
+  mother?: string | null
+  father?: string | null
+  likes?: string | null
+  more?: { k: string; said: string }[]
   updated_at: string
 }
 
 export async function loadProfiles(): Promise<ChildInfo[]> {
-  const r = await rest('profiles?select=username,name,age,place,brothers,sisters,siblings,home,updated_at&order=updated_at.desc')
+  const r = await rest('profiles?select=*&order=updated_at.desc')
   return r.ok ? ((await r.json()) as ChildInfo[]) : []
 }
 
@@ -219,7 +223,7 @@ export async function removePlace(id: string): Promise<boolean> {
 export function sampleProfiles(): ChildInfo[] {
   const at = new Date().toISOString()
   return [
-    { username: 'user01', name: 'Riya', age: 9, place: 'Patna', brothers: 1, sisters: 1, siblings: 2, home: 'mummy, papa and dadi', updated_at: at },
+    { username: 'user01', name: 'Riya', age: 9, place: 'Patna', brothers: 1, sisters: 1, siblings: 2, home: 'mummy, papa and dadi', mother: 'Sunita', father: 'Rajesh', likes: 'drawing and cricket', more: [{ k: 'animals', said: 'a cow and a mango tree' }, { k: 'food', said: 'khichdi' }], updated_at: at },
     { username: 'user02', name: 'Aman', age: 10, place: 'Nawada', brothers: 0, sisters: 2, siblings: 2, home: 'my parents and my uncle', updated_at: at },
     { username: 'user04', name: 'Sourav', age: 8, place: 'Howrah', brothers: 0, sisters: 0, siblings: 0, home: 'baba, ma and thakuma', updated_at: at },
   ]

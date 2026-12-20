@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ageOf, homeOf, nameOf, siblingsOf, type Profile } from '../src/lib/about'
+import { ageOf, emptyProfile, homeOf, nameOf, parentNameOf, saidOf, siblingsOf, type Profile } from '../src/lib/about'
 import { friendFor, matchPlace, placeFacts, FRIENDS } from '../src/lib/places'
 import { parsePlaceAsk, parsePlaceReply, placeId } from '../api/_place'
 import { guessesGender } from '../api/_talk'
@@ -57,6 +57,24 @@ describe("understanding the child's answers", () => {
     expect(homeOf('घर पर मम्मी पापा और दादी')).toBe('मम्मी पापा और दादी')
     expect(homeOf('বাড়িতে মা বাবা')).toBe('মা বাবা')
     expect(homeOf('')).toBeNull()
+  })
+})
+
+describe("the parents' names and what the child likes", () => {
+  it("a parent's name, however it is said", () => {
+    expect(parentNameOf("my mother's name is sunita")).toBe('Sunita')
+    expect(parentNameOf('Sunita Devi')).toBe('Sunita Devi')
+    expect(parentNameOf('papa ka naam rajesh hai')).toBe('Rajesh')
+    expect(parentNameOf('मेरी माँ का नाम सुनीता है')).toBe('सुनीता')
+    expect(parentNameOf('पापा का नाम राजेश है')).toBe('राजेश')
+    expect(parentNameOf('আমার মায়ের নাম রুমা')).toBe('রুমা')
+    expect(parentNameOf('বাবার নাম অমল')).toBe('অমল')
+    expect(parentNameOf('')).toBeNull()
+  })
+  it('what the child likes, in their own words', () => {
+    expect(saidOf('I like drawing and cricket.')).toBe('drawing and cricket')
+    expect(saidOf('dancing')).toBe('dancing')
+    expect(saidOf('')).toBeNull()
   })
 })
 
@@ -206,7 +224,7 @@ function rig(heard: (string | null)[], about: Partial<AboutOptions> = {}, lang: 
 
 describe('the opening', () => {
   it('a story, the details by voice, a fact about the town, a classmate, a summary; then the class and subject', async () => {
-    const { runner, lines, saved, done } = rig(['my name is riya', 'nine', 'I live in Patna', 'no', 'two brothers and one sister', 'mummy papa and dadi', 'class four', 'physics', '', 'sun', ''])
+    const { runner, lines, saved, done } = rig(['my name is riya', 'nine', 'I live in Patna', 'no', 'two brothers and one sister', 'mummy papa and dadi', "my mother's name is Sunita", 'Rajesh', 'I like drawing', 'class four', 'physics', '', 'sun', ''])
     runner.start()
     await done()
     const l = lines()
@@ -221,9 +239,12 @@ describe('the opening', () => {
     expect(l).toContain(AGENT.friendNo.en)
     expect(l).toContain(AGENT.askSiblings.en)
     expect(l).toContain(AGENT.askHome.en)
-    expect(l).toContain("So: your name is Riya, you are 9 years old, you live in Patna, you have 2 brothers and 1 sister and at home there is mummy papa and dadi. I've noted it all down!")
-    expect(saved[0]).toMatchObject({ name: 'Riya', age: 9, place: 'Patna', placeId: 'patna', brothers: 2, sisters: 1, home: 'mummy papa and dadi', lang: 'en' })
-    expect(l.indexOf("So: your name is Riya, you are 9 years old, you live in Patna, you have 2 brothers and 1 sister and at home there is mummy papa and dadi. I've noted it all down!")).toBeLessThan(l.indexOf(AGENT.askGrade.en))
+    expect(l).toContain(AGENT.askMother.en)
+    expect(l).toContain(AGENT.askFather.en)
+    expect(l).toContain(AGENT.askLikes.en)
+    expect(l).toContain(AGENT.likesOk.en + ' ' + "So: your name is Riya, you are 9 years old, you live in Patna, you have 2 brothers and 1 sister, at home there is mummy papa and dadi, your mother is Sunita and your father is Rajesh and you like drawing. I've noted it all down!")
+    expect(saved[0]).toMatchObject({ name: 'Riya', age: 9, place: 'Patna', placeId: 'patna', brothers: 2, sisters: 1, home: 'mummy papa and dadi', mother: 'Sunita', father: 'Rajesh', likes: 'drawing', lang: 'en' })
+    expect(l.indexOf(AGENT.likesOk.en + ' ' + "So: your name is Riya, you are 9 years old, you live in Patna, you have 2 brothers and 1 sister, at home there is mummy papa and dadi, your mother is Sunita and your father is Rajesh and you like drawing. I've noted it all down!")).toBeLessThan(l.indexOf(AGENT.askGrade.en))
     // The subject's Acharya opens with a fact to wonder at.
     const dev = l.find((x) => x.startsWith("Hello! I'm Dev Acharya. "))!
     expect(WONDERS.physics.some((w) => dev.includes(w.en))).toBe(true)
@@ -231,7 +252,7 @@ describe('the opening', () => {
   }, 30000)
 
   it('a child met before is welcomed by name, with no questions', async () => {
-    const { runner, lines, saved, done } = rig(['class four', 'physics', '', 'sun', ''], { known: { name: 'Riya', age: 9, place: 'Patna', placeId: 'patna', brothers: 0, sisters: 0, siblings: 0, home: null, lang: 'en' } })
+    const { runner, lines, saved, done } = rig(['class four', 'physics', '', 'sun', ''], { known: { ...emptyProfile('en'), name: 'Riya', age: 9, place: 'Patna', placeId: 'patna', brothers: 0, sisters: 0, siblings: 0 } })
     runner.start()
     await done()
     expect(lines()[1]).toBe(AGENT.welcomeName('en', 'Riya'))
@@ -240,7 +261,7 @@ describe('the opening', () => {
   }, 30000)
 
   it('silence never stops it; a place nobody knows is still welcomed', async () => {
-    const { runner, lines, saved, done } = rig([null, null, 'ten', 'Warisaliganj', 'yes', null, null, null, null, 'class four', 'physics', '', 'sun', ''])
+    const { runner, lines, saved, done } = rig([null, null, 'ten', 'Warisaliganj', 'yes', null, null, null, null, null, null, null, null, null, null, 'class four', 'physics', '', 'sun', ''])
     runner.start()
     await done()
     expect(lines()).toContain(AGENT.noHear.en[0] + ' ' + AGENT.askName.en)
@@ -251,11 +272,11 @@ describe('the opening', () => {
   }, 30000)
 
   it('in Hindi, nothing guesses whether the child is a boy or a girl', async () => {
-    const { runner, lines, done } = rig(['मेरा नाम रिया है', 'नौ', 'पटना', 'नहीं', 'एक भाई', 'मम्मी पापा', 'कक्षा चार', 'भौतिकी', '', 'सूरज', ''], {}, 'hi')
+    const { runner, lines, done } = rig(['मेरा नाम रिया है', 'नौ', 'पटना', 'नहीं', 'एक भाई', 'मम्मी पापा', 'मेरी माँ का नाम सुनीता है', 'राजेश', 'मुझे चित्र बनाना अच्छा लगता है', 'कक्षा चार', 'भौतिकी', '', 'सूरज', ''], {}, 'hi')
     runner.start()
     await done()
     for (const x of lines()) expect(guessesGender(x, 'hi'), x).toBe(false)
-    expect(lines()).toContain('तो: तुम्हारा नाम रिया है, उम्र 9 साल, घर पटना में, 1 भाई, और घर पर मम्मी पापा। मैंने सब याद रख लिया!')
+    expect(lines()).toContain(AGENT.likesOk.hi + ' ' + 'तो: तुम्हारा नाम रिया है, उम्र 9 साल, घर पटना में, 1 भाई, घर पर मम्मी पापा, माँ का नाम सुनीता, पिताजी का नाम राजेश, और तुम्हें अच्छा लगता है: चित्र बनाना अच्छा लगता है। मैंने सब याद रख लिया!')
   }, 30000)
 })
 
@@ -271,3 +292,69 @@ function checkTri(t: Tri, where: string) {
     if (l === 'bn') expect(/[0-9]/.test(s), `${where}.bn has 0-9: ${s}`).toBe(false)
   }
 }
+
+describe('life questions during a test and a talk', () => {
+  const qs = (n: number) => Array.from({ length: n }, (_, i) => ({ ...LIGHT, id: `light-${i}`, subject: (['biology', 'maths', 'chemistry', 'physics', 'gk'] as const)[i % 5] }))
+
+  it('a test asks two, off the clock and never marked; the answers are kept, and the summary is never kept for others', async () => {
+    const said: { text: string; who?: AcharyaId; keep?: (s: string) => boolean }[] = []
+    const saved: Profile[] = []
+    const heard: (string | null)[] = ['class four', 'sun', 'sun', 'sun', 'sun', 'sun', 'we have a cow and a mango tree', 'sun', 'sun', 'sun', 'sun', 'sun', 'my favourite food is khichdi', 'sun', 'sun', 'sun', 'sun', 'sun']
+    const voice: VoiceOut = { speak: async (text, _l, who, keep) => void said.push({ text, who, keep }), cancel() {}, unlock() {}, hasVoice: () => true, onSpeaking: () => () => {}, onWord: null }
+    const ears: VoiceIn = {
+      listen: async () => {
+        const next = heard.shift()
+        return next === undefined || next === null ? null : { alternatives: [next], text: next }
+      },
+      finish() {}, abort() {}, level: () => 0,
+    }
+    const paper = qs(15)
+    const runner = new ExamRunner({
+      lang: 'en', mode: 'test', speaker: voice, listener: ears, tapMode: false, keep: false,
+      test: { paper: (g) => ({ grade: g, no: 1, questions: paper }), questionMs: 40_000, totalMs: 360_000 },
+      about: { known: { ...emptyProfile('en'), name: 'Riya' }, save: (p) => void saved.push(p), place: async () => null },
+    })
+    const done = new Promise<void>((resolve) => runner.subscribe(() => runner.getState().closing && resolve()))
+    runner.start()
+    await done
+    const l = said.map((x) => x.text)
+    const first = l.find((x) => x.includes(AGENT.life.biology[0].en))!
+    const second = l.find((x) => x.includes(AGENT.life.biology[1].en))!
+    expect(first).toBe(AGENT.lifeLead.en + ' ' + AGENT.life.biology[0].en)
+    expect(said.find((x) => x.text === first)!.who).toBe('ananya')
+    expect(second).toBeTruthy()
+    expect(l.filter((x) => x === AGENT.lifeThanks.en)).toHaveLength(2)
+    // Every question still answered and marked; the life answers are not results.
+    expect(runner.getState().results).toHaveLength(15)
+    expect(runner.getState().results.every((r) => r.verdict === 'correct')).toBe(true)
+    expect(saved.at(-1)!.more).toEqual([
+      { k: 'animals', said: 'we have a cow and a mango tree' },
+      { k: 'outside', said: 'my favourite food is khichdi' },
+    ])
+  }, 30000)
+
+  it('a talk asks one, before the 4th question, and not one the child answered before', async () => {
+    const said: string[] = []
+    const saved: Profile[] = []
+    const heard: (string | null)[] = ['class four', 'biology', '', 'sun', '', 'sun', '', 'sun', '', 'my school is Kendriya Vidyalaya', 'sun', '', 'sun', '', '']
+    const voice: VoiceOut = { speak: async (text) => void said.push(text), cancel() {}, unlock() {}, hasVoice: () => true, onSpeaking: () => () => {}, onWord: null }
+    const ears: VoiceIn = {
+      listen: async () => {
+        const next = heard.shift()
+        return next === undefined || next === null ? null : { alternatives: [next], text: next }
+      },
+      finish() {}, abort() {}, level: () => 0,
+    }
+    const runner = new ExamRunner({
+      lang: 'en', mode: 'practice', speaker: voice, listener: ears, tapMode: false, keep: false,
+      build: () => qs(5).map((q) => ({ ...q, subject: 'biology' as const })),
+      about: { known: { ...emptyProfile('en'), name: 'Riya', more: [{ k: 'animals', said: 'a cat' }] }, save: (p) => void saved.push(p), place: async () => null },
+    })
+    const done = new Promise<void>((resolve) => runner.subscribe(() => runner.getState().closing && resolve()))
+    runner.start()
+    await done
+    expect(said).toContain(AGENT.lifeLead.en + ' ' + AGENT.life.biology[1].en)
+    expect(said.some((x) => x.includes(AGENT.life.biology[0].en))).toBe(false)
+    expect(saved.at(-1)!.more.map((m) => m.k)).toEqual(['animals', 'outside'])
+  }, 30000)
+})

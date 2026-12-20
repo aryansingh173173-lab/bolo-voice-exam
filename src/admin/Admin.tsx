@@ -585,6 +585,9 @@ function AcharyaBars({ rows }: { rows: Row[] }) {
   )
 }
 
+/** The life questions' keys (i18n `AGENT.life`), named for the table. */
+const LIFE_LABEL: Record<string, string> = { dream: 'Wants to be', friends: 'Best friend', shop: 'Shop', school: 'School', play: 'Plays', make: 'Made', food: 'Food', cook: 'Cooking', animals: 'Animals & plants', outside: 'On the way to school' }
+
 function ChildrenPage({ rows, accounts, profiles, now }: { rows: Row[]; accounts: string[]; profiles: ChildInfo[]; now: number }) {
   const list = children(rows, accounts, now)
   const about = new Map(profiles.map((p) => [p.username, p]))
@@ -604,8 +607,15 @@ function ChildrenPage({ rows, accounts, profiles, now }: { rows: Row[]; accounts
       </Panel>
       <Panel title="What children told Mahacharya Ji" note="the opening: their application, by voice">
         <Table
-          head={['Login', 'Name', 'Age', 'Lives in', 'Brothers · sisters', 'At home', 'Told on']}
-          rows={profiles.map((p) => [p.username, p.name ?? '—', p.age ?? '—', p.place ?? '—', sibs(p), <span key="h" className="adm-q">{p.home ?? '—'}</span>, when(p.updated_at)])}
+          head={['Login', 'Name', 'Age', 'Lives in', 'Brothers · sisters', 'At home', 'Mother', 'Father', 'Likes', 'Told the Acharyas since', 'Told on']}
+          rows={profiles.map((p) => [
+            p.username, p.name ?? '—', p.age ?? '—', p.place ?? '—', sibs(p),
+            <span key="h" className="adm-q">{p.home ?? '—'}</span>,
+            p.mother ?? '—', p.father ?? '—',
+            <span key="l" className="adm-q">{p.likes ?? '—'}</span>,
+            <span key="m" className="adm-q">{p.more?.length ? p.more.map((m) => `${LIFE_LABEL[m.k] ?? m.k}: ${m.said}`).join(' · ') : '—'}</span>,
+            when(p.updated_at),
+          ])}
           numeric={[2]}
         />
         <p className="adm-note">Personal details of children: keep this to admins, and get parents' consent before a public launch (DPDP Act).</p>

@@ -13,7 +13,7 @@ import { AGENT, SUBJECT_TEXT, num } from './i18n'
 import { recall, remember, toComeBack, type TalkRecord } from './record'
 import { ACHARYA, teacherOf, type AcharyaId } from '../content/acharyas'
 import { WONDERS } from '../content/wonders'
-import { ageOf, emptyProfile, homeOf, nameOf, siblingsOf, type Profile } from './about'
+import { ageOf, emptyProfile, fullProfile, homeOf, nameOf, parentNameOf, saidOf, siblingsOf, type Profile } from './about'
 import { friendFor, placeFacts, type Place } from './places'
 
 /**
@@ -583,6 +583,8 @@ export class ExamRunner {
       if (!this.briefed) await this.meet(gen)
       for (let i = from; i < this.total; i++) {
         if (this.state.results.length > i) continue
+        // One life question in a talk, before the 4th question.
+        if (i === 3) await this.askLife(i, subject, gen)
         await this.ask(i, gen)
       }
       await this.finish(gen)
@@ -661,7 +663,7 @@ export class ExamRunner {
     if (!a) return
     const { lang } = this.o
     if (a.known?.name) {
-      this.profile = a.known
+      this.profile = fullProfile(a.known)
       this.set({ phase: 'intro' })
       await this.say(AGENT.welcomeName(lang, a.known.name), gen)
       return
@@ -705,10 +707,58 @@ export class ExamRunner {
 
     Object.assign(p, siblingsOf(await this.askAbout(AGENT.askSiblings[lang], gen)))
     p.home = homeOf(await this.askAbout(AGENT.askHome[lang], gen))
+    p.mother = parentNameOf(await this.askAbout(AGENT.askMother[lang], gen))
+    p.father = parentNameOf(await this.askAbout(AGENT.askFather[lang], gen))
+    p.likes = saidOf(await this.askAbout(AGENT.askLikes[lang], gen), 80)
 
     a.save(p)
     this.set({ phase: 'intro', step: null })
-    await this.say(AGENT.summary(lang, { ...p, place: placeName ?? p.place }), gen)
+    // The summary is this child's own (their details): never kept for other children.
+    const summary = (p.likes ? AGENT.likesOk[lang] + ' ' : '') + AGENT.summary(lang, { ...p, place: placeName ?? p.place })
+    this.ownLines(AGENT.summary(lang, { ...p, place: placeName ?? p.place }))
+    await this.say(summary, gen)
+  }
+
+  /** Sentences only this child should hear (their details): never kept (`keepable`). */
+  private ownLines(line: string) {
+    for (const s of line.split(/(?<=[.!?।])\s+/)) if (s.trim()) this.modelSaid.add(s.trim())
+  }
+
+  /** Life questions already asked in this talk or test (by question index), so a resume doesn't ask again. */
+  private lifeAsked = new Set<number>()
+
+  /**
+   * A life question before question `i` (Mahacharya Ji, 20 Dec 2026: "as part of the testing
+   * process also we will keep gathering more information"): the coming question's Acharya asks
+   * about the child's own life, from their own world. Not marked and not timed (the test's
+   * clock runs only in `timed()`). Only when the child can answer by voice, and only questions
+   * this child hasn't answered before. The answer is kept in the profile (`more`).
+   */
+  private async askLife(i: number, subject: SubjectId, gen: number) {
+    const a = this.o.about
+    if (!a || this.state.tapMode || this.lifeAsked.has(i)) return
+    this.lifeAsked.add(i)
+    const { lang } = this.o
+    const p = fullProfile(this.profile ?? a.known ?? emptyProfile(lang))
+    const done = new Set(p.more.map((m) => m.k))
+    const q = AGENT.life[subject]?.find((x) => !done.has(x.k))
+    if (!q) return
+    const who = teacherOf(subject).id
+    const turnOver = who !== this.state.who
+    this.set({ who, subject, question: null, heard: '', interim: '', picked: null, verdict: null, settled: false, clued: false, tried: [], mood: null, phase: 'speaking' })
+    if (turnOver) {
+      await sleep(450)
+      this.check(gen)
+    }
+    const said = saidOf(await this.askAbout(AGENT.lifeLead[lang] + ' ' + q[lang], gen), 120)
+    this.set({ step: null })
+    if (said) {
+      p.more = [...p.more.filter((m) => m.k !== q.k), { k: q.k, said }]
+      this.profile = p
+      a.save(p)
+    }
+    this.set({ phase: 'speaking' })
+    await this.say(AGENT.lifeThanks[lang], gen)
   }
 
   /** One question of the opening: asked, listened to (once more after silence), and what the child said, or ''. */
@@ -1238,6 +1288,8 @@ export class ExamRunner {
     for (let i = 0; i < this.total; i++) {
       if (this.state.results[i]) continue
       if (this.state.clock!.total <= 0) break
+      // Two life questions in a test, after the 5th and the 10th question (off the clock).
+      if (i === 5 || i === 10) await this.askLife(i, this.questions[i].subject ?? 'gk', gen)
       await this.askTest(i, gen)
     }
     await this.finishTest(gen)

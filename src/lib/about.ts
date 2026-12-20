@@ -23,10 +23,26 @@ export interface Profile {
   siblings: number | null
   /** Who else lives at home, in the child's words. */
   home: string | null
+  /** The parents' names (Mahacharya Ji, 20 Dec 2026: "this is your parents, this parent's name is this"). */
+  mother: string | null
+  father: string | null
+  /** What the child likes doing, in their words ("आपको क्या अच्छा लगता है?"). */
+  likes: string | null
+  /** What the child said to the Acharyas' life questions later on, during a talk or a test ("we will keep gathering more information"). */
+  more: LifeNote[]
   lang: Lang
 }
 
-export const emptyProfile = (lang: Lang): Profile => ({ name: null, age: null, place: null, placeId: null, brothers: null, sisters: null, siblings: null, home: null, lang })
+/** One answer to a life question (`k`: the question's key in i18n `LIFE`), in the child's words. */
+export interface LifeNote {
+  k: string
+  said: string
+}
+
+export const emptyProfile = (lang: Lang): Profile => ({ name: null, age: null, place: null, placeId: null, brothers: null, sisters: null, siblings: null, home: null, mother: null, father: null, likes: null, more: [], lang })
+
+/** A profile saved before a field existed gets it empty. */
+export const fullProfile = (p: Profile): Profile => ({ ...emptyProfile(p.lang ?? 'en'), ...p, more: Array.isArray(p.more) ? p.more : [] })
 
 const PUNCT = /[.,!?;:"“”'’()\u0964\u0965]/g
 // "I'm" stays one word ("Im"), so the lead-in is still recognised.
@@ -104,6 +120,30 @@ export function homeOf(said: string): string | null {
   return s ? s.slice(0, 100) : null
 }
 
+/** Lead-ins before a parent's name ("my mother's name is", "मेरी माँ का नाम", "আমার মায়ের নাম"). */
+const PARENT_LEADS = [
+  /^(?:(?:mere|meri)\s+)?(?:mummy|mummy|mammi|maa|mata\s*ji|papa|pitaji|pita\s*ji|abbu|ammi)\s+(?:ka\s+)?(?:naam|nam|name)\s+(?:hai\s+)?/i,
+  /^(?:(?:my|her|his)\s+)?(?:mothers?|moms?|mums?|mummys?|mommys?|mamas?|maas?|ammis?|fathers?|dads?|daddys?|papas?|pitajis?|abbus?)\s+(?:name\s+)?(?:is\s+)?/i,
+  /^(?:(?:मेरी|मेरे)\s+)?(?:माँ|मां|मम्मी|माता\s*जी|माताजी|अम्मी|पापा|पिताजी|पिता\s*जी|पिता|अब्बू)\s+(?:का\s+)?(?:नाम\s+)?/,
+  /^(?:আমার\s+)?(?:মায়ের|মায়ের|মার|মা|বাবার|বাবা)\s+(?:নাম\s+)?/,
+]
+
+/** A parent's name from what the child said ("my mother's name is Sunita" → "Sunita", "पापा का नाम राजेश है" → "राजेश"). */
+export function parentNameOf(said: string): string | null {
+  let s = words(said).join(' ').trim()
+  for (const r of PARENT_LEADS) s = s.replace(r, '')
+  return s ? nameOf(s) : null
+}
+
+/** Free words from the child, without the question echoed back, kept short. */
+export function saidOf(said: string, max = 100): string | null {
+  const s = said
+    .replace(/[.!?\u0964]+$/g, '')
+    .replace(/^(?:i\s+(?:really\s+)?(?:like|love|enjoy)\s+|my\s+favou?rite\s+(?:thing\s+)?is\s+|मुझे\s+|আমার\s+)/i, '')
+    .trim()
+  return s ? s.slice(0, max) : null
+}
+
 // ---- where it is kept ---------------------------------------------------------------
 
 const KEY = 'bolo.about.v1'
@@ -118,7 +158,8 @@ function readAll(): Record<string, Profile> {
 
 /** This login's profile as this browser last saw it. */
 export function cachedProfile(username: string): Profile | null {
-  return readAll()[username] ?? null
+  const p = readAll()[username]
+  return p ? fullProfile(p) : null
 }
 
 /** This login's profile from Supabase (its own row), or the cached one when offline. */
@@ -126,7 +167,7 @@ export async function loadProfile(username: string): Promise<Profile | null> {
   const cached = cachedProfile(username)
   if (!authReady()) return cached
   try {
-    const r = await rest('profiles?select=name,age,place,place_id,brothers,sisters,siblings,home,lang&limit=1')
+    const r = await rest('profiles?select=*&limit=1')
     if (!r.ok) return cached
     const [row] = (await r.json()) as Record<string, unknown>[]
     if (!row) return null
@@ -139,6 +180,10 @@ export async function loadProfile(username: string): Promise<Profile | null> {
       sisters: (row.sisters as number) ?? null,
       siblings: (row.siblings as number) ?? null,
       home: (row.home as string) ?? null,
+      mother: (row.mother as string) ?? null,
+      father: (row.father as string) ?? null,
+      likes: (row.likes as string) ?? null,
+      more: Array.isArray(row.more) ? (row.more as LifeNote[]) : [],
       lang: (row.lang as Lang) ?? 'en',
     }
     writeCache(username, p)
@@ -163,14 +208,25 @@ function writeCache(username: string, p: Profile | null) {
 export async function saveProfile(username: string, p: Profile): Promise<void> {
   writeCache(username, p)
   if (!authReady()) return
+  const row: Record<string, unknown> = {
+    name: p.name, age: p.age, place: p.place, place_id: p.placeId, brothers: p.brothers, sisters: p.sisters, siblings: p.siblings, home: p.home, lang: p.lang,
+    mother: p.mother, father: p.father, likes: p.likes, more: p.more,
+  }
   try {
-    await rest('profiles?on_conflict=user_id', {
-      method: 'POST',
-      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({
-        name: p.name, age: p.age, place: p.place, place_id: p.placeId, brothers: p.brothers, sisters: p.sisters, siblings: p.siblings, home: p.home, lang: p.lang,
-      }),
-    })
+    const send = () =>
+      rest('profiles?on_conflict=user_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify(row),
+      })
+    let r = await send()
+    // Until supabase/admin.sql's newer columns exist, save without them (PostgREST names the missing one).
+    for (let i = 0; !r.ok && i < 4; i++) {
+      const missing = /'([a-z_]+)' column/.exec(await r.text().catch(() => ''))?.[1]
+      if (!missing || !(missing in row)) break
+      delete row[missing]
+      r = await send()
+    }
   } catch {
     /* kept in this browser; saved next time */
   }
