@@ -77,7 +77,7 @@ const hits = new Map<string, number[]>()
 /**
  * True when a caller has made too many paid calls in the last minute: `perIp` from one
  * address (Vercel sets x-real-ip itself, so it can't be faked) and ten times that from
- * everyone together. Cached audio never reaches the function, so it doesn't count.
+ * everyone together. Audio the CDN already has never reaches the function, so it doesn't count.
  */
 export function tooMany(req: Request, kind: string, perIp: number): boolean {
   const now = Date.now()

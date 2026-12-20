@@ -106,13 +106,17 @@ export class SarvamSpeaker {
     this.emit(false)
   }
 
-  /** Says `text` in the voice of `who` (the Acharya talking; Mahacharya Ji by default). */
-  async speak(text: string, lang: Lang, who: AcharyaId = 'mahacharya'): Promise<void> {
+  /**
+   * Says `text` in the voice of `who` (the Acharya talking; Mahacharya Ji by default).
+   * `keep` says whether a sentence may be kept for other children (api/tts.ts reuses it
+   * instead of buying it again); a sentence that is this child's own is not.
+   */
+  async speak(text: string, lang: Lang, who: AcharyaId = 'mahacharya', keep?: (sentence: string) => boolean): Promise<void> {
     if (this.failures >= 2) return this.fallback.speak(text, lang)
     const ticket = this.ticket
     const chunks = splitSentences(text)
     // Fetch every sentence at once so there is no gap between them.
-    const loads = chunks.map((c) => this.load(c, lang, who))
+    const loads = chunks.map((c) => this.load(c, lang, who, keep ? !keep(c) : false))
     loads.forEach((p) => p.catch(() => {}))
     this.emit(true)
     for (let i = 0; i < chunks.length; i++) {
@@ -133,9 +137,9 @@ export class SarvamSpeaker {
     if (ticket === this.ticket) this.emit(false)
   }
 
-  private async load(text: string, lang: Lang, who: AcharyaId): Promise<AudioBuffer> {
+  private async load(text: string, lang: Lang, who: AcharyaId, own: boolean): Promise<AudioBuffer> {
     const as = who === 'mahacharya' ? '' : `&who=${who}`
-    const url = `${API}/tts?lang=${lang}${as}&v=${encodeURIComponent(this.voice)}&text=${encodeURIComponent(text)}`
+    const url = `${API}/tts?lang=${lang}${as}${own ? '&own=1' : ''}&v=${encodeURIComponent(this.voice)}&text=${encodeURIComponent(text)}`
     // A child shouldn't wait: if Sarvam is slow (a cold start, a busy moment), give up after
     // 8 seconds and let the browser's voice say it instead.
     const ctl = new AbortController()

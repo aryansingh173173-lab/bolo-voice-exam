@@ -128,8 +128,11 @@ class Cancelled extends Error {}
 
 /** What speaks: the browser's own voice (voice/speaker.ts) or Sarvam (voice/cloud.ts). */
 export interface VoiceOut {
-  /** `who` picks the Acharya's own voice where the voice service has one. */
-  speak(text: string, lang: Lang, who?: AcharyaId): Promise<void>
+  /**
+   * `who` picks the Acharya's own voice where the voice service has one. `keep` says
+   * whether a sentence may be kept and reused for other children (not this child's own).
+   */
+  speak(text: string, lang: Lang, who?: AcharyaId, keep?: (sentence: string) => boolean): Promise<void>
   cancel(): void
   unlock(): void
   hasVoice(lang: Lang): boolean
@@ -478,8 +481,25 @@ export class ExamRunner {
     const me = this.mine(this.state.who)
     me.lines++
     me.chars += text.length
-    await this.o.speaker.speak(text, this.o.lang, this.state.who)
+    await this.o.speaker.speak(text, this.o.lang, this.state.who, this.keepable)
     this.check(gen)
+  }
+
+  /** Sentences of the chat model's lines to this child (see `keepable`). */
+  private modelSaid = new Set<string>()
+
+  /**
+   * Whether a sentence may be kept and reused for every child (api/tts.ts buys each one
+   * from Sarvam once). Not if it is this child's own: it has their name in it, or the
+   * chat model wrote it for them. Everything scripted (the story, the questions, the
+   * town facts, the clues) is the same for every child, so it is kept.
+   */
+  readonly keepable = (sentence: string): boolean => {
+    for (const s of this.modelSaid) if (sentence.includes(s)) return false
+    const name = this.profile?.name?.trim()
+    if (!name) return true
+    const words = new Set(sentence.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u))
+    return !name.toLowerCase().split(/\s+/).some((w) => w && words.has(w))
   }
 
   /** Whether the Acharya talking is a woman (for Hindi verb forms). */
@@ -510,6 +530,7 @@ export class ExamRunner {
         if (line) {
           this.stats.chatUsed++
           me.chatUsed++
+          for (const s of line.split(/(?<=[.!?।])\s+/)) if (s.trim()) this.modelSaid.add(s.trim())
         }
         return line || fallback
       })
@@ -648,6 +669,8 @@ export class ExamRunner {
     this.set({ phase: 'intro', step: 'about', question: null })
     await this.say(AGENT.story[lang], gen)
     const p = emptyProfile(lang)
+    // Filled in as the child answers; `keepable` needs the name as soon as it is said back.
+    this.profile = p
 
     p.name = nameOf(await this.askAbout(AGENT.askName[lang], gen))
     p.age = ageOf(await this.askAbout((p.name ? AGENT.nameOk(lang, p.name) : AGENT.metYou[lang]) + ' ' + AGENT.askAge[lang], gen))
@@ -683,7 +706,6 @@ export class ExamRunner {
     Object.assign(p, siblingsOf(await this.askAbout(AGENT.askSiblings[lang], gen)))
     p.home = homeOf(await this.askAbout(AGENT.askHome[lang], gen))
 
-    this.profile = p
     a.save(p)
     this.set({ phase: 'intro', step: null })
     await this.say(AGENT.summary(lang, { ...p, place: placeName ?? p.place }), gen)
