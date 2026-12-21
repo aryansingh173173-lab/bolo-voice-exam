@@ -9,6 +9,7 @@ import { Speaker } from './voice/speaker'
 import { listenSupport } from './voice/listener'
 import { SarvamListener, SarvamSpeaker, canRecord, probeSarvam } from './voice/cloud'
 import { sarvamChat } from './voice/talk'
+import { understandRemote } from './voice/understand'
 import { unlockAudio } from './voice/sfx'
 import { Home } from './screens/Home'
 import { Exam } from './screens/Exam'
@@ -181,6 +182,8 @@ export default function App() {
         },
         place: (said, l) => findPlace(said, l),
         placeHints,
+        // The child's answers are read by Sarvam's chat model when it is there (the rules otherwise).
+        understand: sarvam ? understandRemote : undefined,
       },
       ...(test
         ? {

@@ -212,7 +212,8 @@ export class SarvamListener {
     if (this.stream?.active && this.mic) return
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        // One channel, cleaned up by the browser: what Sarvam hears best (it works at 16 kHz, mono).
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       })
     } catch (e) {
       const name = (e as DOMException)?.name
@@ -247,13 +248,15 @@ export class SarvamListener {
     await this.open()
     if (gen !== this.gen) return null
     void this.ctx!.resume()
-    const silenceMs = opts.silenceMs ?? 1300
+    // Children pause to think mid-answer ("two brothers… and one sister"): don't cut them off too soon.
+    const silenceMs = opts.silenceMs ?? 1500
     const noSpeechMs = opts.noSpeechMs ?? 9000
     const maxMs = opts.maxMs ?? 15000
     const type = recordingType()
 
     const audio = await new Promise<Blob | null>((resolve) => {
-      const rec = new MediaRecorder(this.stream!, type ? { mimeType: type } : undefined)
+      // A clearer recording than the browser's default bit rate, still far under the 1 MB limit for 15 s.
+      const rec = new MediaRecorder(this.stream!, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 64000 })
       const parts: Blob[] = []
       rec.ondataavailable = (e) => e.data.size && parts.push(e.data)
       const t0 = performance.now()
@@ -284,7 +287,9 @@ export class SarvamListener {
           floor = (floor * samples + v) / ++samples
           return
         }
-        const threshold = Math.max(0.012, floor * 2.6)
+        // A child who starts answering at once makes the "room noise" their own voice; capping
+        // it keeps a quick answer from going unheard ("I didn't hear you" to a child who spoke).
+        const threshold = Math.max(0.012, Math.min(floor, 0.02) * 2.6)
         if (v > threshold) {
           loudFor += 50
           lastLoud = now
@@ -319,8 +324,10 @@ export class SarvamListener {
       if (Listener.supported()) this.broken = true
       return null
     }
-    const { transcript } = (await r.json()) as { transcript?: string }
+    const { transcript, also } = (await r.json()) as { transcript?: string; also?: unknown }
     const text = (transcript ?? '').trim()
-    return text ? { alternatives: [text], text } : null
+    // The other readings of the same audio (Hindi and Bengali: with English words in English, and all in the language's script).
+    const more = Array.isArray(also) ? also.filter((t): t is string => typeof t === 'string' && !!t.trim()).map((t) => t.trim()) : []
+    return text ? { alternatives: [text, ...more.filter((t) => t !== text)], text } : null
   }
 }

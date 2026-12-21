@@ -31,7 +31,7 @@ function devApi(mode: string): Plugin {
         if (env[k] && !process.env[k]) process.env[k] = env[k]
       }
       server.middlewares.use(async (req, res, next) => {
-        const route = req.url?.match(/^\/api\/(voice|tts|stt|talk|place)(?:\?|$)/)?.[1]
+        const route = req.url?.match(/^\/api\/(voice|tts|stt|talk|place|about)(?:\?|$)/)?.[1]
         if (!route) return next()
         try {
           const mod = await server.ssrLoadModule(`/api/${route}.ts`)

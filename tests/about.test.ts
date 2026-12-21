@@ -206,7 +206,7 @@ function rig(heard: (string | null)[], about: Partial<AboutOptions> = {}, lang: 
     level: () => 0,
   }
   const runner = new ExamRunner({
-    lang, mode: 'practice', speaker: voice, listener: ears, tapMode: false, keep: false,
+    lang, mode: 'practice', speaker: voice, listener: ears, tapMode: false, keep: false, rng: () => 0,
     build: () => [LIGHT],
     about: {
       known: null,
@@ -255,7 +255,7 @@ describe('the opening', () => {
     const { runner, lines, saved, done } = rig(['class four', 'physics', '', 'sun', ''], { known: { ...emptyProfile('en'), name: 'Riya', age: 9, place: 'Patna', placeId: 'patna', brothers: 0, sisters: 0, siblings: 0 } })
     runner.start()
     await done()
-    expect(lines()[1]).toBe(AGENT.welcomeName('en', 'Riya'))
+    expect(lines()[1]).toBe('Welcome back, Riya! Last time you told me: you live in Patna and you have no brothers or sisters. Your journey goes on.')
     expect(lines()).not.toContain(AGENT.story.en)
     expect(saved).toHaveLength(0)
   }, 30000)
@@ -310,7 +310,7 @@ describe('life questions during a test and a talk', () => {
     }
     const paper = qs(15)
     const runner = new ExamRunner({
-      lang: 'en', mode: 'test', speaker: voice, listener: ears, tapMode: false, keep: false,
+      lang: 'en', mode: 'test', speaker: voice, listener: ears, tapMode: false, keep: false, rng: () => 0,
       test: { paper: (g) => ({ grade: g, no: 1, questions: paper }), questionMs: 40_000, totalMs: 360_000 },
       about: { known: { ...emptyProfile('en'), name: 'Riya' }, save: (p) => void saved.push(p), place: async () => null },
     })
@@ -346,7 +346,7 @@ describe('life questions during a test and a talk', () => {
       finish() {}, abort() {}, level: () => 0,
     }
     const runner = new ExamRunner({
-      lang: 'en', mode: 'practice', speaker: voice, listener: ears, tapMode: false, keep: false,
+      lang: 'en', mode: 'practice', speaker: voice, listener: ears, tapMode: false, keep: false, rng: () => 0,
       build: () => qs(5).map((q) => ({ ...q, subject: 'biology' as const })),
       about: { known: { ...emptyProfile('en'), name: 'Riya', more: [{ k: 'animals', said: 'a cat' }] }, save: (p) => void saved.push(p), place: async () => null },
     })

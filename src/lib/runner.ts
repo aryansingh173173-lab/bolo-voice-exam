@@ -13,7 +13,7 @@ import { AGENT, SUBJECT_TEXT, num } from './i18n'
 import { recall, remember, toComeBack, type TalkRecord } from './record'
 import { ACHARYA, teacherOf, type AcharyaId } from '../content/acharyas'
 import { WONDERS } from '../content/wonders'
-import { ageOf, emptyProfile, fullProfile, homeOf, nameOf, parentNameOf, saidOf, siblingsOf, type Profile } from './about'
+import { emptyProfile, fullProfile, saidOf, understandLocal, type Field, type Profile, type Understood } from './about'
 import { friendFor, placeFacts, type Place } from './places'
 
 /**
@@ -173,6 +173,8 @@ export interface RunnerOptions {
   chat?: Chat
   /** Keeps the record for next time (default: this browser's localStorage). */
   keep?: boolean
+  /** Random numbers in [0, 1) for the opening's wording (tests pass their own). */
+  rng?: () => number
 }
 
 /** What the opening needs (App passes it; tests pass their own). */
@@ -185,6 +187,8 @@ export interface AboutOptions {
   place: (said: string, lang: Lang) => Promise<{ place: Place; learned: boolean } | null>
   /** Words to expect when the child says where they live (place names). */
   placeHints?: (lang: Lang) => Promise<string[]>
+  /** Reads an answer with Sarvam's chat model (api/about.ts); null: use the rules (lib/about.ts `understandLocal`). */
+  understand?: (ask: { lang: Lang; field: Field; asked: string; said: string; known: Profile }) => Promise<Understood | null>
 }
 
 /**
@@ -663,9 +667,14 @@ export class ExamRunner {
     if (!a) return
     const { lang } = this.o
     if (a.known?.name) {
-      this.profile = fullProfile(a.known)
+      const known = fullProfile(a.known)
+      this.profile = known
       this.set({ phase: 'intro' })
-      await this.say(AGENT.welcomeName(lang, a.known.name), gen)
+      // "Last time you told me…": one or two things they said, chosen at random.
+      const facts = this.remembered(known)
+      const line = AGENT.welcomeKnown(lang, known.name!, facts)
+      this.ownLines(line)
+      await this.say(line, gen)
       return
     }
     this.set({ phase: 'intro', step: 'about', question: null })
@@ -674,12 +683,14 @@ export class ExamRunner {
     // Filled in as the child answers; `keepable` needs the name as soon as it is said back.
     this.profile = p
 
-    p.name = nameOf(await this.askAbout(AGENT.askName[lang], gen))
-    p.age = ageOf(await this.askAbout((p.name ? AGENT.nameOk(lang, p.name) : AGENT.metYou[lang]) + ' ' + AGENT.askAge[lang], gen))
+    const name = await this.askDetail('name', this.way('askName'), p, gen)
+    if (name) Object.assign(p, name)
+    const age = await this.askDetail('age', (p.name ? AGENT.nameOk(lang, p.name) : AGENT.metYou[lang]) + ' ' + this.way('askAge'), p, gen)
+    if (age) Object.assign(p, age)
 
     const hints = a.placeHints ? await a.placeHints(lang).catch(() => []) : []
     this.check(gen)
-    const placeSaid = await this.askAbout((p.age !== null ? AGENT.ageOk(lang, num(p.age, lang)) + ' ' : '') + AGENT.askPlace[lang], gen, hints)
+    const placeSaid = (await this.askDetail('place', (p.age !== null ? AGENT.ageOk(lang, num(p.age, lang)) + ' ' : '') + this.way('askPlace'), p, gen, hints))?.place ?? ''
     let placeName: string | null = null
     if (placeSaid) {
       const found = await this.await(a.place(placeSaid, lang).catch(() => null), gen)
@@ -705,18 +716,95 @@ export class ExamRunner {
       }
     }
 
-    Object.assign(p, siblingsOf(await this.askAbout(AGENT.askSiblings[lang], gen)))
-    p.home = homeOf(await this.askAbout(AGENT.askHome[lang], gen))
-    p.mother = parentNameOf(await this.askAbout(AGENT.askMother[lang], gen))
-    p.father = parentNameOf(await this.askAbout(AGENT.askFather[lang], gen))
-    p.likes = saidOf(await this.askAbout(AGENT.askLikes[lang], gen), 80)
+    const sib = await this.askDetail('siblings', this.way('askSiblings'), p, gen)
+    if (sib) Object.assign(p, sib)
+    for (const [field, key] of [['home', 'askHome'], ['mother', 'askMother'], ['father', 'askFather'], ['likes', 'askLikes']] as const) {
+      const got = await this.askDetail(field, this.way(key), p, gen)
+      if (got) Object.assign(p, got)
+    }
 
     a.save(p)
     this.set({ phase: 'intro', step: null })
     // The summary is this child's own (their details): never kept for other children.
-    const summary = (p.likes ? AGENT.likesOk[lang] + ' ' : '') + AGENT.summary(lang, { ...p, place: placeName ?? p.place })
-    this.ownLines(AGENT.summary(lang, { ...p, place: placeName ?? p.place }))
-    await this.say(summary, gen)
+    const said = AGENT.summary(lang, { ...p, place: placeName ?? p.place })
+    this.ownLines(said)
+    await this.say((p.likes ? AGENT.likesOk[lang] + ' ' : '') + said, gen)
+  }
+
+  /** One of the ways to ask an opening question (`AGENT[key]` and `AGENT[key + 'Ways']`), at random. */
+  private way(key: 'askName' | 'askAge' | 'askPlace' | 'askSiblings' | 'askHome' | 'askMother' | 'askFather' | 'askLikes'): string {
+    const { lang } = this.o
+    const all = [AGENT[key][lang], ...AGENT[`${key}Ways`][lang]]
+    return all[Math.min(all.length - 1, Math.floor((this.o.rng ?? Math.random)() * all.length))]
+  }
+
+  /** One or two things a child told Mahacharya Ji last time, for "Last time you told me…". */
+  private remembered(p: Profile): Partial<Profile> {
+    const can: Partial<Profile>[] = []
+    if (p.place) can.push({ place: p.place })
+    if (p.brothers !== null && p.sisters !== null) can.push({ brothers: p.brothers, sisters: p.sisters })
+    else if (p.siblings !== null) can.push({ siblings: p.siblings })
+    if (p.likes) can.push({ likes: p.likes })
+    if (p.age !== null) can.push({ age: p.age })
+    const rng = this.o.rng ?? Math.random
+    const out: Partial<Profile> = {}
+    for (let i = 0; i < 2 && can.length; i++) Object.assign(out, can.splice(Math.floor(rng() * can.length) % can.length, 1)[0])
+    return out
+  }
+
+  /**
+   * One question of the opening, understood (Mahacharya Ji, 21 Dec 2026: "it goes by a fixed
+   * logic and doesn't use the language's intelligence"): the answer is read by the chat model
+   * when there is one, by the rules otherwise. A correction of something said before ("I said
+   * two brothers, but I also have a sister") is taken in and said back, then the question is
+   * asked again; an answer that doesn't answer the question is asked again once, kindly.
+   * Silence, "I don't know" or skip: the next question.
+   */
+  private async askDetail(field: Field, question: string, p: Profile, gen: number, hints: string[] = []): Promise<Partial<Profile> | null> {
+    const { lang } = this.o
+    const bare = {
+      name: AGENT.askName, age: AGENT.askAge, place: AGENT.askPlace, siblings: AGENT.askSiblings,
+      home: AGENT.askHome, mother: AGENT.askMother, father: AGENT.askFather, likes: AGENT.askLikes,
+    }[field][lang]
+    let q = question
+    for (let tries = 0; tries < 2; tries++) {
+      const said = await this.askAbout(q, gen, hints)
+      if (!said) return null
+      const cmd = detectCommand(said)
+      if (cmd === 'dontknow' || cmd === 'skip') return null
+      const u = await this.understand(field, q, said, p, gen)
+      const fixed = Object.keys(u.fix).length > 0
+      if (fixed) {
+        Object.assign(p, u.fix)
+        const line = AGENT.noted(lang, u.fix)
+        this.ownLines(line)
+        if (!u.answer) {
+          q = line + ' ' + bare
+          continue
+        }
+        this.set({ phase: 'speaking' })
+        await this.say(line, gen)
+      }
+      if (u.answer) return u.answer
+      if (tries === 0) q = AGENT.notCaught[lang] + ' ' + bare
+    }
+    return null
+  }
+
+  /** What an answer says: the chat model's reading, checked, or the rules' when it has none. */
+  private async understand(field: Field, asked: string, said: string, p: Profile, gen: number): Promise<Understood> {
+    const local = understandLocal(field, said, p)
+    const a = this.o.about
+    if (!a?.understand) return local
+    this.set({ phase: 'thinking' })
+    const remote = await this.await(a.understand({ lang: this.o.lang, field, asked, said, known: p }).catch(() => null), gen)
+    if (!remote) return local
+    // Names, ages and counts: the rules are strict enough to fill in what the model missed.
+    // Free words (the town, who's at home, what they like): the model decides ("I don't know" is no town).
+    const strict = field === 'name' || field === 'age' || field === 'siblings' || field === 'mother' || field === 'father'
+    const fix = { ...local.fix, ...remote.fix }
+    const answer = remote.answer ?? (strict && !Object.keys(fix).length ? local.answer : null)
+    return { answer, fix }
   }
 
   /** Sentences only this child should hear (their details): never kept (`keepable`). */
@@ -766,7 +854,7 @@ export class ExamRunner {
     this.set({ phase: 'speaking', step: 'about' })
     await this.say(question, gen)
     for (let tries = 0; tries < 2; tries++) {
-      const input = await this.listenOrTap(() => false, gen, hints)
+      const input = await this.listenOrTap(() => false, gen, hints, true)
       if (input.kind === 'speech') {
         const said = input.heard.alternatives[0]?.trim() ?? ''
         this.childSaid(said)
@@ -1110,7 +1198,7 @@ export class ExamRunner {
    */
   private async hearFree(gen: number, again?: string): Promise<string> {
     for (let tries = 0; tries < 2; tries++) {
-      const input = await this.listenOrTap(() => false, gen, [])
+      const input = await this.listenOrTap(() => false, gen, [], true)
       if (input.kind === 'speech') {
         const said = input.heard.alternatives[0]?.trim() ?? ''
         this.childSaid(said)
@@ -1155,7 +1243,8 @@ export class ExamRunner {
     else if (x.cmd === 'repeat') this.stats.repeats++
   }
 
-  private listenOrTap(isComplete: (said: string) => boolean, gen: number, hints: string[] = []): Promise<Input> {
+  /** `open`: an answer in the child's own words (their details, a follow-up), so a longer pause is allowed before the turn ends. */
+  private listenOrTap(isComplete: (said: string) => boolean, gen: number, hints: string[] = [], open = false): Promise<Input> {
     this.check(gen)
     if (this.queued) {
       const x = this.queued
@@ -1185,6 +1274,7 @@ export class ExamRunner {
             onSound: () => (this.soundAt = performance.now()),
             isComplete,
             hints,
+            ...(open ? { silenceMs: 2200 } : {}),
           })
           .then((h) => {
             const p = this.pending

@@ -1,5 +1,19 @@
 import type { Lang, SubjectId } from '../content/types'
 
+/** The child's details as the opening's lines need them (lib/about.ts `Profile`). */
+export interface Facts {
+  name?: string | null
+  age?: number | null
+  place?: string | null
+  brothers?: number | null
+  sisters?: number | null
+  siblings?: number | null
+  home?: string | null
+  mother?: string | null
+  father?: string | null
+  likes?: string | null
+}
+
 export const LANG_NAMES: Record<Lang, { short: string; long: string }> = {
   en: { short: 'EN', long: 'English' },
   hi: { short: 'हिं', long: 'हिन्दी' },
@@ -495,57 +509,126 @@ export const AGENT = {
   askLikes: { en: 'What do you like doing most of all?', hi: 'तुम्हें सबसे ज़्यादा क्या करना अच्छा लगता है?', bn: 'তোমার সবচেয়ে বেশি কী করতে ভালো লাগে?' } as Record<Lang, string>,
   likesOk: { en: 'That sounds lovely!', hi: 'यह तो बहुत अच्छा है!', bn: 'বাহ, খুব সুন্দর!' } as Record<Lang, string>,
   /** The summary at the end of the opening: what was noted (Mahacharya Ji: "this is your name, your age, where you live…"). */
-  summary(lang: Lang, p: { name: string | null; age: number | null; place: string | null; brothers: number | null; sisters: number | null; siblings: number | null; home: string | null; mother?: string | null; father?: string | null; likes?: string | null }) {
+  /**
+   * Other ways to ask the opening's questions (Mahacharya Ji, 21 Dec 2026: the flow "is the same
+   * for everyone"). The runner picks one of the line above and these, at random per child.
+   */
+  askNameWays: {
+    en: ['Tell me, what should I call you?', "Let's start with your name. What is it?"],
+    hi: ['सबसे पहले, अपना नाम बताओ?', 'तुम्हें किस नाम से बुलाऊँ?'],
+    bn: ['তোমাকে কী নামে ডাকব?', 'প্রথমে তোমার নামটা বলো তো?'],
+  } as Record<Lang, string[]>,
+  askAgeWays: {
+    en: ['And how old are you now?', 'Tell me, how many years old are you?'],
+    hi: ['तुम्हारी उम्र कितने साल है?', 'अच्छा, तुम्हारी उम्र क्या है?'],
+    bn: ['তোমার বয়স কত বছর?', 'আচ্ছা, তুমি কত বছরের?'],
+  } as Record<Lang, string[]>,
+  askPlaceWays: {
+    en: ['Where do you live? Which town or village?', 'Which town or village is your home in?'],
+    hi: ['तुम्हारा घर किस शहर या गाँव में है?', 'और घर कहाँ है तुम्हारा? किस शहर या गाँव में?'],
+    bn: ['তুমি কোথায় থাকো? কোন শহর বা গ্রামে?', 'তোমাদের বাড়ি কোন শহরে বা গ্রামে?'],
+  } as Record<Lang, string[]>,
+  askSiblingsWays: {
+    en: ['Do you have any brothers or sisters? How many?', 'Tell me about your brothers and sisters. How many are there?'],
+    hi: ['क्या तुम्हारे भाई-बहन हैं? कितने?', 'तुम्हारे कितने भाई और कितनी बहनें हैं?'],
+    bn: ['তোমার কি ভাইবোন আছে? কজন?', 'তোমার কজন ভাই আর কজন বোন?'],
+  } as Record<Lang, string[]>,
+  askHomeWays: {
+    en: ['Who else lives in your home?', 'And at home, who lives with you?'],
+    hi: ['तुम्हारे घर में और कौन-कौन है?', 'घर पर साथ में और कौन रहता है?'],
+    bn: ['তোমাদের বাড়িতে আর কে কে আছে?', 'বাড়িতে তোমার সঙ্গে আর কে থাকে?'],
+  } as Record<Lang, string[]>,
+  askMotherWays: {
+    en: ["Tell me your mother's name.", "What is your mum's name?"],
+    hi: ['माँ का नाम क्या है?', 'अपनी माँ का नाम बताओ?'],
+    bn: ['মায়ের নাম কী?', 'তোমার মায়ের নামটা বলো তো?'],
+  } as Record<Lang, string[]>,
+  askFatherWays: {
+    en: ["And what is your father's name?", "And your papa's name?"],
+    hi: ['और तुम्हारे पिताजी का नाम क्या है?', 'और पापा का नाम?'],
+    bn: ['আর তোমার বাবার নাম কী?', 'আর বাবার নামটা?'],
+  } as Record<Lang, string[]>,
+  askLikesWays: {
+    en: ['What do you love to do most?', 'What is your favourite thing to do?'],
+    hi: ['तुम्हें क्या करना सबसे अच्छा लगता है?', 'खाली समय में तुम्हें क्या करना पसंद है?'],
+    bn: ['তোমার কী করতে সবচেয়ে ভালো লাগে?', 'অবসরে তুমি কী করতে ভালোবাসো?'],
+  } as Record<Lang, string[]>,
+  /** The details as short phrases, in this order ("your name is Riya", "you are 9 years old"…); only the ones known. */
+  facts(lang: Lang, p: Facts): string[] {
     const n = (x: number) => num(x, lang)
     const parts: string[] = []
-    const b = p.brothers, s = p.sisters
+    const b = p.brothers ?? null, s = p.sisters ?? null, sib = p.siblings ?? null
     if (lang === 'en') {
       if (p.name) parts.push(`your name is ${p.name}`)
-      if (p.age !== null) parts.push(`you are ${n(p.age)} years old`)
+      if (p.age != null) parts.push(`you are ${n(p.age)} years old`)
       if (p.place) parts.push(`you live in ${p.place}`)
       if (b !== null && s !== null) {
         if (b + s === 0) parts.push('you have no brothers or sisters')
         else parts.push(`you have ${[b ? `${n(b)} ${b === 1 ? 'brother' : 'brothers'}` : '', s ? `${n(s)} ${s === 1 ? 'sister' : 'sisters'}` : ''].filter(Boolean).join(' and ')}`)
-      } else if (p.siblings !== null) parts.push(p.siblings ? `you have ${n(p.siblings)} brothers and sisters` : 'you have no brothers or sisters')
+      } else if (sib !== null) parts.push(sib ? `you have ${n(sib)} brothers and sisters` : 'you have no brothers or sisters')
       if (p.home) parts.push(`at home there is ${p.home}`)
       if (p.mother && p.father) parts.push(`your mother is ${p.mother} and your father is ${p.father}`)
       else if (p.mother) parts.push(`your mother is ${p.mother}`)
       else if (p.father) parts.push(`your father is ${p.father}`)
       if (p.likes) parts.push(`you like ${p.likes}`)
-      if (!parts.length) return "Let's begin!"
-      const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
-      return `So: ${list}. I've noted it all down!`
+      return parts
     }
     if (lang === 'hi') {
       if (p.name) parts.push(`तुम्हारा नाम ${p.name} है`)
-      if (p.age !== null) parts.push(`उम्र ${n(p.age)} साल`)
+      if (p.age != null) parts.push(`उम्र ${n(p.age)} साल`)
       if (p.place) parts.push(`घर ${p.place} में`)
       if (b !== null && s !== null) {
         if (b + s === 0) parts.push('कोई भाई-बहन नहीं')
         else parts.push([b ? `${n(b)} भाई` : '', s ? `${n(s)} ${s === 1 ? 'बहन' : 'बहनें'}` : ''].filter(Boolean).join(' और '))
-      } else if (p.siblings !== null) parts.push(p.siblings ? `${n(p.siblings)} भाई-बहन` : 'कोई भाई-बहन नहीं')
+      } else if (sib !== null) parts.push(sib ? `${n(sib)} भाई-बहन` : 'कोई भाई-बहन नहीं')
       if (p.home) parts.push(`घर पर ${p.home}`)
       if (p.mother) parts.push(`माँ का नाम ${p.mother}`)
       if (p.father) parts.push(`पिताजी का नाम ${p.father}`)
       if (p.likes) parts.push(`तुम्हें अच्छा लगता है: ${p.likes}`)
-      if (!parts.length) return 'चलो, शुरू करते हैं!'
-      const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, और ${parts.at(-1)}` : parts[0]
-      return `तो: ${list}। मैंने सब याद रख लिया!`
+      return parts
     }
     if (p.name) parts.push(`তোমার নাম ${p.name}`)
-    if (p.age !== null) parts.push(`বয়স ${n(p.age)} বছর`)
+    if (p.age != null) parts.push(`বয়স ${n(p.age)} বছর`)
     if (p.place) parts.push(`বাড়ি ${p.place}-তে`)
     if (b !== null && s !== null) {
       if (b + s === 0) parts.push('কোনো ভাইবোন নেই')
       else parts.push([b ? `${n(b)} ভাই` : '', s ? `${n(s)} বোন` : ''].filter(Boolean).join(' আর '))
-    } else if (p.siblings !== null) parts.push(p.siblings ? `${n(p.siblings)} ভাইবোন` : 'কোনো ভাইবোন নেই')
+    } else if (sib !== null) parts.push(sib ? `${n(sib)} ভাইবোন` : 'কোনো ভাইবোন নেই')
     if (p.home) parts.push(`বাড়িতে আছে ${p.home}`)
     if (p.mother) parts.push(`মায়ের নাম ${p.mother}`)
     if (p.father) parts.push(`বাবার নাম ${p.father}`)
     if (p.likes) parts.push(`তোমার ভালো লাগে: ${p.likes}`)
-    if (!parts.length) return 'চলো, শুরু করি!'
-    const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, আর ${parts.at(-1)}` : parts[0]
-    return `তাহলে: ${list}। সব মনে রাখলাম!`
+    return parts
+  },
+  /** A list in each language's way ("a, b and c"). */
+  list(lang: Lang, parts: string[]) {
+    const and = { en: ' and ', hi: ', और ', bn: ', আর ' }[lang]
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')}${and}${parts.at(-1)}` : parts[0] ?? ''
+  },
+  /** The summary at the end of the opening: what was noted (Mahacharya Ji: "this is your name, your age, where you live…"). */
+  summary(lang: Lang, p: Facts) {
+    const parts = AGENT.facts(lang, p)
+    if (!parts.length) return { en: "Let's begin!", hi: 'चलो, शुरू करते हैं!', bn: 'চলো, শুরু করি!' }[lang]
+    const list = AGENT.list(lang, parts)
+    return { en: `So: ${list}. I've noted it all down!`, hi: `तो: ${list}। मैंने सब याद रख लिया!`, bn: `তাহলে: ${list}। সব মনে রাখলাম!` }[lang]
+  },
+  /** A correction taken in (Mahacharya Ji, 21 Dec 2026: "I said two brothers, but I also have a sister"). */
+  noted(lang: Lang, p: Facts) {
+    const list = AGENT.list(lang, AGENT.facts(lang, p))
+    return { en: `Oh, I see: ${list}. Got it!`, hi: `अच्छा, तो ${list}। ठीक है, लिख लिया!`, bn: `আচ্ছা, তাহলে ${list}। ঠিক আছে, লিখে নিলাম!` }[lang]
+  },
+  /** An answer that didn't answer the question: said kindly, then the question again. */
+  notCaught: { en: "Sorry, I didn't quite catch that.", hi: 'माफ़ करना, मैं ठीक से समझ नहीं पाया।', bn: 'দুঃখিত, ঠিক বুঝতে পারলাম না।' } as Record<Lang, string>,
+  /** A child met before: by name, with one or two things they said last time (Mahacharya Ji, 21 Dec 2026: "next time it should say: last time you told me…"). */
+  welcomeKnown(lang: Lang, name: string, p: Facts) {
+    const parts = AGENT.facts(lang, p)
+    if (!parts.length) return AGENT.welcomeName(lang, name)
+    const list = AGENT.list(lang, parts)
+    return {
+      en: `Welcome back, ${name}! Last time you told me: ${list}. Your journey goes on.`,
+      hi: `फिर से स्वागत है, ${name}! पिछली बार तुमने बताया था: ${list}। तुम्हारा सफ़र आगे बढ़ता है।`,
+      bn: `আবার স্বাগত, ${name}! গতবার তুমি বলেছিলে: ${list}। তোমার যাত্রা এগিয়ে চলেছে।`,
+    }[lang]
   },
   /**
    * Life questions, one now and then during a talk or a test (Mahacharya Ji, 20 Dec 2026:

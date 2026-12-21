@@ -94,7 +94,7 @@ function rig(heard: (string | null)[], chat?: () => Promise<string | null>) {
     level: () => 0,
   }
   const runner = new ExamRunner({
-    lang: 'en', mode: 'practice', speaker: voice, listener: ears, tapMode: false, keep: false,
+    lang: 'en', mode: 'practice', speaker: voice, listener: ears, tapMode: false, keep: false, rng: () => 0,
     build: () => [LIGHT],
     chat: chat ? async () => chat() : undefined,
     about: {

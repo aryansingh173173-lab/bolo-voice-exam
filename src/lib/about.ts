@@ -144,6 +144,164 @@ export function saidOf(said: string, max = 100): string | null {
   return s ? s.slice(0, max) : null
 }
 
+// ---- understanding an answer (Mahacharya Ji, 21 Dec 2026: "it runs on a fixed logic, it doesn't use the language's intelligence") ----
+
+/** The details asked in the opening, one question each. */
+export type Field = 'name' | 'age' | 'place' | 'siblings' | 'home' | 'mother' | 'father' | 'likes'
+
+/** What one answer said: the asked detail (null: not answered), and earlier details the child corrected or added. */
+export interface Understood {
+  answer: Partial<Profile> | null
+  fix: Partial<Profile>
+}
+
+const NUMBER_WORD = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen|char|paanch)\b|एक|दो|तीन|चार|पाँच|पांच|छह|सात|এক|দুই|তিন|চার|পাঁচ/i
+const CORRECTION = /\b(?:but|also|actually|sorry|wait|no|not|i\s+said|lekin|par|bhi|nahi|nahin)\b|लेकिन|पर\s|भी|नहीं|असल|माफ़|रुको|बोला\s+था|কিন্তু|ও\s|আসলে|না[,\s]|বলেছিলাম/i
+
+const GOING_BACK = /\b(?:but|actually|sorry|wait|i\s+said|i\s+told|lekin)\b|लेकिन|नहीं|बोला\s+था|बताया\s+था|कहा\s+था|কিন্তু|আসলে|বলেছিলাম/i
+
+/**
+ * Brothers and sisters the child mentions: only the ones they name ("I also have a sister"
+ * says nothing about brothers), or none at all.
+ */
+export function siblingsMentioned(said: string): Partial<Pick<Profile, 'brothers' | 'sisters'>> {
+  const ws = words(said.toLowerCase())
+  const out: Partial<Pick<Profile, 'brothers' | 'sisters'>> = {}
+  const all = siblingsOf(said)
+  if (ws.some((w) => BROTHER.test(w))) out.brothers = all.brothers ?? 1
+  if (ws.some((w) => SISTER.test(w))) out.sisters = all.sisters ?? 1
+  return out
+}
+
+/** Words that are never part of a name ("है", "but", "brother"…): a "name" with them in it is something else. */
+const NOT_NAME = /^(?:is|was|my|i|am|and|but|not|no|said|have|has|brothers?|sisters?|mother|father|years?|old|hai|hain|tha|lekin|aur|mera|meri|mere|bhai|behen|bahan|nahi|nahin|है|हैं|था|थी|मैं|मै|मेरा|मेरी|मेरे|और|लेकिन|पर|भाई|बहन|नहीं|पहले|बोला|साल|उम्र|আমি|আমার|আর|কিন্তু|ভাই|বোন|না|বছর|বললাম|ছিল|আছে)$/i
+const NAME_FILLER = /^(?:is|hai|है|হল|হলো|ji|जी)$/i
+
+/** A name, if what the child said is one (a name is 1 to 3 words, nothing else in it). */
+export function nameFits(said: string, parse: (s: string) => string | null = nameOf): string | null {
+  const n = parse(said)
+  if (!n) return null
+  const ws = n.split(/\s+/).filter((w) => !NAME_FILLER.test(w))
+  if (!ws.length || ws.length > 3 || ws.some((w) => NOT_NAME.test(w))) return null
+  // A long sentence isn't a name, even when its first words could be.
+  if (words(said).length > 7) return null
+  return ws.join(' ')
+}
+
+/**
+ * What one answer to `field` said, by rules (no model): the detail asked for if it fits,
+ * and a correction of the brothers and sisters ("I said two brothers, but I also have a
+ * sister") when the child goes back to it. `known` is what the child said before.
+ */
+export function understandLocal(field: Field, said: string, known: Profile): Understood {
+  const fix: Partial<Profile> = {}
+  const text = said.trim()
+  if (!text) return { answer: null, fix }
+  // Going back to brothers and sisters: a count or a word like "but", "also", "लेकिन", "भी".
+  // In "who lives at home" brothers are an answer ("mummy, papa and my brother"), so there it
+  // takes a clear going-back ("I said…", "but", "लेकिन", "नहीं"). Never in the siblings question itself.
+  if (field !== 'siblings') {
+    const sib = siblingsMentioned(text)
+    const back = field === 'home' ? GOING_BACK.test(text) : NUMBER_WORD.test(text) || CORRECTION.test(text)
+    if ((sib.brothers !== undefined || sib.sisters !== undefined) && back) {
+      const also = /\b(?:also|bhi)\b|भी|ও\s/i.test(text)
+      const brothers = sib.brothers ?? (also ? known.brothers ?? 0 : known.brothers ?? 0)
+      const sisters = sib.sisters ?? (also ? known.sisters ?? 0 : known.sisters ?? 0)
+      Object.assign(fix, { brothers, sisters, siblings: brothers + sisters })
+      return { answer: null, fix }
+    }
+  }
+  switch (field) {
+    case 'name': {
+      const name = nameFits(text)
+      return { answer: name ? { name } : null, fix }
+    }
+    case 'mother':
+    case 'father': {
+      const name = nameFits(text, parentNameOf)
+      return { answer: name ? { [field]: name } : null, fix }
+    }
+    case 'age': {
+      const age = ageOf(text)
+      return { answer: age !== null ? { age } : null, fix }
+    }
+    case 'siblings': {
+      const sib = siblingsOf(text)
+      return { answer: sib.brothers !== null || sib.sisters !== null || sib.siblings !== null ? sib : null, fix }
+    }
+    case 'place':
+      return { answer: { place: text.slice(0, 60) }, fix }
+    case 'home': {
+      const home = homeOf(text)
+      return { answer: home ? { home } : null, fix }
+    }
+    case 'likes': {
+      const likes = saidOf(text, 80)
+      return { answer: likes ? { likes } : null, fix }
+    }
+  }
+}
+
+/**
+ * Checks a reading of an answer (from the chat model, api/about.ts) the way the app needs it:
+ * only known details, names of 1–3 words, ages 3–18, counts 0–15, short phrases. Anything
+ * else is dropped, so a bad reply can never put nonsense into a child's record.
+ */
+export function cleanUnderstood(raw: unknown, field: Field): Understood | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as { answer?: unknown; fix?: unknown }
+  const one = (k: string, v: unknown): Partial<Profile> | null => {
+    if (v === null || v === undefined) return null
+    if (k === 'name' || k === 'mother' || k === 'father') {
+      if (typeof v !== 'string') return null
+      const n = nameFits(v, (x) => x.trim() || null)
+      return n && n.length <= 30 && !/\d/.test(n) ? { [k]: n } : null
+    }
+    if (k === 'age') {
+      const n = typeof v === 'number' ? v : Number(v)
+      return Number.isInteger(n) && n >= 3 && n <= 18 ? { age: n } : null
+    }
+    if (k === 'brothers' || k === 'sisters') {
+      const n = typeof v === 'number' ? v : Number(v)
+      return Number.isInteger(n) && n >= 0 && n <= 15 ? { [k]: n } : null
+    }
+    if (k === 'siblings') {
+      if (typeof v === 'object') {
+        const o = v as { brothers?: unknown; sisters?: unknown }
+        const b = one('brothers', o.brothers), s = one('sisters', o.sisters)
+        if (!b && !s) return null
+        const out = { ...(b ?? {}), ...(s ?? {}) } as Partial<Profile>
+        out.siblings = (out.brothers ?? 0) + (out.sisters ?? 0)
+        return out
+      }
+      const n = typeof v === 'number' ? v : Number(v)
+      return Number.isInteger(n) && n >= 0 && n <= 15 ? { siblings: n } : null
+    }
+    if (k === 'place' || k === 'home' || k === 'likes') {
+      if (typeof v !== 'string') return null
+      const t = v.replace(/[<>{}\[\]`*_#|\\]/g, '').replace(/https?:\S+/g, '').trim()
+      return t && t.length <= 80 ? { [k]: t } : null
+    }
+    return null
+  }
+  const answer = one(field, r.answer)
+  const fix: Partial<Profile> = {}
+  if (r.fix && typeof r.fix === 'object') {
+    for (const [k, v] of Object.entries(r.fix as Record<string, unknown>).slice(0, 8)) {
+      if (k === field) continue
+      if (k === 'brothers' || k === 'sisters') {
+        const x = one(k, v)
+        if (x) Object.assign(fix, x)
+      } else if (['name', 'age', 'place', 'siblings', 'home', 'mother', 'father', 'likes'].includes(k)) {
+        const x = one(k, v)
+        if (x) Object.assign(fix, x)
+      }
+    }
+    if (fix.brothers !== undefined || fix.sisters !== undefined) fix.siblings = (fix.brothers ?? 0) + (fix.sisters ?? 0)
+  }
+  return { answer, fix }
+}
+
 // ---- where it is kept ---------------------------------------------------------------
 
 const KEY = 'bolo.about.v1'

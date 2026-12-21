@@ -3,7 +3,7 @@ import { ACHARYA, faceOf, type AcharyaId } from '../content/acharyas'
 import type { Stage } from '../lib/telemetry'
 import { checkPlace, loadAccounts, loadLearned, loadProfiles, loadTalks, removePlace, sampleLearned, sampleProfiles, sampleTalks, type ChildInfo, type LearnedRow } from './data'
 import {
-  acharyaCosts, answeredOf, attention, children, costOf, funnel, groupBy, inRange, isTest, notReachedOf, overview, paperStats, perDay, questionStats, ranking, rankingCsv, rightOf, shareCost, statusOf, toCsv, voice,
+  acharyaCosts, answeredOf, attention, children, costOf, funnel, groupBy, inRange, isTest, notReachedOf, overview, paperStats, perDay, questionStats, ranking, rankingCsv, rightOf, shareCost, statusOf, sttReadings, toCsv, voice,
   ACHARYA_IDS, PRICE, CHAT_TOKENS, TEST_SUBJECTS,
   type Day, type Range, type Row,
 } from './metrics'
@@ -441,7 +441,7 @@ function TalkView({ r, now, onClose }: { r: Row; now: number; onClose: () => voi
   const tu = r.timed_out ?? 0
   const split = r.by_acharya
     ? ACHARYA_IDS.filter((id) => r.by_acharya![id])
-        .map((id) => ({ id, a: r.by_acharya![id], cost: shareCost(r.voice, r.by_acharya![id]) }))
+        .map((id) => ({ id, a: r.by_acharya![id], cost: shareCost(r.voice, r.by_acharya![id], sttReadings(r)) }))
         .sort((x, y) => y.cost.total - x.cost.total || y.a.chars - x.a.chars)
     : null
   return (

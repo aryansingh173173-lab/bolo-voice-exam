@@ -6,6 +6,7 @@ import { allowedCaller, env, json, localeOf, sarvamError, sarvamKey, tooMany } f
  *
  * `hints` are the words the child is likely to say right now (the answer choices, the
  * subject names, the class numbers). Sarvam uses them as keyterms to bias recognition.
+ * `also` holds the other readings of the same audio (see below), for the answer matcher.
  */
 export async function POST(req: Request): Promise<Response> {
   const key = sarvamKey()
@@ -32,19 +33,36 @@ export async function POST(req: Request): Promise<Response> {
   }
 
   const ext = type.includes('mp4') || type.includes('aac') ? 'm4a' : type.includes('ogg') ? 'ogg' : type.includes('wav') ? 'wav' : type.includes('mpeg') ? 'mp3' : 'webm'
-  const form = new FormData()
-  form.append('file', new Blob([audio], { type }), `answer.${ext}`)
-  form.append('model', env('SARVAM_STT_MODEL') || 'saaras:v4')
-  form.append('mode', 'transcribe')
-  form.append('language_code', locale)
-  if (hints.length) form.append('keyterms', JSON.stringify(hints))
-
-  const r = await fetch('https://api.sarvam.ai/speech-to-text', {
-    method: 'POST',
-    headers: { 'api-subscription-key': key },
-    body: form,
-  })
-  if (!r.ok) return sarvamError(r)
-  const data = (await r.json()) as { transcript?: string }
-  return json({ transcript: (data.transcript ?? '').trim() })
+  const ask = (mode: string) => {
+    const form = new FormData()
+    form.append('file', new Blob([audio], { type }), `answer.${ext}`)
+    form.append('model', env('SARVAM_STT_MODEL') || 'saaras:v4')
+    form.append('mode', mode)
+    form.append('language_code', locale)
+    if (hints.length) form.append('keyterms', JSON.stringify(hints))
+    return fetch('https://api.sarvam.ai/speech-to-text', {
+      method: 'POST',
+      headers: { 'api-subscription-key': key },
+      body: form,
+    })
+  }
+  // Children in Bihar and Bengal mix English into Hindi and Bengali ("मेरे दो brothers हैं",
+  // "class four"). Sarvam's `codemix` mode writes those English words in English; `transcribe`
+  // writes everything in the language's own script. Both readings are sent back, so the
+  // answer matcher (which knows every answer in all three languages) gets two chances.
+  // English needs only one.
+  const modes = locale === 'en-IN' ? ['transcribe'] : ['codemix', 'transcribe']
+  const replies = await Promise.all(modes.map((m) => ask(m).catch(() => null)))
+  const ok = replies.filter((r): r is Response => !!r && r.ok)
+  if (!ok.length) {
+    const failed = replies.find((r): r is Response => !!r)
+    return failed ? sarvamError(failed) : json({ error: 'sarvam-error' }, 502)
+  }
+  const heard: string[] = []
+  for (const r of ok) {
+    const data = (await r.json().catch(() => ({}))) as { transcript?: string }
+    const t = (data.transcript ?? '').trim()
+    if (t && !heard.includes(t)) heard.push(t)
+  }
+  return json({ transcript: heard[0] ?? '', also: heard.slice(1) })
 }

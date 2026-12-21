@@ -41,11 +41,15 @@ export function statusOf(r: Row, now = Date.now()): TalkRow['status'] {
   return r.status
 }
 
+/** Since 21 Dec 2026, Hindi and Bengali answers are read twice by Sarvam (api/stt.ts: `codemix` and `transcribe`), so listening costs twice as much. */
+export const STT_TWICE_FROM = '2026-12-21T12:00:00Z'
+export const sttReadings = (r: { lang?: string; started_at?: string }) => (r.lang && r.lang !== 'en' && (r.started_at ?? '') >= STT_TWICE_FROM ? 2 : 1)
+
 /** Estimated Sarvam cost of one talk, in rupees (0 when the browser's own voice was used). */
-export function costOf(r: Pick<TalkRow, 'voice' | 'acharya_chars' | 'listen_ms' | 'chat_asked'>) {
+export function costOf(r: Pick<TalkRow, 'voice' | 'acharya_chars' | 'listen_ms' | 'chat_asked'> & { lang?: string; started_at?: string }) {
   if (r.voice !== 'sarvam') return { tts: 0, stt: 0, chat: 0, total: 0 }
   const tts = (r.acharya_chars / 1000) * PRICE.ttsPer1kChars
-  const stt = (r.listen_ms / 60000) * PRICE.sttPerMinute
+  const stt = (r.listen_ms / 60000) * PRICE.sttPerMinute * sttReadings(r)
   const chat = r.chat_asked * chatCallCost
   return { tts, stt, chat, total: tts + stt + chat }
 }
@@ -55,10 +59,10 @@ export const ACHARYA_IDS = ['mahacharya', 'tapan', 'dev', 'meera', 'ananya'] as 
 export type AcharyaKey = (typeof ACHARYA_IDS)[number]
 
 /** One Acharya's share of a talk's cost (their voice, the listening while they were on screen, their worded lines). */
-export function shareCost(voice: TalkRow['voice'], a: AcharyaShare) {
+export function shareCost(voice: TalkRow['voice'], a: AcharyaShare, readings = 1) {
   if (voice !== 'sarvam') return { tts: 0, stt: 0, chat: 0, total: 0 }
   const tts = (a.chars / 1000) * PRICE.ttsPer1kChars
-  const stt = (a.listen_ms / 60000) * PRICE.sttPerMinute
+  const stt = (a.listen_ms / 60000) * PRICE.sttPerMinute * readings
   const chat = a.chat_asked * chatCallCost
   return { tts, stt, chat, total: tts + stt + chat }
 }
@@ -95,7 +99,7 @@ export function acharyaCosts(rows: Row[]): { list: AcharyaCost[]; unsplit: { tal
     for (const [id, a] of Object.entries(r.by_acharya)) {
       const c = m.get(id as AcharyaKey)
       if (!c || !a) continue
-      const k = shareCost(r.voice, a)
+      const k = shareCost(r.voice, a, sttReadings(r))
       c.talks++
       c.lines += a.lines
       c.chars += a.chars
@@ -503,7 +507,7 @@ export function toCsv(rows: Row[], now = Date.now()): string {
     [
       ...cols.map((c) => value(r, c)),
       // Blank when the talk was saved before the split was recorded.
-      ...ACHARYA_IDS.map((id) => (r.by_acharya ? (r.by_acharya[id] ? shareCost(r.voice, r.by_acharya[id]).total.toFixed(2) : '0.00') : '')),
+      ...ACHARYA_IDS.map((id) => (r.by_acharya ? (r.by_acharya[id] ? shareCost(r.voice, r.by_acharya[id], sttReadings(r)).total.toFixed(2) : '0.00') : '')),
     ]
       .map(cell)
       .join(','),
