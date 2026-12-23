@@ -48,6 +48,8 @@ export class SarvamSpeaker {
   private ticket = 0
   private listeners = new Set<(speaking: boolean) => void>()
   private failures = 0
+  /** The line being said: characters before this sentence, in it, in all; when its sound started and how long it is. */
+  private at = { before: 0, chunk: 0, total: 0, start: -1, secs: 1, other: false }
 
   constructor(
     private voice: string,
@@ -94,6 +96,14 @@ export class SarvamSpeaker {
     return Math.min(1, loudness(this.out, this.buf) * 4)
   }
 
+  /** How much of the current line has been said, 0..1, from the sound's own clock (the scroll writes in step). */
+  progress(): number {
+    const { before, chunk, total, start, secs, other } = this.at
+    if (!total) return 1
+    const into = other ? this.fallback.progress() : start < 0 ? 0 : (this.audio().currentTime - start) / secs
+    return Math.min(1, (before + chunk * Math.max(0, Math.min(1, into))) / total)
+  }
+
   cancel() {
     this.ticket++
     try {
@@ -112,9 +122,15 @@ export class SarvamSpeaker {
    * instead of buying it again); a sentence that is this child's own is not.
    */
   async speak(text: string, lang: Lang, who: AcharyaId = 'mahacharya', keep?: (sentence: string) => boolean): Promise<void> {
-    if (this.failures >= 2) return this.fallback.speak(text, lang)
-    const ticket = this.ticket
     const chunks = splitSentences(text)
+    const total = chunks.reduce((a, c) => a + c.length, 0)
+    if (this.failures >= 2) {
+      this.at = { before: 0, chunk: total, total, start: -1, secs: 1, other: true }
+      return this.fallback.speak(text, lang)
+    }
+    const ticket = this.ticket
+    let before = 0
+    this.at = { before, chunk: 0, total, start: -1, secs: 1, other: false }
     // Fetch every sentence at once so there is no gap between them.
     const loads = chunks.map((c) => this.load(c, lang, who, keep ? !keep(c) : false))
     loads.forEach((p) => p.catch(() => {}))
@@ -128,11 +144,15 @@ export class SarvamSpeaker {
       } catch {
         // Sarvam is unreachable or out of credits: say the rest with the browser's voice.
         this.failures++
-        if (ticket === this.ticket) await this.fallback.speak(chunks.slice(i).join(' '), lang)
+        if (ticket !== this.ticket) return
+        this.at = { before, chunk: total - before, total, start: -1, secs: 1, other: true }
+        await this.fallback.speak(chunks.slice(i).join(' '), lang)
         return
       }
       if (ticket !== this.ticket) return
+      this.at = { before, chunk: chunks[i].length, total, start: this.audio().currentTime, secs: buffer.duration || 1, other: false }
       await this.play(buffer, ticket)
+      before += chunks[i].length
     }
     if (ticket === this.ticket) this.emit(false)
   }

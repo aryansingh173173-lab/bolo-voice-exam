@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { AnimatePresence, motion, useAnimationFrame } from 'motion/react'
+import { motion, useAnimationFrame } from 'motion/react'
 import { GRADES, type Lang } from '../content/types'
 import { hueOf } from '../content/session'
 import { SUBJECT_TEXT, UI_TEXT, num } from '../lib/i18n'
@@ -7,14 +7,16 @@ import type { ExamRunner, RunnerState, TestClock } from '../lib/runner'
 import { evaluate } from '../voice/match'
 import { matchGrade, matchSubject, SUBJECT_ORDER } from '../voice/choose'
 import { AcharyaStage, type Mood } from '../components/Acharya'
+import { Scroll } from '../components/Scroll'
 import { ACHARYA, MEET, faceOf, sceneOf, tallOf, teacherOf } from '../content/acharyas'
 import { Check, Close, Mic, Repeat, Skip, SubjectIcon, Timer } from '../components/Icons'
 
 const GRADE_HUES = ['#FF7A59', '#FFB020', '#3DBE6B', '#2FA4E7', '#9B6BFF']
 
 /**
- * The talk screen: the Acharya standing large in their own world, and the conversation
- * as it happens, their lines and the child's own words. Mahacharya Ji asks the class and
+ * The talk screen: the Acharya in their own world fills the whole screen, the picture slowly
+ * drawing nearer, and the conversation is written on an old scroll lying over it (components/
+ * Scroll.tsx), their lines as they say them and the child's own words. Mahacharya Ji asks the class and
  * the subject (the balloons and tiles are there to touch, never read out), then the
  * scene turns to the subject's Acharya. No question card: the questions are asked aloud
  * and answered aloud; the choices appear only to tap (no microphone) or after a clue.
@@ -31,19 +33,11 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
   const test = runner.testing
   const hue = s.subject ? hueOf(s.subject) : '#FF8A3D'
   const [typed, setTyped] = useState('')
-  const convoRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (s.phase === 'done') onDone()
   }, [s.phase, onDone])
   useEffect(() => setTyped(''), [s.index, s.step])
-  // The newest line is always in view.
-  useEffect(() => {
-    const down = () => convoRef.current?.scrollTo({ top: convoRef.current.scrollHeight, behavior: 'smooth' })
-    down()
-    const id = setTimeout(down, 320) // again once the new bubble has grown in
-    return () => clearTimeout(id)
-  }, [s.turns, s.interim, s.phase])
   // Fetch the next Acharya's world while Mahacharya Ji is still handing over (a test: all five, up front).
   useEffect(() => {
     const tall = matchMedia('(orientation: portrait)').matches
@@ -126,7 +120,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
   }, [listening, s.interim, s.step, q, lang])
 
   return (
-    <div className={`room ${s.step ? 'choosing' : ''} ${test ? 'testing' : ''}`} style={{ ['--hue' as string]: hue }}>
+    <div className={`room ${s.step === 'grade' || s.step === 'subject' ? 'choosing' : chips ? 'offering' : ''} ${test ? 'testing' : ''}`} style={{ ['--hue' as string]: hue }}>
       <AcharyaStage who={s.who} mood={lead} level={(now) => runner.level(now)} title={ACHARYA[s.who].name[lang]}>
         {listening && <Ears level={(now) => runner.level(now)} />}
       </AcharyaStage>
@@ -162,115 +156,91 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
       </header>
 
       <section className="talk">
-        <div className="convo" ref={convoRef} aria-live="polite">
-          <AnimatePresence initial={false}>
-            {s.turns.map((turn) => (
-              <motion.p
-                key={turn.n}
-                className={`line ${turn.by}`}
-                layout="position"
-                initial={{ opacity: 0, y: 10, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.25 }}
-              >
-                {turn.text}
-              </motion.p>
-            ))}
-          </AnimatePresence>
-          {listening && s.interim && <p className="line child live">{s.interim}</p>}
-          {thinking && (
-            <p className="line acharya thinking" aria-label={t.status.thinking}>
-              <i />
-              <i />
-              <i />
-            </p>
-          )}
-        </div>
-
-        <div className="answers">
-          {s.phase === 'error' && s.error ? (
-            <div className="errorbox">
-              <p>{t.errors[s.error]}</p>
-              <div className="row">
-                {s.error !== 'unsupported' && (
-                  <button className="soft-btn" onClick={() => runner.resume()}>
-                    {t.tryAgain}
+        <Scroll turns={s.turns} live={listening ? s.interim : ''} thinking={thinking ? t.status.thinking : null} said={() => runner.said()}>
+          <div className="answers">
+            {s.phase === 'error' && s.error ? (
+              <div className="errorbox">
+                <p>{t.errors[s.error]}</p>
+                <div className="row">
+                  {s.error !== 'unsupported' && (
+                    <button className="soft-btn" onClick={() => runner.resume()}>
+                      {t.tryAgain}
+                    </button>
+                  )}
+                  <button className="soft-btn" onClick={() => runner.useTaps()}>
+                    {t.tapInstead}
                   </button>
-                )}
-                <button className="soft-btn" onClick={() => runner.useTaps()}>
-                  {t.tapInstead}
-                </button>
+                </div>
               </div>
-            </div>
-          ) : s.step === 'grade' ? (
-            <Tiles key="grade" label={t.whichClass}>
-              {GRADES.map((g, i) => (
-                <motion.button
-                  key={g}
-                  className={`tile grade ${s.picked === i ? 'picked' : ''} ${preview === i ? 'hint' : ''}`}
-                  style={{ ['--c' as string]: GRADE_HUES[i] }}
-                  onClick={() => runner.tap(i)}
-                  disabled={!active}
-                  aria-label={t.classN(num(g, lang))}
-                  initial={{ y: 20, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1, scale: s.picked === i ? 1.12 : 1 }}
-                  transition={{ delay: s.picked === null ? i * 0.05 : 0, type: 'spring', stiffness: 300, damping: 18 }}
-                >
-                  <b>{num(g, lang)}</b>
-                </motion.button>
-              ))}
-            </Tiles>
-          ) : s.step === 'subject' ? (
-            <Tiles key="subject" label={t.whichSubject}>
-              {SUBJECT_ORDER.map((id, i) => (
-                <motion.button
-                  key={id}
-                  className={`tile subject ${s.picked === i ? 'picked' : ''} ${preview === i ? 'hint' : ''}`}
-                  style={{ ['--c' as string]: hueOf(id) }}
-                  onClick={() => runner.tap(i)}
-                  disabled={!active}
-                  initial={{ y: 20, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1, scale: s.picked === i ? 1.08 : 1 }}
-                  transition={{ delay: s.picked === null ? i * 0.05 : 0, type: 'spring', stiffness: 300, damping: 18 }}
-                >
-                  <span className="face">
-                    <SubjectIcon subject={id} size={34} />
-                  </span>
-                  {/* Who teaches it: Mahacharya Ji takes the child to this Acharya. */}
-                  <img className="tface" src={faceOf(teacherOf(id).id)} alt="" draggable={false} />
-                  <span className="sname">{SUBJECT_TEXT[id][lang].name}</span>
-                </motion.button>
-              ))}
-            </Tiles>
-          ) : chips && q?.kind === 'mcq' ? (
-            <motion.div key={`chips-${q.id}-${s.index}`} className="reply-chips" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-              {q.choices.map((c, i) => {
-                const tried = s.tried.includes(i)
-                return (
-                  <button key={i} className={`reply-chip ${tried ? 'tried' : ''} ${preview === i ? 'hint' : ''}`} onClick={() => runner.tap(i)} disabled={!active || tried}>
-                    {c.text[lang]}
-                  </button>
-                )
-              })}
-            </motion.div>
-          ) : (s.step === 'about' || (q && q.kind !== 'mcq' && !s.settled)) && s.tapMode && active ? (
-            // Tapping (no microphone): type the answer, or in the opening, your name, age, home…
-            <form className="answerbox" onSubmit={(e) => (e.preventDefault(), runner.type(typed), setTyped(''))}>
-              <input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                inputMode={q?.kind === 'number' ? 'numeric' : 'text'}
-                placeholder={t.typeHere}
-                aria-label={t.typeHere}
-                autoFocus
-              />
-              <button className="soft-btn strong" type="submit">
-                {t.submit}
-              </button>
-            </form>
-          ) : null}
-        </div>
+            ) : s.step === 'grade' ? (
+              <Tiles key="grade" label={t.whichClass}>
+                {GRADES.map((g, i) => (
+                  <motion.button
+                    key={g}
+                    className={`tile grade ${s.picked === i ? 'picked' : ''} ${preview === i ? 'hint' : ''}`}
+                    style={{ ['--c' as string]: GRADE_HUES[i] }}
+                    onClick={() => runner.tap(i)}
+                    disabled={!active}
+                    aria-label={t.classN(num(g, lang))}
+                    initial={{ y: 20, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1, scale: s.picked === i ? 1.12 : 1 }}
+                    transition={{ delay: s.picked === null ? i * 0.05 : 0, type: 'spring', stiffness: 300, damping: 18 }}
+                  >
+                    <b>{num(g, lang)}</b>
+                  </motion.button>
+                ))}
+              </Tiles>
+            ) : s.step === 'subject' ? (
+              <Tiles key="subject" label={t.whichSubject}>
+                {SUBJECT_ORDER.map((id, i) => (
+                  <motion.button
+                    key={id}
+                    className={`tile subject ${s.picked === i ? 'picked' : ''} ${preview === i ? 'hint' : ''}`}
+                    style={{ ['--c' as string]: hueOf(id) }}
+                    onClick={() => runner.tap(i)}
+                    disabled={!active}
+                    initial={{ y: 20, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1, scale: s.picked === i ? 1.08 : 1 }}
+                    transition={{ delay: s.picked === null ? i * 0.05 : 0, type: 'spring', stiffness: 300, damping: 18 }}
+                  >
+                    <span className="face">
+                      <SubjectIcon subject={id} size={34} />
+                    </span>
+                    {/* Who teaches it: Mahacharya Ji takes the child to this Acharya. */}
+                    <img className="tface" src={faceOf(teacherOf(id).id)} alt="" draggable={false} />
+                    <span className="sname">{SUBJECT_TEXT[id][lang].name}</span>
+                  </motion.button>
+                ))}
+              </Tiles>
+            ) : chips && q?.kind === 'mcq' ? (
+              <motion.div key={`chips-${q.id}-${s.index}`} className="reply-chips" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+                {q.choices.map((c, i) => {
+                  const tried = s.tried.includes(i)
+                  return (
+                    <button key={i} className={`reply-chip ${tried ? 'tried' : ''} ${preview === i ? 'hint' : ''}`} onClick={() => runner.tap(i)} disabled={!active || tried}>
+                      {c.text[lang]}
+                    </button>
+                  )
+                })}
+              </motion.div>
+            ) : (s.step === 'about' || (q && q.kind !== 'mcq' && !s.settled)) && s.tapMode && active ? (
+              // Tapping (no microphone): type the answer, or in the opening, your name, age, home…
+              <form className="answerbox" onSubmit={(e) => (e.preventDefault(), runner.type(typed), setTyped(''))}>
+                <input
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  inputMode={q?.kind === 'number' ? 'numeric' : 'text'}
+                  placeholder={t.typeHere}
+                  aria-label={t.typeHere}
+                  autoFocus
+                />
+                <button className="soft-btn strong" type="submit">
+                  {t.submit}
+                </button>
+              </form>
+            ) : null}
+          </div>
+        </Scroll>
       </section>
 
       <footer className="dock">

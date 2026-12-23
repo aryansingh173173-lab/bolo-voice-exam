@@ -140,6 +140,8 @@ export interface VoiceOut {
   onWord: (() => void) | null
   /** Loudness of the voice right now, 0..1, when it is known. */
   level?(): number
+  /** How much of the current line has been said, 0..1. */
+  progress?(): number
 }
 
 /** What listens: the browser's speech recognition or Sarvam. */
@@ -361,6 +363,11 @@ export class ExamRunner {
       return Math.max(0.08, mic, sound)
     }
     return 0
+  }
+
+  /** How much of the Acharya's latest line has been said, 0..1: the scroll writes it in step. All of it once they stop. */
+  said(): number {
+    return this.speaking ? (this.o.speaker.progress?.() ?? 1) : 1
   }
 
   get isSpeaking() {

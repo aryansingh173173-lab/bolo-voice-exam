@@ -26,6 +26,19 @@ export class Speaker {
   /** Called on every word boundary, used to pulse the orb. */
   onWord: (() => void) | null = null
   rate = 0.95
+  /** The line being said: characters before this sentence, in it, in all, and how far into it we are. */
+  private at = { before: 0, chunk: 0, total: 0, start: 0, word: -1, ms: 0 }
+
+  /**
+   * How much of the current line has been said, 0..1 (the scroll writes it in step). Voices
+   * that report their words are followed exactly; for the others it goes by an average pace.
+   */
+  progress(): number {
+    const { before, chunk, total, start, word, ms } = this.at
+    if (!total) return 1
+    const into = !start ? 0 : word >= 0 ? word : (chunk * (performance.now() - start)) / ms
+    return Math.min(1, (before + Math.min(chunk, into)) / total)
+  }
 
   constructor() {
     if (!this.supported) return
@@ -94,10 +107,14 @@ export class Speaker {
   async speak(text: string, lang: Lang): Promise<void> {
     const ticket = this.cancelled
     const chunks = splitSentences(text)
+    const total = chunks.reduce((a, c) => a + c.length, 0)
+    this.at = { before: 0, chunk: total, total, start: 0, word: -1, ms: 1 }
     if (!this.hasVoice(lang)) {
       // No voice on this device: give the child time to read it on screen.
       this.emit(true)
-      const until = Date.now() + Math.min(9000, 1200 + text.length * 55)
+      const ms = Math.min(9000, 1200 + text.length * 55)
+      const until = Date.now() + ms
+      this.at = { ...this.at, start: performance.now(), ms: ms * 0.8 }
       while (Date.now() < until && ticket === this.cancelled) await sleep(100)
       if (ticket === this.cancelled) this.emit(false)
       return
@@ -105,7 +122,9 @@ export class Speaker {
     this.emit(true)
     for (const chunk of chunks) {
       if (ticket !== this.cancelled) return
+      this.at = { before: this.at.before, chunk: chunk.length, total, start: 0, word: -1, ms: chunk.length * 68 }
       await this.utter(chunk, lang, ticket)
+      if (ticket === this.cancelled) this.at = { ...this.at, before: this.at.before + chunk.length, chunk: 0, start: 0 }
     }
     if (ticket === this.cancelled) this.emit(false)
   }
@@ -133,8 +152,15 @@ export class Speaker {
       // Started after a cancel (the screen was left): silence it at once.
       u.onstart = () => {
         if (ticket !== this.cancelled) window.speechSynthesis.cancel()
+        else this.at.start = performance.now()
       }
-      u.onboundary = () => this.onWord?.()
+      u.onboundary = (e) => {
+        this.onWord?.()
+        if (ticket !== this.cancelled) return
+        this.at.start ||= performance.now()
+        if (!(e.charIndex >= 0)) return
+        this.at.word = e.charIndex + (e.charLength || 1)
+      }
       this.live.add(u) // keep a reference so Chrome doesn't garbage-collect it mid-sentence
       window.speechSynthesis.speak(u)
     })

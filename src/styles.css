@@ -24,6 +24,12 @@
   --turq: #13b5a8;
   /* Alpana: a white-rice lotus motif on the floor of the ashram, drawn faintly behind the pages. */
   --alpana: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='76' viewBox='0 0 76 76'%3E%3Cg fill='none' stroke='%23f59e0b' stroke-opacity='.17' stroke-width='1.6'%3E%3Ccircle cx='38' cy='38' r='4.5'/%3E%3Ccircle cx='38' cy='38' r='17' stroke-dasharray='2 5'/%3E%3Cpath d='M38 23c5 6 5 10 0 15c-5-5-5-9 0-15zM38 53c5-6 5-10 0-15c-5 5-5 9 0 15zM23 38c6-5 10-5 15 0c-5 5-9 5-15 0zM53 38c-6-5-10-5-15 0c5 5 9 5 15 0z'/%3E%3C/g%3E%3Cg fill='%2313b5a8' fill-opacity='.16'%3E%3Ccircle cx='0' cy='0' r='3'/%3E%3Ccircle cx='76' cy='0' r='3'/%3E%3Ccircle cx='0' cy='76' r='3'/%3E%3Ccircle cx='76' cy='76' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  /* The scroll's paper (components/Scroll.tsx): its fibres, and one strip of worn edge for each side. */
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .22' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .26 0 0 0 0 .08 0 0 0 .75 -.24'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  --torn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='120' viewBox='0 0 8 120' preserveAspectRatio='none'%3E%3Cpath d='M8 0L3 0L1 9L4 17L2 28L5.5 34L1.5 47L3 55L1 68L4.5 77L2.5 88L1 97L4 109L3 120L8 120z'/%3E%3C/svg%3E");
+  --torn-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='120' viewBox='0 0 8 120' preserveAspectRatio='none'%3E%3Cpath d='M0 0L5 0L7 9L4 17L6 28L2.5 34L6.5 47L5 55L7 68L3.5 77L5.5 88L7 97L4 109L5 120L0 120z'/%3E%3C/svg%3E");
+  --torn-t: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='8' viewBox='0 0 120 8' preserveAspectRatio='none'%3E%3Cpath d='M0 8L0 3L9 1L17 4L28 2L34 5.5L47 1.5L55 3L68 1L77 4.5L88 2.5L97 1L109 4L120 3L120 8z'/%3E%3C/svg%3E");
+  --torn-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='8' viewBox='0 0 120 8' preserveAspectRatio='none'%3E%3Cpath d='M0 0L0 5L9 7L17 4L28 6L34 2.5L47 6.5L55 5L68 7L77 3.5L88 5.5L97 7L109 4L120 5L120 0z'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
@@ -265,14 +271,21 @@ input { font: inherit; color: inherit; }
 }
 
 /* ---------- the talk screen ---------- */
-/* The Acharya stands large in their own world; the conversation sits on the calm part of it, their table. */
-.room { --stage-h: clamp(250px, 52dvh, 128vw); --overlap: 56px; position: relative; height: 100vh; height: 100dvh; display: grid; grid-template-rows: var(--stage-h) minmax(0, 1fr) auto; overflow: hidden; background: var(--alpana) 0 0 / 76px 76px, #fff7ea; }
-.room.choosing { --stage-h: clamp(220px, 42dvh, 118vw); }
+/* The Acharya's world fills the whole screen, slowly drawing nearer; the talk is written on an old scroll lying over it. */
+.room { --near: 1.14; --shift: -13%; position: relative; height: 100vh; height: 100dvh; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; background: #2a1708; }
+.room.choosing, .room.offering { --shift: -20%; }
 .stage { position: relative; overflow: hidden; background: #e9dcc8; isolation: isolate; }
-.room .stage { grid-row: 1; grid-column: 1; }
+.room .stage { position: absolute; inset: 0; background: #2a1708; }
+/* The picture sits a little high, so the face stays clear of the scroll; the foot of the screen is in shade. */
+.room .stage-pic picture { height: 104%; transform: translateY(var(--shift)); transition: transform 1.2s cubic-bezier(0.4, 0, 0.2, 1); }
+.room .stage::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(42, 23, 8, 0.28), rgba(42, 23, 8, 0) 16%, rgba(42, 23, 8, 0) 50%, rgba(42, 23, 8, 0.6) 76%, #2a1708 90%); }
+.room .stage .plate { left: var(--gutter); top: calc(max(10px, env(safe-area-inset-top)) + 54px); bottom: auto; }
+.room .ears { right: var(--gutter); top: calc(max(10px, env(safe-area-inset-top)) + 48px); bottom: auto; }
 .stage-pic { position: absolute; inset: 0; }
 .stage-pic picture, .stage-pic img { display: block; width: 100%; height: 100%; }
-.stage-pic img { object-fit: cover; object-position: 50% 30%; transform-origin: 50% 35%; animation: kb 22s ease-in-out infinite alternate; }
+.stage-pic img { object-fit: cover; object-position: 50% 30%; transform-origin: 50% 42%; will-change: transform; animation: dolly 24s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate; }
+/* The slow zoom: the picture already on screen, scaled, nothing else loaded or moved (Mahacharya Ji, 23 Dec 2026). */
+@keyframes dolly { from { transform: scale(1); } to { transform: scale(var(--near, 1.2)); } }
 /* Their voice lights the edge in their colour; it turns green while the child talks. */
 .stage-glow { position: absolute; inset: 0; z-index: 1; pointer-events: none; box-shadow: inset 0 0 0 calc(var(--lv, 0) * 8px) color-mix(in srgb, var(--c, #ffb020) 75%, transparent); }
 .stage.mood-listen .stage-glow { box-shadow: inset 0 0 0 calc(4px + var(--lv, 0) * 6px) rgba(34, 197, 94, 0.75); }
@@ -297,18 +310,52 @@ input { font: inherit; color: inherit; }
 .dots i.help { background: #a3d9b1; }
 .dots i.no { background: #fdba74; }
 
-/* The conversation: the Acharya's lines on the left, the child's own words on the right. */
-.talk { position: relative; z-index: 2; grid-row: 2; grid-column: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; margin-top: calc(-1 * var(--overlap)); padding: 0 var(--gutter) 50px; /* the big button rises 40px out of the dock */ background: linear-gradient(180deg, rgba(255, 247, 234, 0) 0, rgba(255, 247, 234, 0.92) calc(var(--overlap) - 6px), #fff7ea calc(var(--overlap) + 30px)); }
-.convo { flex: 1 1 auto; min-height: 84px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 6px 2px 2px; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 16px); mask-image: linear-gradient(transparent, #000 16px); }
+/* The scroll: old paper on two wooden rollers, a little see-through, over the picture (components/Scroll.tsx). */
+.talk { position: relative; z-index: 2; flex: none; width: min(100% - 20px, 600px); margin: 0 auto; padding-bottom: 34px; /* the big button overlaps its lower roller */ }
+.scroll { --wood: #3f1f0b, #8a4a1c 22%, #d79a55 46%, #a35e26 62%, #4b250d; position: relative; display: flex; flex-direction: column; align-items: stretch; margin: 0 auto; animation: unroll-in 0.5s ease both; }
+.roller { position: relative; z-index: 2; flex: none; height: 16px; margin: 0 4px; border-radius: 8px; background: linear-gradient(180deg, var(--wood)); box-shadow: 0 5px 10px rgba(30, 14, 2, 0.5); }
+.roller::before, .roller::after { content: ''; position: absolute; top: -4px; width: 13px; height: 24px; border-radius: 6px; background: linear-gradient(180deg, #7a4a0a, #f0c05a 38%, #ffe39a 48%, #b87a1c 70%, #6a3d08); box-shadow: 0 3px 6px rgba(30, 14, 2, 0.5); }
+.roller::before { left: -9px; }
+.roller::after { right: -9px; }
+.scroll-paper { position: relative; margin: -5px 12px; overflow: visible; transition: height 0.45s cubic-bezier(0.3, 0.1, 0.2, 1); animation: unroll 0.9s 0.15s cubic-bezier(0.3, 0.1, 0.2, 1) backwards; }
+/* The paper itself is its own still layer: worn edges by a mask, stains and fibres in the picture. */
+.parchment { position: absolute; inset: 0; filter: drop-shadow(0 6px 12px rgba(30, 14, 2, 0.45)); }
+.parchment::before { content: ''; position: absolute; inset: 0;
+  background:
+    linear-gradient(180deg, rgba(92, 50, 12, 0.55), rgba(92, 50, 12, 0) 22px calc(100% - 22px), rgba(92, 50, 12, 0.55)),
+    linear-gradient(90deg, rgba(120, 70, 20, 0.5), rgba(120, 70, 20, 0) 34px calc(100% - 34px), rgba(120, 70, 20, 0.5)),
+    radial-gradient(60px 44px at 88% 22%, rgba(146, 92, 32, 0.22), transparent),
+    radial-gradient(90px 60px at 12% 78%, rgba(146, 92, 32, 0.2), transparent),
+    var(--fibre),
+    rgba(243, 222, 172, 0.8);
+  -webkit-mask: var(--torn) left / 8px 120px repeat-y, var(--torn-r) right / 8px 120px repeat-y, linear-gradient(#000 0 0) center / calc(100% - 15px) 100% no-repeat;
+  mask: var(--torn) left / 8px 120px repeat-y, var(--torn-r) right / 8px 120px repeat-y, linear-gradient(#000 0 0) center / calc(100% - 15px) 100% no-repeat; }
+.scroll-in { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px 20px 26px; }
+@keyframes unroll-in { from { opacity: 0; transform: translateY(18px); } }
+@keyframes unroll { from { height: 12px; clip-path: inset(0 -20px); } to { clip-path: inset(0 -20px); } }
+
+/* The writing: the Acharya's lines in brown ink, word by word as they are said; the child's own words in green. */
+.convo { position: relative; flex: none; max-height: clamp(96px, 25dvh, 250px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 6px; padding: 10px 2px 6px; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 14px calc(100% - 8px), transparent); mask-image: linear-gradient(transparent, #000 14px calc(100% - 8px), transparent); }
+.room.choosing .convo { max-height: clamp(98px, 12dvh, 160px); }
+.room.offering .convo { max-height: clamp(84px, 16dvh, 170px); }
+.room.choosing .scroll-in { gap: 2px; }
+.convo:has(+ .answers .errorbox) { max-height: 84px; }
+/* A microphone problem is told on the paper itself, not in a card on it. */
+.scroll .errorbox { padding: 2px 0 0; background: none; box-shadow: none; color: #3a1d08; font-size: 16px; line-height: 1.3; }
+.scroll .errorbox .row { flex-wrap: nowrap; gap: 8px; margin-top: 8px; }
+.scroll .errorbox .soft-btn { min-height: 44px; padding: 5px 14px; font-size: 15px; line-height: 1.15; }
 .convo::-webkit-scrollbar { display: none; }
-.convo > :first-child { margin-top: auto; }
-.line { flex: none; max-width: 90%; padding: 9px 15px 10px; border-radius: 20px; font-size: 18px; line-height: 1.38; font-weight: 600; box-shadow: 0 3px 12px rgba(80, 50, 20, 0.12); }
-.line.acharya { align-self: flex-start; background: #fff; border-bottom-left-radius: 6px; border-left: 4px solid var(--c, var(--sun)); }
-.line.child { align-self: flex-end; background: #dcfce7; color: #14532d; border-bottom-right-radius: 6px; }
-.line.child.live { opacity: 0.8; box-shadow: none; outline: 2px dashed #86efac; }
-.convo .line:not(:nth-last-child(-n + 2)) { opacity: 0.6; }
-.line.thinking { display: flex; gap: 6px; padding: 14px 18px; }
-.line.thinking i, .closing.thinking i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); animation: think 1s ease-in-out infinite; }
+.line { flex: none; font-family: Kalam, 'Baloo 2', cursive; font-size: 20px; line-height: 1.42; font-weight: 700; color: #3a1d08; }
+.line:lang(bn) { font-family: Atma, 'Baloo Da 2', cursive; font-weight: 600; }
+.line.child { align-self: flex-end; max-width: 88%; text-align: right; color: #14603a; }
+.line.child.live { opacity: 0.75; border-bottom: 2px dashed rgba(20, 96, 58, 0.45); }
+.convo .line:not(:nth-last-child(-n + 2)) { opacity: 0.55; }
+.ink { opacity: 0; transition: opacity 0.28s ease-out; }
+.ink.on { opacity: 1; }
+.quill { position: absolute; z-index: 3; left: 0; top: -50px; opacity: 0; pointer-events: none; transition: transform 0.16s ease-out, opacity 0.35s; filter: drop-shadow(0 3px 2px rgba(50, 25, 5, 0.35)); }
+.quill.on { opacity: 1; }
+.line.thinking { display: flex; gap: 7px; padding: 8px 2px; }
+.line.thinking i, .closing.thinking i { width: 9px; height: 9px; border-radius: 50%; background: #6b3f17; animation: think 1s ease-in-out infinite; }
 .line.thinking i:nth-child(2), .closing.thinking i:nth-child(2) { animation-delay: 0.15s; }
 .line.thinking i:nth-child(3), .closing.thinking i:nth-child(3) { animation-delay: 0.3s; }
 @keyframes think { 0%, 100% { opacity: 0.3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-4px); } }
@@ -335,7 +382,7 @@ input { font: inherit; color: inherit; }
 .answerbox { display: flex; gap: 8px; }
 .answerbox input { flex: 1; min-height: 54px; padding: 8px 14px; border-radius: 16px; border: 3px solid var(--line); background: #fff; font-size: 20px; }
 
-.dock { grid-row: 3; grid-column: 1; position: relative; z-index: 3; display: flex; align-items: center; justify-content: center; gap: clamp(22px, 7vw, 56px); padding: 8px var(--gutter) calc(10px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, 0.9); border-top: 1px solid var(--line); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.dock { position: relative; z-index: 3; flex: none; display: flex; align-items: center; justify-content: center; gap: clamp(22px, 7vw, 56px); padding: 0 var(--gutter) calc(12px + env(safe-area-inset-bottom)); }
 .talk-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: -40px; }
 .dock-talk { width: 96px; height: 96px; }
 .dock-talk .ring { border-color: rgba(255, 122, 61, 0.75); }
@@ -344,25 +391,63 @@ input { font: inherit; color: inherit; }
 .dock-talk.on { background: radial-gradient(circle at 35% 28%, #6ee79a, var(--green) 55%, #148a43); box-shadow: 0 8px 0 #11793a, 0 0 0 calc(6px + var(--lv, 0) * 26px) rgba(34, 197, 94, 0.22); }
 .dock-talk.on .ring { border-color: rgba(34, 197, 94, 0.6); animation-duration: 1.6s; }
 .dock-talk.tap { background: radial-gradient(circle at 35% 28%, #7cc8ff, #2fa4e7 55%, #1c74b8); box-shadow: 0 8px 0 #175f96; }
-.talk-label { max-width: 46vw; font-weight: 700; font-size: 15px; color: var(--muted); text-align: center; line-height: 1.15; }
+.talk-label { margin-top: 7px; max-width: 46vw; font-weight: 700; font-size: 15px; color: #fff6df; text-shadow: 0 1px 4px rgba(30, 14, 2, 0.8); text-align: center; line-height: 1.15; }
 
-/* Wide screens (and phones on their side): their world on the left, the conversation beside it. */
-@media (min-width: 900px), (orientation: landscape) and (min-width: 600px) {
-  .room, .room.choosing { --overlap: 0px; --side: clamp(340px, 36vw, 500px); grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: minmax(0, 1fr) auto; }
-  .room .stage { grid-row: 1 / span 2; grid-column: 1; }
-  .stage-pic img { object-position: 50% 38%; }
-  .stage .plate { left: 16px; bottom: 16px; font-size: 17px; }
-  .ears { right: 16px; bottom: 14px; }
-  .room .room-bar { right: var(--side); }
-  .talk { grid-row: 1; grid-column: 2; margin-top: 0; padding: 18px 18px 50px; background: var(--alpana) 0 0 / 76px 76px, linear-gradient(180deg, #fff6dc, #fff7ea 40%); border-left: 4px solid var(--sun); }
-  .dock { grid-row: 2; grid-column: 2; }
-  .line { font-size: 19px; }
-  .convo { min-height: 120px; }
-  .tiles { gap: 10px; }
-  .tile.subject { width: 88px; padding: 8px 4px 9px; gap: 4px; }
+/* Short phones: fewer lines at a time, a gentler zoom, so the whole face stays clear. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .room, .room.choosing, .room.offering { --near: 1.08; --shift: -16%; }
+  .convo, .room.offering .convo { max-height: 104px; }
+  .scroll-in { padding: 10px 18px 22px; }
+}
+/* Wide screens: a broad scroll across the foot of the picture, its rollers at the two ends. */
+@media (min-width: 760px) and (min-height: 560px) {
+  .room, .room.choosing, .room.offering { --near: 1.18; --shift: -12%; }
+  .room.choosing .convo { max-height: clamp(98px, 14dvh, 160px); }
+  .room .stage-pic picture { height: 114%; }
+  .room .stage::after { background: linear-gradient(180deg, rgba(42, 23, 8, 0.28), rgba(42, 23, 8, 0) 16%, rgba(42, 23, 8, 0) 55%, rgba(42, 23, 8, 0.4) 82%, rgba(42, 23, 8, 0.78)); }
+  .talk { width: min(100% - 72px, 980px); }
+  .scroll { flex-direction: row; }
+  .roller { width: 20px; height: auto; margin: -8px 0; border-radius: 10px; background: linear-gradient(90deg, var(--wood)); box-shadow: 4px 6px 12px rgba(30, 14, 2, 0.5); }
+  .roller::before, .roller::after { left: -5px; right: auto; width: 30px; height: 15px; background: linear-gradient(90deg, #7a4a0a, #f0c05a 38%, #ffe39a 48%, #b87a1c 70%, #6a3d08); }
+  .roller::before { top: -9px; }
+  .roller::after { top: auto; bottom: -9px; }
+  .scroll-paper { flex: 1; margin: 0 -6px; animation-name: unroll-wide; }
+  .parchment::before {
+    background:
+      linear-gradient(90deg, rgba(92, 50, 12, 0.6), rgba(92, 50, 12, 0) 34px calc(100% - 34px), rgba(92, 50, 12, 0.6)),
+      linear-gradient(180deg, rgba(120, 70, 20, 0.42), rgba(120, 70, 20, 0) 26px calc(100% - 26px), rgba(120, 70, 20, 0.42)),
+      radial-gradient(120px 60px at 86% 24%, rgba(146, 92, 32, 0.22), transparent),
+      radial-gradient(150px 70px at 14% 80%, rgba(146, 92, 32, 0.2), transparent),
+      var(--fibre),
+      rgba(243, 222, 172, 0.8);
+    -webkit-mask: var(--torn-t) top / 120px 8px repeat-x, var(--torn-b) bottom / 120px 8px repeat-x, linear-gradient(#000 0 0) center / 100% calc(100% - 15px) no-repeat;
+    mask: var(--torn-t) top / 120px 8px repeat-x, var(--torn-b) bottom / 120px 8px repeat-x, linear-gradient(#000 0 0) center / 100% calc(100% - 15px) no-repeat; }
+  .scroll-in { padding: 14px 44px 28px; }
+  .convo { max-height: clamp(80px, 21dvh, 210px); }
+  .line { font-size: 24px; }
+  .tiles { gap: 14px; }
+  .tile.subject { width: 104px; padding: 8px 4px 9px; gap: 4px; }
   .tile .face { width: 50px; height: 50px; }
-  .tile .sname { font-size: 14px; }
-  .tile .tface { width: 32px; height: 32px; top: -8px; right: -6px; border-width: 2px; }
+  .tile .sname { font-size: 15px; }
+  .tile .tface { width: 34px; height: 34px; top: -8px; right: -6px; border-width: 2px; }
+}
+@keyframes unroll-wide { from { clip-path: inset(-40px 48%); } to { clip-path: inset(-40px -20px); } }
+/* A phone on its side: the scroll hangs on the right, the Acharya stands to the left of it. */
+@media (orientation: landscape) and (max-height: 559px) {
+  .room, .room.choosing, .room.offering { --shift: -4%; }
+  .room .stage-pic { translate: -18% 0; width: 118%; }
+  .talk { width: min(50%, 480px); margin: 0 14px 0 auto; padding-bottom: 26px; }
+  .dock { width: min(50%, 480px); margin: 0 14px 0 auto; }
+  .convo { max-height: 38dvh; }
+  .room.choosing .convo { max-height: 22dvh; }
+  .line { font-size: 18px; }
+  .tiles { gap: 8px; padding-top: 6px; }
+  .tile.subject { width: 74px; padding: 6px 2px; gap: 2px; }
+  .tile .face { width: 38px; height: 38px; }
+  .tile .face svg { width: 22px; }
+  .tile .sname { font-size: 12px; }
+  .tile .tface { display: none; }
+  .tile.grade { width: 50px; height: 56px; font-size: 28px; }
 }
 
 /* ---------- the end: the Acharya's closing turn, and the record ---------- */
@@ -503,15 +588,15 @@ input { font: inherit; color: inherit; }
   .guru .plate { font-size: 12px; left: 6px; bottom: 6px; padding: 2px 8px 3px 6px; }
   .hero-talk { width: 104px; height: 104px; }
   .talk-hint { font-size: 22px; }
-  .line { font-size: 17px; }
+  .line { font-size: 19px; }
   .closing { font-size: 17px; }
-  .tiles { gap: 10px; }
-  .tile.subject { width: calc((100% - 20px) / 3); }
-  .tile.subject { padding: 8px 4px 9px; gap: 4px; }
-  .tile .face { width: 52px; height: 52px; }
-  .tile .sname { font-size: 15px; }
+  .tiles { gap: 10px 8px; }
+  .tile.subject { width: calc((100% - 16px) / 3); padding: 6px 3px 7px; gap: 2px; border-radius: 18px; }
+  .tile .face { width: 42px; height: 42px; }
+  .tile .face svg { width: 26px; height: 26px; }
+  .tile .sname { font-size: 14px; line-height: 1.05; }
   .tile .tface { width: 34px; height: 34px; top: -9px; right: -6px; border-width: 2px; }
-  .tile.grade { width: 58px; height: 68px; font-size: 34px; }
+  .tile.grade { width: calc((100% - 32px) / 5); height: auto; aspect-ratio: 74 / 86; font-size: 32px; }
   .reply-chip { font-size: 17px; min-height: 46px; padding: 7px 15px; }
 }
 @media (max-height: 700px) {
