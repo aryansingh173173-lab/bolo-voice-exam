@@ -7,7 +7,7 @@ import { LANG_NAMES, UI_TEXT } from '../lib/i18n'
 import { forgetAll } from '../lib/record'
 import { Acharya } from '../components/Acharya'
 import { Air, Courtyard, Garland } from '../components/Ashram'
-import { Close, Info, Mic, SpeakerOff, SubjectIcon, Timer } from '../components/Icons'
+import { Close, Info, Mic, SubjectIcon, Timer } from '../components/Icons'
 
 const GLYPH: Record<Lang, string> = { en: 'Aa', hi: 'अ', bn: 'অ' }
 
@@ -41,7 +41,6 @@ export function Home({
   onTest,
   onLang,
   onForget,
-  hasVoice,
   note,
   onSignOut,
   onAdmin,
@@ -54,7 +53,6 @@ export function Home({
   onLang: (l: Lang) => void
   /** Also forget what the child told Mahacharya Ji (their name, home…), with the saved talks. */
   onForget?: () => void
-  hasVoice: (l: Lang) => boolean
   note: string | null
   /** Only when sign-in is on: the parents' sheet then has a Sign out button. */
   onSignOut?: () => void
@@ -188,7 +186,6 @@ export function Home({
               lang={l}
               className={`lang-btn ${l === lang ? 'on' : ''} ${l === greet ? 'lit' : ''}`}
               onClick={() => onStart(l)}
-              title={hasVoice(l) ? undefined : UI_TEXT[l].textOnly}
               aria-label={`${LANG_NAMES[l].long}: ${UI_TEXT[l].tapTalk}`}
               whileTap={{ scale: 0.94 }}
               initial={{ y: 16, opacity: 0 }}
@@ -197,11 +194,6 @@ export function Home({
             >
               <span className="glyph">{GLYPH[l]}</span>
               <span className="lname">{LANG_NAMES[l].long}</span>
-              {!hasVoice(l) && (
-                <span className="novoice">
-                  <SpeakerOff size={14} />
-                </span>
-              )}
             </motion.button>
           ))}
         </div>

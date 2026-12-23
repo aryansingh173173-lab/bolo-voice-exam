@@ -47,7 +47,7 @@ describe("the browser's own voice", () => {
     const s = new Speaker()
     void s.speak('x'.repeat(100), 'en')
     said[0].onstart!({})
-    now += 3400
+    now += (100 * 65) / 0.84 / 2 // half of 100 letters at Mahacharya Ji's calm pace
     expect(s.progress()).toBeCloseTo(0.5)
     now += 60_000
     expect(s.progress()).toBe(1) // never past the end of the sentence

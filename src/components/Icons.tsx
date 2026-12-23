@@ -40,9 +40,6 @@ export const Home = ({ size }: P) => (
 export const Info = ({ size }: P) => (
   <svg {...s(size)}><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.6v.2" /></svg>
 )
-export const SpeakerOff = ({ size }: P) => (
-  <svg {...s(size)}><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></svg>
-)
 export const Star = ({ size = 28, filled = false }: P & { filled?: boolean }) => (
   <svg {...s(size, 1.8)} fill={filled ? 'currentColor' : 'none'}>
     <path d="m12 3.2 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" />

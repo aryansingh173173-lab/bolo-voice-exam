@@ -31,15 +31,33 @@ export const speakerFor = (lang: 'en' | 'hi' | 'bn', who: Who = 'mahacharya') =>
   env(`SARVAM_SPEAKER_${who.toUpperCase()}`) ||
   (who === 'mahacharya' ? env(`SARVAM_SPEAKER_${lang.toUpperCase()}`) || env('SARVAM_SPEAKER') : '') ||
   VOICES[who]
-export const ttsSettings = () => ({
+/**
+ * How each Acharya speaks. Mahacharya Ji is the calm one (Aryan, 23 Dec 2026: "with calm
+ * voice since he's the Mahacharya"): slower than the others and with less rise and fall
+ * (Sarvam's guide: 0.8 to 0.9 for a relaxed pace, temperature 0.3 to 0.5 for a steady one).
+ */
+export const ttsSettings = (who: Who = 'mahacharya') => ({
   model: env('SARVAM_TTS_MODEL') || 'bulbul:v3',
-  pace: Number(env('SARVAM_PACE') || 0.92),
+  pace: who === 'mahacharya' ? Number(env('SARVAM_PACE_MAHACHARYA') || 0.84) : Number(env('SARVAM_PACE') || 0.92),
+  temperature: who === 'mahacharya' ? Number(env('SARVAM_CALM') || 0.4) : null,
 })
-/** Goes into every audio URL, so changing any voice never replays old cached audio. */
-export const voiceTag = () => {
-  const t = ttsSettings()
+/** If Sarvam turns an Acharya's voice down, someone else says it: a woman for a woman, a man for a man. */
+export const STAND_IN: Record<Who, Who> = { mahacharya: 'tapan', tapan: 'dev', dev: 'tapan', meera: 'ananya', ananya: 'meera' }
+const clean = (parts: (string | number)[]) => parts.join('.').replace(/[^a-z0-9.]/gi, '')
+/**
+ * The other four's part of every audio key. Written exactly as it was before Mahacharya Ji
+ * got his own pace, so their sentences already bought from Sarvam are still used.
+ */
+const othersTag = () => {
+  const t = ttsSettings('meera')
   const others = (Object.keys(VOICES) as Who[]).filter((w) => w !== 'mahacharya').map((w) => speakerFor('en', w))
-  return [t.model, speakerFor('en'), speakerFor('hi'), speakerFor('bn'), ...others, t.pace].join('.').replace(/[^a-z0-9.]/gi, '')
+  return clean([t.model, speakerFor('en'), speakerFor('hi'), speakerFor('bn'), ...others, t.pace])
+}
+/** Goes into every audio URL, so changing any voice never replays old cached audio. With `who`: that Acharya's own (api/tts.ts keeps sentences under it). */
+export const voiceTag = (who?: Who) => {
+  if (who && who !== 'mahacharya') return othersTag()
+  const calm = ttsSettings()
+  return `${othersTag()}.calm${clean([calm.pace, calm.temperature!])}`
 }
 
 const isLocal = (host: string) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)

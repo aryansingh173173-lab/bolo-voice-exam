@@ -202,6 +202,11 @@ export class Listener {
           settled = true
           this.settle = null
           reject(new ListenFailure('network'))
+        } else if (e.error === 'language-not-supported') {
+          // This browser can't hear Bengali (or Hindi): say so and offer typing, rather than "I didn't hear you" for ever.
+          settled = true
+          this.settle = null
+          reject(new ListenFailure('unsupported'))
         }
         // 'no-speech' and 'aborted' end normally through onend.
       }

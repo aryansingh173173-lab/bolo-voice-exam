@@ -27,7 +27,7 @@ function devApi(mode: string): Plugin {
     apply: 'serve',
     configureServer(server) {
       const env = loadEnv(mode, process.cwd(), '')
-      for (const k of ['SARVAM_API_KEY', 'SARVAM_TTS_MODEL', 'SARVAM_SPEAKER', 'SARVAM_PACE', 'SARVAM_STT_MODEL', 'SARVAM_CHAT_MODEL']) {
+      for (const k of ['SARVAM_API_KEY', 'SARVAM_TTS_MODEL', 'SARVAM_SPEAKER', 'SARVAM_PACE', 'SARVAM_PACE_MAHACHARYA', 'SARVAM_CALM', 'SARVAM_STT_MODEL', 'SARVAM_CHAT_MODEL']) {
         if (env[k] && !process.env[k]) process.env[k] = env[k]
       }
       server.middlewares.use(async (req, res, next) => {

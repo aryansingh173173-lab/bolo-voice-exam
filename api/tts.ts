@@ -1,5 +1,5 @@
 import { getCache, waitUntil } from '@vercel/functions'
-import { allowedCaller, json, localeOf, sarvamError, sarvamKey, speakerFor, tooMany, ttsSettings, voiceTag, whoOf } from './_lib.js'
+import { STAND_IN, allowedCaller, json, localeOf, sarvamError, sarvamKey, speakerFor, tooMany, ttsSettings, voiceTag, whoOf, type Who } from './_lib.js'
 
 /**
  * The Acharyas' voices: GET /api/tts?lang=hi&who=tapan&v=<voice tag>&text=... returns MP3
@@ -41,8 +41,8 @@ export async function GET(req: Request): Promise<Response> {
     if (kept) return speech(kept, false, 'kept')
   }
 
-  const t = ttsSettings()
-  const synth = (speaker: string) =>
+  const t = ttsSettings(who)
+  const synth = (speaker: string, steady = true) =>
     fetch('https://api.sarvam.ai/text-to-speech', {
       method: 'POST',
       headers: { 'api-subscription-key': key, 'content-type': 'application/json' },
@@ -52,6 +52,7 @@ export async function GET(req: Request): Promise<Response> {
         model: t.model,
         speaker,
         pace: t.pace,
+        ...(steady && t.temperature ? { temperature: t.temperature } : {}),
         enable_preprocessing: true, // reads numbers and English words properly inside Hindi/Bengali
         output_audio_codec: 'mp3',
       }),
@@ -59,10 +60,12 @@ export async function GET(req: Request): Promise<Response> {
   const speaker = speakerFor(l, who)
   let r = await synth(speaker)
   let standIn = false
-  // If Sarvam turns down an Acharya's voice (renamed or retired), Mahacharya Ji's voice says it instead.
-  if (r.status === 400 && speaker !== speakerFor(l)) {
+  // The steadiness setting refused (a model without it): his own voice matters more, so say it without.
+  if (r.status === 400 && t.temperature) r = await synth(speaker, false)
+  // If Sarvam turns down an Acharya's voice (renamed or retired), another man says a man's lines and another woman a woman's.
+  if (r.status === 400) {
     console.error('sarvam voice refused', who, speaker, (await r.text()).slice(0, 200))
-    r = await synth(speakerFor(l))
+    r = await synth(speakerFor(l, STAND_IN[who]), false)
     standIn = true
   }
   if (!r.ok) return sarvamError(r)
@@ -89,8 +92,8 @@ export function audiosOf(a: unknown): string[] | null {
  * pace), the language, the Acharya and the words, hashed by the cache; its label says only
  * the language and the Acharya, so no sentence shows in Vercel's dashboard.
  */
-export function keptLine(lang: 'en' | 'hi' | 'bn', who: string, text: string) {
-  const id = ['tts', voiceTag(), lang, who, text].join('|')
+export function keptLine(lang: 'en' | 'hi' | 'bn', who: Who, text: string) {
+  const id = ['tts', voiceTag(who), lang, who, text].join('|')
   const cache = () => getCache({ namespace: 'voice' })
   return {
     async get(): Promise<string[] | null> {

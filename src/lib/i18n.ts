@@ -47,7 +47,7 @@ const en = {
   parentsNote: [
     'The Acharyas talk with your child out loud, five questions at a time, and your child answers by speaking, in English, Hindi or Bengali. Classes 2 to 6: maths, physics, chemistry, biology and general knowledge.',
     'Mahacharya Ji welcomes your child, asks the class and the subject, and teaches general knowledge himself. Each of the other four Acharyas teaches one subject in their own voice: Tapan Acharya maths, Dev Acharya physics, Meera Acharya chemistry and Ananya Acharya biology. These four are characters made for this app.',
-    "Mahacharya Ji's voice, the listening and the Acharyas' replies use Sarvam AI, an Indian AI service (or the browser's own speech when Sarvam isn't available). The child's spoken answers are sent only to be turned into text and for the Acharya to reply; Mahacharya keeps no recordings. This browser keeps a short note of the last talk on each subject (what your child said, and what to come back to), so the Acharya can pick up next time; you can clear it here.",
+    "Mahacharya Ji's voice, the listening and the Acharyas' replies use Sarvam AI, an Indian AI service (or the browser's own speech when Sarvam isn't available). The child's spoken answers are sent only to be turned into text and for the Acharya to reply; Mahacharya keeps no recordings. The name of your child's town, and nothing else, is looked up on public lists of places (Open-Meteo and India Post) to check that it is real. This browser keeps a short note of the last talk on each subject (what your child said, and what to come back to), so the Acharya can pick up next time; you can clear it here.",
     'The test: 15 questions from all five subjects in a random order, one of 20 papers for each class. No clues and no right or wrong until the end, then the result. The clock runs only while your child is answering: 40 seconds a question, 6 minutes in all.',
   ],
   close: 'Close',
@@ -65,6 +65,7 @@ const en = {
     wrong: 'Not quite',
     skipped: 'Skipped',
     paused: 'Tap to talk',
+    carryOn: 'Carry on',
     done: 'Finished',
   },
   youSaid: 'You said',
@@ -88,7 +89,7 @@ const en = {
   tapInstead: 'Tap answers instead',
   micBlocked: 'The microphone is not allowed in this preview, so answers are tapped here.',
   noListen: "This browser can't hear voices, so answers are tapped. Chrome or Edge can listen.",
-  textOnly: 'No voice for this language on this device: words are shown on screen',
+  voiceOff: "The Acharyas' voices can't be reached right now, so their words are written on the scroll. Please try again in a little while.",
   review: 'Your answers',
   heard: 'Heard',
   notAnswered: 'No answer',
@@ -144,7 +145,7 @@ const hi: UI = {
   parentsNote: [
     'आचार्य आपके बच्चे से बोलकर बात करते हैं, एक बार में पाँच सवाल, और बच्चा बोलकर जवाब देता है, हिन्दी, अंग्रेज़ी या बांग्ला में। कक्षा 2 से 6: गणित, भौतिकी, रसायन, जीव विज्ञान और सामान्य ज्ञान।',
     'महाचार्य जी बच्चे का स्वागत करते हैं, कक्षा और विषय पूछते हैं, और सामान्य ज्ञान ख़ुद पढ़ाते हैं। बाकी चार आचार्य अपनी-अपनी आवाज़ में एक-एक विषय पढ़ाते हैं: तपन आचार्य गणित, देव आचार्य भौतिकी, मीरा आचार्य रसायन और अनन्या आचार्य जीव विज्ञान। ये चारों इस ऐप के लिए बनाए गए पात्र हैं।',
-    'महाचार्य जी की आवाज़, सुनने का काम और आचार्यों के जवाब Sarvam AI से आते हैं, जो एक भारतीय AI सेवा है (Sarvam उपलब्ध न हो तो ब्राउज़र की अपनी स्पीच)। बच्चे के बोले गए जवाब सिर्फ़ टेक्स्ट में बदलने और आचार्य के जवाब देने के लिए भेजे जाते हैं; महाचार्य कोई रिकॉर्डिंग नहीं रखते। यह ब्राउज़र हर विषय की पिछली बातचीत का छोटा सा नोट रखता है (बच्चे ने क्या कहा, और किस पर फिर बात करनी है), ताकि आचार्य अगली बार वहीं से शुरू करें; आप इसे यहीं मिटा सकते हैं।',
+    'महाचार्य जी की आवाज़, सुनने का काम और आचार्यों के जवाब Sarvam AI से आते हैं, जो एक भारतीय AI सेवा है (Sarvam उपलब्ध न हो तो ब्राउज़र की अपनी स्पीच)। बच्चे के बोले गए जवाब सिर्फ़ टेक्स्ट में बदलने और आचार्य के जवाब देने के लिए भेजे जाते हैं; महाचार्य कोई रिकॉर्डिंग नहीं रखते। बच्चे के शहर या गाँव का नाम, और कुछ नहीं, जगहों की सार्वजनिक सूचियों (Open-Meteo और भारतीय डाक) में देखा जाता है कि वह सच में है। यह ब्राउज़र हर विषय की पिछली बातचीत का छोटा सा नोट रखता है (बच्चे ने क्या कहा, और किस पर फिर बात करनी है), ताकि आचार्य अगली बार वहीं से शुरू करें; आप इसे यहीं मिटा सकते हैं।',
     'टेस्ट: सभी पाँच विषयों के 15 सवाल, किसी भी क्रम में, हर कक्षा के 20 प्रश्नपत्रों में से एक। आख़िर तक कोई संकेत नहीं, सही-ग़लत भी नहीं; फिर नतीजा। घड़ी सिर्फ़ तब चलती है जब बच्चा जवाब दे रहा हो: हर सवाल के 40 सेकंड, कुल 6 मिनट।',
   ],
   close: 'बंद करें',
@@ -162,6 +163,7 @@ const hi: UI = {
     wrong: 'सही नहीं',
     skipped: 'छोड़ा गया',
     paused: 'दबाओ और बोलो',
+    carryOn: 'आगे बढ़ो',
     done: 'पूरा हुआ',
   },
   youSaid: 'तुमने कहा',
@@ -185,7 +187,7 @@ const hi: UI = {
   tapInstead: 'टैप करके जवाब दें',
   micBlocked: 'इस प्रीव्यू में माइक्रोफ़ोन की अनुमति नहीं है, इसलिए यहाँ जवाब टैप करके दिए जाते हैं।',
   noListen: 'यह ब्राउज़र आवाज़ नहीं सुन सकता, इसलिए जवाब टैप करके दिए जाएँगे। Chrome या Edge सुन सकते हैं।',
-  textOnly: 'इस डिवाइस में इस भाषा की आवाज़ नहीं है: शब्द स्क्रीन पर दिखेंगे',
+  voiceOff: 'अभी आचार्यों की आवाज़ नहीं आ पा रही, इसलिए उनकी बातें लिखकर दिखाई जाएँगी। थोड़ी देर में फिर कोशिश करें।',
   review: 'तुम्हारे जवाब',
   heard: 'सुना',
   notAnswered: 'कोई जवाब नहीं',
@@ -239,7 +241,7 @@ const bn: UI = {
   parentsNote: [
     'আচার্যরা আপনার সন্তানের সঙ্গে মুখে কথা বলেন, একবারে পাঁচটা প্রশ্ন, আর শিশু মুখে উত্তর দেয়, বাংলা, হিন্দি বা ইংরেজিতে। ক্লাস ২ থেকে ৬: গণিত, পদার্থবিদ্যা, রসায়ন, জীববিদ্যা আর সাধারণ জ্ঞান।',
     'মহাচার্য জি শিশুকে স্বাগত জানান, ক্লাস আর বিষয় জিজ্ঞেস করেন, আর সাধারণ জ্ঞান নিজেই পড়ান। বাকি চারজন আচার্য নিজের নিজের কণ্ঠে একটা করে বিষয় পড়ান: তপন আচার্য গণিত, দেব আচার্য পদার্থবিদ্যা, মীরা আচার্য রসায়ন আর অনন্যা আচার্য জীববিদ্যা। এই চারজন এই অ্যাপের জন্য তৈরি চরিত্র।',
-    'মহাচার্য জির কণ্ঠ, শোনার কাজ আর আচার্যদের উত্তর আসে Sarvam AI থেকে, একটি ভারতীয় AI পরিষেবা (Sarvam না থাকলে ব্রাউজারের নিজস্ব স্পিচ)। শিশুর বলা উত্তর শুধু লেখায় বদলানো আর আচার্যের উত্তর দেওয়ার জন্য পাঠানো হয়; মহাচার্য কোনো রেকর্ডিং রাখেন না। এই ব্রাউজার প্রতিটা বিষয়ের শেষ কথাবার্তার একটা ছোট নোট রাখে (শিশু কী বলল, আর কোনটা নিয়ে আবার কথা হবে), যাতে আচার্য পরের বার সেখান থেকে শুরু করতে পারেন; আপনি এখানেই সেটা মুছে দিতে পারেন।',
+    'মহাচার্য জির কণ্ঠ, শোনার কাজ আর আচার্যদের উত্তর আসে Sarvam AI থেকে, একটি ভারতীয় AI পরিষেবা (Sarvam না থাকলে ব্রাউজারের নিজস্ব স্পিচ)। শিশুর বলা উত্তর শুধু লেখায় বদলানো আর আচার্যের উত্তর দেওয়ার জন্য পাঠানো হয়; মহাচার্য কোনো রেকর্ডিং রাখেন না। শিশুর শহর বা গ্রামের নাম, আর কিছু নয়, জায়গার প্রকাশ্য তালিকায় (Open-Meteo ও ভারতীয় ডাক) দেখা হয় যে সেটি সত্যিই আছে। এই ব্রাউজার প্রতিটা বিষয়ের শেষ কথাবার্তার একটা ছোট নোট রাখে (শিশু কী বলল, আর কোনটা নিয়ে আবার কথা হবে), যাতে আচার্য পরের বার সেখান থেকে শুরু করতে পারেন; আপনি এখানেই সেটা মুছে দিতে পারেন।',
     'পরীক্ষা: পাঁচটা বিষয়েরই ১৫টা প্রশ্ন, এলোমেলো ক্রমে, প্রতি ক্লাসের ২০টা প্রশ্নপত্রের একটা। শেষ না হওয়া পর্যন্ত কোনো সূত্র নেই, ঠিক-ভুলও বলা হয় না; তারপর ফল। ঘড়ি চলে শুধু যখন শিশু উত্তর দিচ্ছে: প্রতি প্রশ্নে ৪০ সেকেন্ড, মোট ৬ মিনিট।',
   ],
   close: 'বন্ধ করো',
@@ -257,6 +259,7 @@ const bn: UI = {
     wrong: 'হলো না',
     skipped: 'বাদ দেওয়া হলো',
     paused: 'চাপো আর কথা বলো',
+    carryOn: 'এগিয়ে চলো',
     done: 'শেষ',
   },
   youSaid: 'তুমি বললে',
@@ -280,7 +283,7 @@ const bn: UI = {
   tapInstead: 'ট্যাপ করে উত্তর দাও',
   micBlocked: 'এই প্রিভিউতে মাইক্রোফোনের অনুমতি নেই, তাই এখানে উত্তর ট্যাপ করে দিতে হয়।',
   noListen: 'এই ব্রাউজার কথা শুনতে পারে না, তাই উত্তর ট্যাপ করে দিতে হবে। Chrome বা Edge শুনতে পারে।',
-  textOnly: 'এই ডিভাইসে এই ভাষার কণ্ঠ নেই: কথাগুলো স্ক্রিনে দেখাবে',
+  voiceOff: 'এখন আচার্যদের কণ্ঠ পাওয়া যাচ্ছে না, তাই তাঁদের কথা লিখে দেখানো হবে। একটু পরে আবার চেষ্টা করুন।',
   review: 'তোমার উত্তর',
   heard: 'শোনা গেল',
   notAnswered: 'উত্তর নেই',
@@ -492,13 +495,32 @@ export const AGENT = {
   askPlace: { en: 'And where is your home? Which town or village?', hi: 'और तुम्हारा घर कहाँ है? कौन सा शहर या गाँव?', bn: 'আর তোমার বাড়ি কোথায়? কোন শহর বা গ্রাম?' } as Record<Lang, string>,
   /** A place Mahacharya Ji knows: its name and one or two facts. */
   placeKnown: (lang: Lang, place: string, facts: string) => ({ en: `${place}! ${facts}`, hi: `${place}! ${facts}`, bn: `${place}! ${facts}` })[lang],
-  placeNew: { en: "What a lovely place! I'll find out more about it.", hi: 'वाह, बढ़िया जगह! मैं इसके बारे में और पता करूँगा।', bn: 'বাহ, সুন্দর জায়গা! আমি এর সম্পর্কে আরও জেনে নেব।' } as Record<Lang, string>,
-  /** A made-up child from the same place (Aryan, 20 Dec 2026: "for now, make up names"). */
-  friend: (lang: Lang, friend: string, female: boolean, grade: string, place: string | null) =>
+  /** A real place he has nothing to tell about yet. */
+  placeReal: (lang: Lang, place: string) =>
+    ({ en: `${place}! I found it on the map. I'll learn more about it.`, hi: `${place}! नक्शे पर मिल गया। मैं इसके बारे में और पता करूँगा।`, bn: `${place}! মানচিত্রে পেয়ে গেলাম। এর সম্পর্কে আরও জেনে নেব।` })[lang],
+  /** There is no place with that name (Aryan, 23 Dec 2026: "first confirm if that city exists or not"): said kindly, it may have been misheard. */
+  placeNotFound: (lang: Lang, name: string) =>
     ({
-      en: `${friend}, who is in class ${grade}, also talks with us from ${place ?? 'your town'}. Do you know ${friend}?`,
-      hi: `${place ? `${place} से` : 'तुम्हारे यहाँ से'} कक्षा ${grade} ${female ? 'की' : 'का'} ${friend} भी हमसे बात ${female ? 'करती' : 'करता'} है। क्या ${friend} से तुम्हारी पहचान है?`,
-      bn: `${place ? `${place}-এর` : 'তোমার এলাকার'} ক্লাস ${grade}-এর ${friend}ও আমাদের সঙ্গে কথা বলে। ${friend}কে চেনো?`,
+      en: `Hmm, I looked for ${name}, but I can't find a place with that name. Tell me once more: which town or village is it, and which big city is it near?`,
+      hi: `हम्म, मैंने ${name} ढूँढा, पर इस नाम की कोई जगह नहीं मिली। एक बार फिर बताओ: कौन सा शहर या गाँव है, और किस बड़े शहर के पास?`,
+      bn: `হুম, আমি ${name} খুঁজলাম, কিন্তু এই নামের কোনো জায়গা পেলাম না। আর একবার বলো: কোন শহর বা গ্রাম, আর কোন বড় শহরের কাছে?`,
+    })[lang],
+  placeGiveUp: { en: "I still can't find it, so let's leave that for now.", hi: 'अब भी नहीं मिली। कोई बात नहीं, इसे अभी रहने देते हैं।', bn: 'এখনও পেলাম না। ঠিক আছে, এটা এখন থাক।' } as Record<Lang, string>,
+  /** It couldn't be checked just now (no internet, the lists are down): nothing is claimed about it. */
+  placeUnsure: { en: "I can't look that place up right now. I'll find out about it later.", hi: 'अभी मैं यह जगह देख नहीं पा रहा। बाद में इसके बारे में पता करूँगा।', bn: 'এখন জায়গাটা খুঁজে দেখতে পারছি না। পরে এর সম্পর্কে জেনে নেব।' } as Record<Lang, string>,
+  /** Going on after the child looked away, or came back to a talk that was cut short: from the same place, not from the start. */
+  carryOn: (lang: Lang, name: string | null = null) =>
+    ({
+      en: `${name ? `Welcome back, ${name}! ` : ''}Let's carry on from where we stopped.`,
+      hi: `${name ? `फिर से स्वागत है, ${name}! ` : ''}चलो, जहाँ रुके थे, वहीं से आगे बढ़ते हैं।`,
+      bn: `${name ? `আবার স্বাগত, ${name}! ` : ''}চলো, যেখানে থেমেছিলাম, সেখান থেকে এগোই।`,
+    })[lang],
+  /** A made-up child from the same place (Aryan, 20 Dec 2026: "for now, make up names"). */
+  friend: (lang: Lang, friend: string, female: boolean, grade: string, place: string) =>
+    ({
+      en: `${friend}, who is in class ${grade}, also talks with us from ${place}. Do you know ${friend}?`,
+      hi: `${place} से कक्षा ${grade} ${female ? 'की' : 'का'} ${friend} भी हमसे बात ${female ? 'करती' : 'करता'} है। क्या ${friend} से तुम्हारी पहचान है?`,
+      bn: `${place}-এর ক্লাস ${grade}-এর ${friend}ও আমাদের সঙ্গে কথা বলে। ${friend}কে চেনো?`,
     })[lang],
   friendYes: { en: 'How wonderful! Say hello from me.', hi: 'वाह! मेरी तरफ़ से नमस्ते कहना।', bn: 'বাহ! আমার হয়ে নমস্কার জানিও।' } as Record<Lang, string>,
   friendNo: { en: 'Maybe you will be friends one day!', hi: 'शायद एक दिन तुम्हारी दोस्ती हो जाए!', bn: 'হয়তো একদিন তোমাদের বন্ধুত্ব হবে!' } as Record<Lang, string>,

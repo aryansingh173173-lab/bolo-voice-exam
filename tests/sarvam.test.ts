@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { allowedCaller, localeOf, speakerFor, tooMany, voiceTag, whoOf } from '../api/_lib'
+import { STAND_IN, allowedCaller, localeOf, speakerFor, tooMany, ttsSettings, voiceTag, whoOf } from '../api/_lib'
 import { ACHARYA, MEET, teacherOf } from '../src/content/acharyas'
 import { SUBJECT_TEXT } from '../src/lib/i18n'
 import { answerHints, gradeHints, subjectHints } from '../src/voice/hints'
@@ -60,7 +60,20 @@ describe('the Acharyas and their voices', () => {
     expect(whoOf('__proto__')).toBeNull()
     expect(speakerFor('bn')).toBe('shubh')
     expect(new Set(MEET.map((a) => speakerFor('hi', a.id))).size).toBe(5)
-    expect(voiceTag()).toMatch(/^bulbulv3(\.[a-z]+){7}\.0\.92$/)
+    expect(voiceTag()).toBe('bulbulv3.shubh.shubh.shubh.roopa.ratan.aditya.priya.0.92.calm0.84.0.4')
+  })
+  it('Mahacharya Ji speaks calmly; the others keep their pace, and their sentences already bought', () => {
+    expect(ttsSettings('mahacharya')).toMatchObject({ pace: 0.84, temperature: 0.4 })
+    for (const who of ['meera', 'tapan', 'dev', 'ananya'] as const) {
+      expect(ttsSettings(who)).toMatchObject({ pace: 0.92, temperature: null })
+      expect(voiceTag(who)).toBe('bulbulv3.shubh.shubh.shubh.roopa.ratan.aditya.priya.0.92')
+    }
+  })
+  it('a stand-in is never a man for a woman or a woman for a man', () => {
+    for (const a of MEET) {
+      expect(STAND_IN[a.id]).not.toBe(a.id)
+      expect(ACHARYA[STAND_IN[a.id]].female, a.id).toBe(ACHARYA[a.id].female)
+    }
   })
   it('hands over in words that fit each Acharya', () => {
     const tapan = ACHARYA.tapan

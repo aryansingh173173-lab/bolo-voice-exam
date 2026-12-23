@@ -4,7 +4,7 @@ import { evaluate, detectCommand, type Command, type Evaluation } from '../voice
 import { finalNumber } from '../voice/numbers'
 import { matchGrade, matchSubject, SUBJECT_ORDER } from '../voice/choose'
 import { Listener, ListenFailure, type Heard, type ListenError, type ListenOptions } from '../voice/listener'
-import { sleep } from '../voice/speaker'
+import { sleep, splitSentences } from '../voice/speaker'
 import { answerHints, gradeHints, subjectHints } from '../voice/hints'
 import { MicMeter } from '../voice/meter'
 import { sfx } from '../voice/sfx'
@@ -14,7 +14,7 @@ import { recall, remember, toComeBack, type TalkRecord } from './record'
 import { ACHARYA, teacherOf, type AcharyaId } from '../content/acharyas'
 import { WONDERS } from '../content/wonders'
 import { emptyProfile, fullProfile, saidOf, understandLocal, type Field, type Profile, type Understood } from './about'
-import { friendFor, placeFacts, type Place } from './places'
+import { friendFor, placeFacts, placeWords, type PlaceAnswer } from './places'
 
 /**
  * The quiz as a conversation. What is asked, whether an answer is right, when to give
@@ -177,6 +177,48 @@ export interface RunnerOptions {
   keep?: boolean
   /** Random numbers in [0, 1) for the opening's wording (tests pass their own). */
   rng?: () => number
+  /** A talk cut short by a reload (`snapshot()`): it opens paused at the same place, and the big button goes on. */
+  from?: SavedTalk
+}
+
+/** The opening, in order. Each step is done once; a pause, an error or a reload goes on with the step it was at. */
+const OPENING = ['story', 'name', 'age', 'place', 'friend', 'siblings', 'home', 'mother', 'father', 'likes', 'summary'] as const
+type OpeningStep = (typeof OPENING)[number]
+
+/** How far the opening got: the next step, the next sentence of the story, and what the child has said so far. */
+export interface OpeningDraft {
+  step: number
+  storyAt: number
+  /** The child's town in this talk's language, once it is known to be real. */
+  town: string | null
+  /** The question about the classmate from there, so it stays the same child after a pause. */
+  friend: string | null
+  profile: Profile
+}
+
+/** A talk as it was when the page went away: everything needed to go on from the same question. */
+export interface SavedTalk {
+  v: 1
+  at: number
+  lang: Lang
+  test: boolean
+  more: boolean
+  state: Pick<RunnerState, 'index' | 'turns' | 'results' | 'grade' | 'subject' | 'who' | 'last' | 'carried' | 'paper' | 'clock' | 'tapMode' | 'question'>
+  /** It was the child's turn on the test's clock. */
+  onClock: boolean
+  questions: Question[]
+  greeted: boolean
+  opened: boolean
+  briefed: boolean
+  met: boolean
+  opening: OpeningDraft | null
+  profile: Profile | null
+  notes: string[]
+  warmWords: string[]
+  modelSaid: string[]
+  lifeAsked: number[]
+  clockFor: number
+  stats: TalkStats
 }
 
 /** What the opening needs (App passes it; tests pass their own). */
@@ -185,8 +227,10 @@ export interface AboutOptions {
   known: Profile | null
   /** Keep the details (this browser and Supabase). */
   save: (p: Profile) => void
-  /** The place in what the child said, known or learned (lib/places.ts findPlace). */
-  place: (said: string, lang: Lang) => Promise<{ place: Place; learned: boolean } | null>
+  /** An opening this child began and left (the X, a reload): it goes on from there. */
+  draft?: OpeningDraft | null
+  /** The place in what the child said, once it is known to be real (lib/places.ts findPlace). */
+  place: (said: string, lang: Lang) => Promise<PlaceAnswer>
   /** Words to expect when the child says where they live (place names). */
   placeHints?: (lang: Lang) => Promise<string[]>
   /** Reads an answer with Sarvam's chat model (api/about.ts); null: use the rules (lib/about.ts `understandLocal`). */
@@ -250,6 +294,24 @@ export class ExamRunner {
   /** What the child told Mahacharya Ji in the opening (for the record of this talk). */
   private profile: Profile | null = null
   private briefed = false
+  /** The subject's Acharya has said hello and asked their warm-up question (only the question is repeated after a pause). */
+  private met = false
+  /** Where the opening is: the next step, the story's next sentence, the child's town. */
+  private openAt = 0
+  private storyAt = 0
+  private town: string | null = null
+  private friend: string | null = null
+  /** The story is being told: an interruption notes how far it got. */
+  private telling = false
+  /** What to say about the last answer, in front of the next question; not after a pause. */
+  private ack = ''
+  /** When the child looked away (another tab or app), and whether their clock was running. */
+  private gone: { at: number; onClock: boolean } | null = null
+  /** Going on after being away: say so before the question. */
+  private carry = false
+  private backAt = -Infinity
+  /** The tap that starts or restores a talk has unlocked the sound. */
+  private unlocked = false
   private questions: Question[] = []
   private queued: Input | null = null
   private pending: ((i: Input) => void) | null = null
@@ -282,6 +344,15 @@ export class ExamRunner {
     // "Tell me more" or "Another subject": the child has already been greeted.
     this.greeted = o.grade !== undefined
     this.opened = o.grade !== undefined || !o.about
+    const d = o.about?.draft
+    if (d && !this.opened) {
+      this.openAt = d.step
+      this.storyAt = d.storyAt
+      this.town = d.town
+      this.friend = d.friend ?? null
+      this.profile = fullProfile(d.profile)
+    }
+    if (o.from) this.restore(o.from)
     this.listener = o.listener ?? new Listener()
     this.unsubSpeaker = o.speaker.onSpeaking((v) => (this.speaking = v))
     o.speaker.onWord = () => (this.wordAt = performance.now())
@@ -379,9 +450,15 @@ export class ExamRunner {
   /** Call from the Start tap: unlocks audio, then runs the quiz. */
   start() {
     if (this.dead) return
+    this.unlock()
+    void this.loop(0)
+  }
+
+  private unlock() {
+    if (this.unlocked) return
+    this.unlocked = true
     this.o.speaker.unlock()
     if (!this.state.tapMode && !this.listener.level) void this.meter.start()
-    void this.loop(0)
   }
 
   pause() {
@@ -392,12 +469,97 @@ export class ExamRunner {
 
   resume() {
     if (this.dead || (this.state.phase !== 'paused' && this.state.phase !== 'error')) return
+    this.gone = null
+    this.unlock()
     this.set({ error: null })
     void this.loop(this.state.index)
   }
 
+  /**
+   * The child is looking at something else (another tab, another app): stop talking and
+   * listening at once. Aryan, 23 Dec 2026: the talk went on by itself while he was in another
+   * window, took the silence for answers, and began again from the story.
+   */
+  away() {
+    const p = this.state.phase
+    if (this.dead || this.gone || p === 'ready' || p === 'paused' || p === 'error') return
+    // The talk is over: only the goodbye is cut short.
+    if (p === 'done') return this.o.speaker.cancel()
+    const onClock = this.state.clock?.since != null
+    this.interrupt()
+    this.set({ phase: 'paused' })
+    this.gone = { at: performance.now(), onClock }
+  }
+
+  /** They are back: go on with the same question. In a test, time away on the child's own turn still counts (at most that question's time). */
+  back() {
+    const g = this.gone
+    if (!g || this.dead) return
+    this.gone = null
+    if (this.state.phase !== 'paused') return
+    if (g.onClock) this.spend(performance.now() - g.at)
+    this.carry = true
+    this.backAt = performance.now()
+    this.resume()
+  }
+
+  private spend(ms: number) {
+    const c = this.state.clock
+    if (!c) return
+    const used = Math.min(Math.max(0, ms), c.question)
+    this.set({ clock: { total: Math.max(0, c.total - used), question: c.question - used, since: null } })
+  }
+
+  /** The talk as it is now, to go on after a reload; null when there is nothing to go on with. */
+  snapshot(): SavedTalk | null {
+    const s = this.state
+    if (this.dead || s.phase === 'ready' || s.phase === 'done') return null
+    const c = s.clock
+    const used = c?.since != null ? performance.now() - c.since : 0
+    return {
+      v: 1, at: Date.now(), lang: this.o.lang, test: this.testing, more: !!this.o.more,
+      state: {
+        index: s.index, turns: s.turns, results: s.results, grade: s.grade, subject: s.subject, who: s.who, last: s.last, carried: s.carried,
+        paper: s.paper, tapMode: s.tapMode, question: s.question,
+        clock: c && { total: Math.max(0, c.total - used), question: Math.max(0, c.question - used), since: null },
+      },
+      onClock: c?.since != null || !!this.gone?.onClock,
+      questions: this.questions, greeted: this.greeted, opened: this.opened, briefed: this.briefed, met: this.met,
+      opening: this.opened ? null : { step: this.openAt, storyAt: this.telling ? this.storyNow() : this.storyAt, town: this.town, friend: this.friend, profile: this.profile ?? emptyProfile(this.o.lang) },
+      profile: this.profile, notes: this.notes, warmWords: this.warmWords, modelSaid: [...this.modelSaid], lifeAsked: [...this.lifeAsked],
+      clockFor: this.clockFor, stats: this.getStats(),
+    }
+  }
+
+  private restore(f: SavedTalk) {
+    this.state = { ...this.state, ...f.state, phase: 'paused' }
+    this.turnN = Math.max(0, ...f.state.turns.map((t) => t.n))
+    this.questions = f.questions
+    this.greeted = f.greeted
+    this.opened = f.opened
+    this.briefed = f.briefed
+    this.met = f.met
+    this.profile = f.profile && fullProfile(f.profile)
+    if (f.opening) {
+      this.openAt = f.opening.step
+      this.storyAt = f.opening.storyAt
+      this.town = f.opening.town
+      this.friend = f.opening.friend ?? null
+    }
+    this.notes = f.notes
+    this.warmWords = f.warmWords
+    this.modelSaid = new Set(f.modelSaid)
+    this.lifeAsked = new Set(f.lifeAsked)
+    this.clockFor = f.clockFor
+    this.stats = f.stats
+    // Reloading doesn't stop a test's clock on the child's turn.
+    if (f.onClock) this.spend(Date.now() - f.at)
+    this.carry = true
+  }
+
   useTaps() {
     if (this.dead) return
+    this.gone = null
     this.set({ tapMode: true, error: null })
     this.meter.stop()
     void this.loop(this.state.index)
@@ -439,9 +601,10 @@ export class ExamRunner {
    * when paused it opens the mic again.
    */
   talk() {
-    if (this.dead) return
+    // The tap that brought the child back to this window isn't "I'm done": they'd miss the question.
+    if (this.dead || performance.now() - this.backAt < 700) return
     const p = this.state.phase
-    if (p === 'paused') return this.resume()
+    if (p === 'paused') return this.gone ? this.back() : this.resume()
     if (p === 'error') return this.state.error === 'unsupported' ? this.useTaps() : this.resume()
     if (p === 'listening') {
       // In a test the clock can't be stopped: the button only ends the child's turn.
@@ -465,6 +628,9 @@ export class ExamRunner {
 
   private interrupt() {
     this.gen++
+    this.ack = ''
+    if (this.telling) this.storyAt = this.storyNow()
+    this.telling = false
     this.queued = null
     const p = this.pending
     this.pending = null
@@ -573,7 +739,15 @@ export class ExamRunner {
         this.set({ phase: 'intro' })
         await this.say((this.o.test ? AGENT.testHello : AGENT.hello)[lang], gen)
         this.greeted = true
+        // An opening begun and left: on from there, not from the story again.
+        if (!this.opened && (this.openAt || this.storyAt) && !this.o.about?.known?.name) {
+          await this.say(this.carryLine(), gen)
+        }
+      } else if (this.carry) {
+        this.set({ phase: 'intro' })
+        await this.say(AGENT.carryOn(lang), gen)
       }
+      this.carry = false
       if (!this.opened) {
         await this.opening(gen)
         this.opened = true
@@ -625,7 +799,7 @@ export class ExamRunner {
     const subject = this.state.subject!
     const teacher = teacherOf(subject)
     const fresh = this.state.who !== teacher.id
-    this.set({ phase: 'intro', step: null, who: teacher.id })
+    this.set({ phase: 'intro', step: null, who: teacher.id, picked: null, mood: null })
     if (fresh) {
       await sleep(700) // the scene turns to the new Acharya's world
       this.check(gen)
@@ -633,7 +807,7 @@ export class ExamRunner {
     // Something to wonder at, first (Aryan, 20 Dec 2026: "when someone picks a subject, they can tell an interesting fact").
     const wonders = WONDERS[subject]
     const wonder = wonders?.length ? wonders[Math.floor(Math.random() * wonders.length)][lang] + ' ' : ''
-    const hello = (fresh ? AGENT.iAm(lang, teacher.name[lang]) + ' ' : '') + wonder
+    const hello = this.met ? '' : (fresh ? AGENT.iAm(lang, teacher.name[lang]) + ' ' : '') + wonder
     const brief = AGENT.brief(lang, num(this.total, lang), mode === 'test', teacher.female)
     const first = this.questions.find((q) => this.state.carried.includes(q.id))
     if (this.o.more) {
@@ -646,6 +820,7 @@ export class ExamRunner {
       // A line about the child before any question: what they like, in the Acharya's own world.
       const asked = teacher.warmUp[lang]
       await this.say(hello + asked, gen)
+      this.met = true
       const said = await this.hearFree(gen)
       if (said) {
         this.note(said)
@@ -685,57 +860,139 @@ export class ExamRunner {
       return
     }
     this.set({ phase: 'intro', step: 'about', question: null })
-    await this.say(AGENT.story[lang], gen)
-    const p = emptyProfile(lang)
     // Filled in as the child answers; `keepable` needs the name as soon as it is said back.
-    this.profile = p
+    const p = (this.profile ??= emptyProfile(lang))
+    while (this.openAt < OPENING.length) {
+      await this.openingStep(OPENING[this.openAt], p, gen)
+      this.openAt++
+    }
+    this.set({ phase: 'intro', step: null })
+  }
 
-    const name = await this.askDetail('name', this.way('askName'), p, gen)
-    if (name) Object.assign(p, name)
-    const age = await this.askDetail('age', (p.name ? AGENT.nameOk(lang, p.name) : AGENT.metYou[lang]) + ' ' + this.way('askAge'), p, gen)
-    if (age) Object.assign(p, age)
+  /** The story from here on, in the pieces the voice says (so nothing is bought again after a pause). */
+  private storyLeft(): string[] {
+    return splitSentences(AGENT.story[this.o.lang]).slice(this.storyAt)
+  }
 
+  /** The piece of the story being said right now: where it goes on after an interruption (the next one once this is nearly over). */
+  private storyNow(): number {
+    const left = this.storyLeft()
+    let at = this.said() * left.reduce((n, x) => n + x.length, 0)
+    let i = 0
+    while (i < left.length && at > left[i].length * 0.8) at -= left[i++].length
+    return this.storyAt + i
+  }
+
+  /** "Let's carry on", by name once he knows it. */
+  private carryLine(): string {
+    const line = AGENT.carryOn(this.o.lang, this.profile?.name ?? null)
+    if (this.profile?.name) this.ownLines(line)
+    return line
+  }
+
+  /** The words about the last answer, once, in front of the next question. */
+  private led(question: string): string {
+    const a = this.ack
+    this.ack = ''
+    return a ? a + ' ' + question : question
+  }
+
+  private async openingStep(step: OpeningStep, p: Profile, gen: number) {
+    const a = this.o.about!
+    const { lang } = this.o
+    switch (step) {
+      case 'story': {
+        const text = this.storyLeft().join(' ')
+        if (!text) return
+        this.telling = true
+        await this.say(text, gen)
+        this.telling = false
+        return
+      }
+      case 'name': {
+        Object.assign(p, await this.askDetail('name', this.way('askName'), p, gen))
+        this.ack = p.name ? AGENT.nameOk(lang, p.name) : AGENT.metYou[lang]
+        return
+      }
+      case 'age': {
+        Object.assign(p, await this.askDetail('age', this.led(this.way('askAge')), p, gen))
+        if (p.age !== null) this.ack = AGENT.ageOk(lang, num(p.age, lang))
+        return
+      }
+      case 'place':
+        return this.askTown(p, gen)
+      case 'friend': {
+        // A child from the same place, made up for now; any class from 2 to 6. Only from a real place.
+        if (!this.town) return
+        if (!this.friend) {
+          const f = friendFor(p.name)
+          const grade = num(GRADES[Math.floor(Math.random() * GRADES.length)], lang)
+          this.friend = AGENT.friend(lang, f.name[lang], f.female, grade, this.town)
+        }
+        const asked = this.friend
+        this.set({ phase: 'speaking' })
+        await this.say(asked, gen)
+        const reply = await this.hearFree(gen, asked)
+        if (reply) {
+          this.set({ phase: 'speaking' })
+          await this.say(/\b(?:yes|yeah|yep|haan|ha|han|ji)\b|हाँ|हां|जी|जानता|जानती|पहचान|হ্যাঁ|চিনি|জানি/i.test(reply) && !/\b(?:no|nahi|nahin)\b|नहीं|না/i.test(reply) ? AGENT.friendYes[lang] : AGENT.friendNo[lang], gen)
+        }
+        return
+      }
+      case 'siblings': {
+        Object.assign(p, await this.askDetail('siblings', this.led(this.way('askSiblings')), p, gen))
+        return
+      }
+      case 'home':
+      case 'mother':
+      case 'father':
+      case 'likes': {
+        const key = ({ home: 'askHome', mother: 'askMother', father: 'askFather', likes: 'askLikes' } as const)[step]
+        Object.assign(p, await this.askDetail(step, this.way(key), p, gen))
+        if (step === 'likes' && p.likes) this.ack = AGENT.likesOk[lang]
+        return
+      }
+      case 'summary': {
+        a.save(p)
+        this.set({ phase: 'intro', step: null })
+        // The summary is this child's own (their details): never kept for other children.
+        const said = AGENT.summary(lang, { ...p, place: this.town })
+        this.ownLines(said)
+        await this.say(this.led(said), gen)
+      }
+    }
+  }
+
+  /**
+   * Where the child lives. A name that isn't a real place is asked about once more, and then
+   * left: nothing is said about it, and no one "lives there" (Aryan, 23 Dec 2026). The child's
+   * words stay in the profile without a `placeId`, for the admins to see.
+   */
+  private async askTown(p: Profile, gen: number) {
+    const a = this.o.about!
+    const { lang } = this.o
     const hints = a.placeHints ? await a.placeHints(lang).catch(() => []) : []
     this.check(gen)
-    const placeSaid = (await this.askDetail('place', (p.age !== null ? AGENT.ageOk(lang, num(p.age, lang)) + ' ' : '') + this.way('askPlace'), p, gen, hints))?.place ?? ''
-    let placeName: string | null = null
-    if (placeSaid) {
-      const found = await this.await(a.place(placeSaid, lang).catch(() => null), gen)
-      if (found) {
-        placeName = found.place.name[lang]
+    let q = this.led(this.way('askPlace'))
+    for (let tries = 0; tries < 2; tries++) {
+      const said = (await this.askDetail('place', q, p, gen, hints))?.place ?? ''
+      if (!said) return
+      p.place = said.slice(0, 60)
+      p.placeId = null
+      const found = await this.await(a.place(said, lang).catch(() => null), gen)
+      this.set({ phase: 'speaking' })
+      if (found?.place) {
+        this.town = found.place.name[lang]
         p.place = found.place.name.en
         p.placeId = found.place.id
-      } else {
-        p.place = placeSaid.slice(0, 60)
+        const facts = placeFacts(found.place, lang, 2).join(' ')
+        return this.say(facts ? AGENT.placeKnown(lang, this.town, facts) : AGENT.placeReal(lang, this.town), gen)
       }
-      this.set({ phase: 'speaking' })
-      const facts = found ? placeFacts(found.place, lang, 2).join(' ') : ''
-      await this.say(found && facts ? AGENT.placeKnown(lang, placeName!, facts) : AGENT.placeNew[lang], gen)
-      // A child from the same place, made up for now; any class from 2 to 6.
-      const f = friendFor(p.name)
-      const grade = num(GRADES[Math.floor(Math.random() * GRADES.length)], lang)
-      const asked = AGENT.friend(lang, f.name[lang], f.female, grade, placeName)
-      await this.say(asked, gen)
-      const reply = await this.hearFree(gen, asked)
-      if (reply) {
-        this.set({ phase: 'speaking' })
-        await this.say(/\b(?:yes|yeah|yep|haan|ha|han|ji)\b|हाँ|हां|जी|जानता|जानती|पहचान|হ্যাঁ|চিনি|জানি/i.test(reply) && !/\b(?:no|nahi|nahin)\b|नहीं|না/i.test(reply) ? AGENT.friendYes[lang] : AGENT.friendNo[lang], gen)
-      }
+      if (!found) return this.say(AGENT.placeUnsure[lang], gen)
+      if (tries) return this.say(AGENT.placeGiveUp[lang], gen)
+      q = AGENT.placeNotFound(lang, placeWords(said))
+      this.ownLines(q)
     }
-
-    const sib = await this.askDetail('siblings', this.way('askSiblings'), p, gen)
-    if (sib) Object.assign(p, sib)
-    for (const [field, key] of [['home', 'askHome'], ['mother', 'askMother'], ['father', 'askFather'], ['likes', 'askLikes']] as const) {
-      const got = await this.askDetail(field, this.way(key), p, gen)
-      if (got) Object.assign(p, got)
-    }
-
-    a.save(p)
-    this.set({ phase: 'intro', step: null })
-    // The summary is this child's own (their details): never kept for other children.
-    const said = AGENT.summary(lang, { ...p, place: placeName ?? p.place })
-    this.ownLines(said)
-    await this.say((p.likes ? AGENT.likesOk[lang] + ' ' : '') + said, gen)
   }
 
   /** One of the ways to ask an opening question (`AGENT[key]` and `AGENT[key + 'Ways']`), at random. */
@@ -748,7 +1005,8 @@ export class ExamRunner {
   /** One or two things a child told Mahacharya Ji last time, for "Last time you told me…". */
   private remembered(p: Profile): Partial<Profile> {
     const can: Partial<Profile>[] = []
-    if (p.place) can.push({ place: p.place })
+    // Only a place that was found: never "you live in" somewhere that isn't there.
+    if (p.place && p.placeId) can.push({ place: p.place })
     if (p.brothers !== null && p.sisters !== null) can.push({ brothers: p.brothers, sisters: p.sisters })
     else if (p.siblings !== null) can.push({ siblings: p.siblings })
     if (p.likes) can.push({ likes: p.likes })
@@ -780,9 +1038,18 @@ export class ExamRunner {
       const cmd = detectCommand(said)
       if (cmd === 'dontknow' || cmd === 'skip') return null
       const u = await this.understand(field, q, said, p, gen)
+      // "No, I live in Gaya": the new place is looked up too, and dropped if it isn't there.
+      if (u.fix.place) {
+        const found = await this.await(this.o.about!.place(u.fix.place, lang).catch(() => null), gen)
+        if (found?.place) {
+          this.town = found.place.name[lang]
+          Object.assign(p, { place: found.place.name.en, placeId: found.place.id })
+          u.fix.place = this.town
+        } else delete u.fix.place
+      }
       const fixed = Object.keys(u.fix).length > 0
       if (fixed) {
-        Object.assign(p, u.fix)
+        Object.assign(p, { ...u.fix, place: p.place })
         const line = AGENT.noted(lang, u.fix)
         this.ownLines(line)
         if (!u.answer) {

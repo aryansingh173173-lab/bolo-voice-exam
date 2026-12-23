@@ -119,7 +119,7 @@ describe('places', () => {
   })
 
   it('learning a place: the request is checked, and only a well-formed answer is kept', () => {
-    expect(parsePlaceAsk({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi' })).toEqual({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi' })
+    expect(parsePlaceAsk({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: ' वारिसलीगंज ' })).toEqual({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज', quick: false })
     expect(parsePlaceAsk({ said: '', lang: 'hi' })).toBeNull()
     expect(parsePlaceAsk({ said: 'x', lang: 'ta' })).toBeNull()
     expect(parsePlaceAsk({ said: 'x'.repeat(500), lang: 'en' })!.said).toHaveLength(200)
@@ -260,13 +260,14 @@ describe('the opening', () => {
     expect(saved).toHaveLength(0)
   }, 30000)
 
-  it('silence never stops it; a place nobody knows is still welcomed', async () => {
-    const { runner, lines, saved, done } = rig([null, null, 'ten', 'Warisaliganj', 'yes', null, null, null, null, null, null, null, null, null, null, 'class four', 'physics', '', 'sun', ''])
+  it("silence never stops it; a place that couldn't be checked gets no facts and no classmate", async () => {
+    const { runner, lines, saved, done } = rig([null, null, 'ten', 'Warisaliganj', null, null, null, null, null, null, null, null, null, null, 'class four', 'physics', '', 'sun', ''])
     runner.start()
     await done()
     expect(lines()).toContain(AGENT.noHear.en[0] + ' ' + AGENT.askName.en)
-    expect(lines()).toContain(AGENT.placeNew.en)
-    expect(lines()).toContain(AGENT.friendYes.en)
+    expect(lines()).toContain(AGENT.placeUnsure.en)
+    expect(lines().some((x) => /also talks with us/.test(x))).toBe(false)
+    expect(lines().some((x) => x.includes('you live in'))).toBe(false)
     expect(saved[0]).toMatchObject({ name: null, age: 10, place: 'Warisaliganj', placeId: null, siblings: null, home: null })
     expect(runner.getState().results[0].verdict).toBe('correct')
   }, 30000)

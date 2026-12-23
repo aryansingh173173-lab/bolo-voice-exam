@@ -99,7 +99,7 @@ export interface AcharyaShare {
   chat_used: number
 }
 
-const uuid = () =>
+export const uuid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => ((Math.random() * 16) | (c === 'x' ? 0 : 8)).toString(16))
@@ -173,11 +173,12 @@ const forTable = (row: TalkRow) => {
  * few seconds), when it ends, and when the child leaves. Returns `stop`, which saves the
  * last state ("left" unless the talk finished).
  */
-export function track(r: ExamRunner, o: { voice: TalkRow['voice']; more: boolean }): () => void {
+export function track(r: ExamRunner, o: { voice: TalkRow['voice']; more: boolean; id?: string; startedAt?: number }): () => void {
   if (!authReady()) return () => {}
   const base = {
-    id: uuid(),
-    startedAt: Date.now(),
+    // A talk taken up again after a reload keeps its row.
+    id: o.id ?? uuid(),
+    startedAt: o.startedAt ?? Date.now(),
     stage: 'hello' as Stage,
     voice: o.voice,
     more: o.more,

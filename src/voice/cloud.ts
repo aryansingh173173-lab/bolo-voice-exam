@@ -1,7 +1,7 @@
 import type { Lang } from '../content/types'
 import type { AcharyaId } from '../content/acharyas'
 import { Listener, ListenFailure, type Heard, type ListenOptions } from './listener'
-import { Speaker, splitSentences } from './speaker'
+import { Speaker, sleep, splitSentences } from './speaker'
 
 /**
  * Sarvam AI voice, through this app's own server functions in /api (the key stays
@@ -14,19 +14,32 @@ import { Speaker, splitSentences } from './speaker'
 
 export const API = ((import.meta.env.VITE_VOICE_API as string | undefined) ?? './api').replace(/\/$/, '')
 
-/** Is Sarvam set up on the server? Returns its voice tag (part of every audio URL, for caching). */
-export async function probeSarvam(): Promise<string | null> {
-  try {
+/** What the server said about Sarvam: its voice tag (part of every audio URL, for caching), `null` when it has no key, `undefined` when it couldn't be reached. */
+export type Probe = string | null | undefined
+
+/**
+ * Is Sarvam set up on the server? Asked up to three times: one slow start of the server
+ * used to leave a child with the browser's own voice for the whole visit.
+ */
+export async function probeSarvam(waits = [5000, 8000, 8000]): Promise<Probe> {
+  for (let i = 0; i < waits.length; i++) {
+    if (i) await sleep(400 * i)
     const ctl = new AbortController()
-    const timer = setTimeout(() => ctl.abort(), 3000)
-    const r = await fetch(`${API}/voice`, { signal: ctl.signal })
-    clearTimeout(timer)
-    if (!r.ok) return null
-    const d = (await r.json()) as { sarvam?: boolean; voice?: string }
-    return d.sarvam ? (d.voice ?? 'v') : null
-  } catch {
-    return null
+    const timer = setTimeout(() => ctl.abort(), waits[i])
+    try {
+      const r = await fetch(`${API}/voice`, { signal: ctl.signal })
+      // No such address (GitHub Pages has no server functions): there is nothing to wait for.
+      if (r.status === 404 || r.status === 405) return null
+      if (!r.ok) continue
+      const d = (await r.json()) as { sarvam?: boolean; voice?: string }
+      return d.sarvam ? (d.voice ?? 'v') : null
+    } catch {
+      /* slow or offline: once more */
+    } finally {
+      clearTimeout(timer)
+    }
   }
+  return undefined
 }
 
 /** RMS loudness of an analyser, about 0 (silence) to 1 (very loud). */
@@ -48,11 +61,14 @@ export class SarvamSpeaker {
   private ticket = 0
   private listeners = new Set<(speaking: boolean) => void>()
   private failures = 0
+  /** After two failures in a row the browser's voice takes over until this moment; then Sarvam is tried again. */
+  private restUntil = 0
   /** The line being said: characters before this sentence, in it, in all; when its sound started and how long it is. */
   private at = { before: 0, chunk: 0, total: 0, start: -1, secs: 1, other: false }
 
   constructor(
-    private voice: string,
+    /** The server's voice tag (`probeSarvam`); may be filled in after the tap that unlocked the sound. */
+    public voice: string,
     private fallback: Speaker,
   ) {}
 
@@ -124,9 +140,9 @@ export class SarvamSpeaker {
   async speak(text: string, lang: Lang, who: AcharyaId = 'mahacharya', keep?: (sentence: string) => boolean): Promise<void> {
     const chunks = splitSentences(text)
     const total = chunks.reduce((a, c) => a + c.length, 0)
-    if (this.failures >= 2) {
+    if (Date.now() < this.restUntil) {
       this.at = { before: 0, chunk: total, total, start: -1, secs: 1, other: true }
-      return this.fallback.speak(text, lang)
+      return this.fallback.speak(text, lang, who)
     }
     const ticket = this.ticket
     let before = 0
@@ -143,10 +159,10 @@ export class SarvamSpeaker {
         this.failures = 0
       } catch {
         // Sarvam is unreachable or out of credits: say the rest with the browser's voice.
-        this.failures++
+        if (++this.failures >= 2) this.restUntil = Date.now() + 30_000
         if (ticket !== this.ticket) return
         this.at = { before, chunk: total - before, total, start: -1, secs: 1, other: true }
-        await this.fallback.speak(chunks.slice(i).join(' '), lang)
+        await this.fallback.speak(chunks.slice(i).join(' '), lang, who)
         return
       }
       if (ticket !== this.ticket) return
@@ -161,13 +177,21 @@ export class SarvamSpeaker {
     const as = who === 'mahacharya' ? '' : `&who=${who}`
     const url = `${API}/tts?lang=${lang}${as}${own ? '&own=1' : ''}&v=${encodeURIComponent(this.voice)}&text=${encodeURIComponent(text)}`
     // A child shouldn't wait: if Sarvam is slow (a cold start, a busy moment), give up after
-    // 8 seconds and let the browser's voice say it instead.
+    // 8 seconds and let the browser's voice say it instead. A quick "no" is asked once more:
+    // it is usually a hiccup, and the Acharya should keep their own voice.
     const ctl = new AbortController()
     const timer = setTimeout(() => ctl.abort(), 8000)
     try {
-      const r = await fetch(url, { signal: ctl.signal })
-      if (!r.ok) throw new Error(`tts ${r.status}`)
-      return await this.audio().decodeAudioData(await r.arrayBuffer())
+      for (let again = false; ; again = true) {
+        try {
+          const r = await fetch(url, { signal: ctl.signal })
+          if (!r.ok) throw new Error(`tts ${r.status}`)
+          return await this.audio().decodeAudioData(await r.arrayBuffer())
+        } catch (e) {
+          if (again || ctl.signal.aborted) throw e
+          await sleep(350)
+        }
+      }
     } finally {
       clearTimeout(timer)
     }

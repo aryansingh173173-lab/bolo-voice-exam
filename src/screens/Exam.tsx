@@ -74,6 +74,47 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
     }
   }, [])
 
+  // Looking at something else (another tab, or another window on a computer) stops the talk;
+  // coming back goes on with the same question (runner.ts `away`, `back`).
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const mouse = matchMedia('(pointer: fine)').matches
+    // While the browser is asking "allow the microphone?", its box has the focus: that isn't leaving.
+    let asking = false
+    void navigator.permissions
+      ?.query({ name: 'microphone' as PermissionName })
+      .then((p) => {
+        asking = p.state === 'prompt'
+        p.onchange = () => (asking = p.state === 'prompt')
+      })
+      .catch(() => {})
+    const micTurn = () => runner.getState().phase === 'listening' && !runner.getState().tapMode
+    const later = (fn: () => void, ms: number) => {
+      clearTimeout(timer)
+      timer = setTimeout(fn, ms)
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') {
+        clearTimeout(timer)
+        runner.away()
+      } else later(() => (document.hasFocus() || !mouse) && runner.back(), 300)
+    }
+    const onBlur = () => mouse && later(() => !document.hasFocus() && !(asking && micTurn()) && runner.away(), 1000)
+    const onFocus = () => {
+      clearTimeout(timer)
+      runner.back()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [runner])
+
   const chips = q?.kind === 'mcq' && !s.settled && (s.tapMode || s.clued)
 
   // Keyboard: 1–6 pick, R repeat, S skip, space = the big button.
@@ -247,7 +288,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
         <button className="round-btn big" onClick={() => runner.repeat()} disabled={!active || s.tapMode} aria-label={t.repeat} title={t.repeat}>
           <Repeat size={22} />
         </button>
-        <TalkButton s={s} runner={runner} label={s.tapMode ? t.repeat : t.status[listening ? 'listening' : s.phase === 'paused' || s.phase === 'error' ? 'paused' : thinking ? 'thinking' : 'speaking']} />
+        <TalkButton s={s} runner={runner} label={s.tapMode ? (s.phase === 'paused' ? t.status.carryOn : t.repeat) : t.status[listening ? 'listening' : s.phase === 'paused' || s.phase === 'error' ? 'paused' : thinking ? 'thinking' : 'speaking']} />
         <button className="round-btn big" onClick={() => runner.skip()} disabled={!active || (!!s.step && s.step !== 'about')} aria-label={t.skip} title={t.skip}>
           <Skip size={22} />
         </button>
@@ -297,7 +338,7 @@ function TalkButton({ s, runner, label }: { s: RunnerState; runner: ExamRunner; 
     sm.current += (v - sm.current) * 0.3
     ref.current?.style.setProperty('--lv', sm.current.toFixed(3))
   })
-  const onClick = () => (s.tapMode ? runner.repeat() : runner.talk())
+  const onClick = () => (s.tapMode && s.phase !== 'paused' ? runner.repeat() : runner.talk())
   const full = runner.times?.question
   return (
     <div className="talk-wrap">

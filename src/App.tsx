@@ -3,7 +3,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import type { Grade, Lang, SubjectId } from './content/types'
 import { QUIZ_LENGTH, TEST } from './content/session'
 import { recall, withComeBack } from './lib/record'
-import { ExamRunner } from './lib/runner'
+import { ExamRunner, type RunnerOptions, type SavedTalk } from './lib/runner'
+import { keepTalk, keptTalk } from './lib/keep'
 import { UI_TEXT } from './lib/i18n'
 import { Speaker } from './voice/speaker'
 import { listenSupport } from './voice/listener'
@@ -17,7 +18,7 @@ import { Results } from './screens/Results'
 import { Evaluation } from './screens/Evaluation'
 import { Login } from './screens/Login'
 import { authReady, isAdmin, restore, signOut, type Session } from './lib/auth'
-import { track } from './lib/telemetry'
+import { track, uuid } from './lib/telemetry'
 import { forgetProfile, loadProfile, saveProfile, type Profile } from './lib/about'
 import { findPlace, placeHints, prefetchPlaces } from './lib/places'
 
@@ -30,10 +31,11 @@ const adminRoute = () => (location.hash === '#/admin' ? 'admin' : import.meta.en
 const loadQuiz = () => import('./content/quiz')
 /** The browser's own voice: used until Sarvam AI answers, and whenever it can't. */
 const browserVoice = new Speaker()
-interface Sarvam {
-  speaker: SarvamSpeaker
-  listener: SarvamListener
-}
+/** The Acharyas' own voices (Sarvam). Made at once, so the tap that starts a talk can unlock its sound even before the server has answered. */
+const cloudVoice = new SarvamSpeaker('v', browserVoice)
+const cloudEars = new SarvamListener()
+/** `asking`: the server hasn't said yet whether it has Sarvam. */
+type Voice = 'asking' | 'sarvam' | 'browser'
 
 function initialLang(): Lang {
   try {
@@ -89,7 +91,20 @@ export default function App() {
   /** Saves the current talk's numbers for the admin panel (lib/telemetry.ts). */
   const stopTrack = useRef<() => void>(() => {})
   // Sarvam AI voice, if the server has a key (see api/). Until then, and without it, the browser's voice.
-  const [sarvam, setSarvam] = useState<Sarvam | null>(null)
+  const [voice, setVoice] = useState<Voice>('asking')
+  const asked = useRef<Promise<Voice> | null>(null)
+  const askVoice = useCallback(
+    () =>
+      (asked.current ??= probeSarvam().then((tag) => {
+        if (tag) cloudVoice.voice = tag
+        // Not reached (undefined): ask again next time, rather than keep the browser's voice for the whole visit.
+        else if (tag === undefined) asked.current = null
+        setVoice(tag ? 'sarvam' : 'browser')
+        // Not reached: a talk still tries Sarvam line by line (voice/cloud.ts goes back to it as soon as it answers).
+        return tag === null ? 'browser' : 'sarvam'
+      })),
+    [],
+  )
   // Fetch the questions while the child looks at the first screen; a quiz needs them only after the subject.
   useEffect(() => {
     const id = setTimeout(() => {
@@ -99,21 +114,13 @@ export default function App() {
     return () => clearTimeout(id)
   }, [])
   useEffect(() => {
-    let live = true
-    void probeSarvam().then((voice) => {
-      if (live && voice) setSarvam({ speaker: new SarvamSpeaker(voice, browserVoice), listener: new SarvamListener() })
-    })
-    return () => {
-      live = false
-    }
-  }, [])
-  const speaker = sarvam?.speaker ?? browserVoice
-  const sarvamEars = !!sarvam && canRecord() && support !== 'blocked'
-  const listen = support === 'ok' || sarvamEars
+    void askVoice()
+  }, [askVoice])
+  const recording = canRecord() && support !== 'blocked'
+  const listen = support === 'ok' || (voice === 'sarvam' && recording)
   const quiet = useCallback(() => {
-    browserVoice.cancel()
-    sarvam?.speaker.cancel()
-  }, [sarvam])
+    cloudVoice.cancel() // the browser's own voice too: it is its fallback
+  }, [])
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -129,53 +136,85 @@ export default function App() {
     if (location.hash && !adminRoute()) history.replaceState(null, '', location.pathname + location.search)
   }, [])
 
-  const goHome = useCallback(() => {
+  /** The talk on screen, for keeping it (lib/keep.ts): its admin row and when it began. */
+  const now = useRef<{ r: ExamRunner; id: string; startedAt: number } | null>(null)
+  const keepNow = useCallback(
+    (live: boolean) => {
+      const n = now.current
+      const talk = n?.r.snapshot()
+      keepTalk(n && talk ? { who, live, id: n.id, startedAt: n.startedAt, talk } : null)
+    },
+    [who],
+  )
+
+  const leaveTalk = useCallback(() => {
+    if (now.current) keepNow(false)
+    now.current = null
     stopTrack.current()
     runner?.exit()
     quiet()
     setView('home')
+  }, [runner, quiet, keepNow])
+
+  const goHome = useCallback(() => {
+    leaveTalk()
     // Leaving the quiz replaces its history entry, so Back doesn't reopen it.
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     window.scrollTo(0, 0)
-  }, [runner, quiet])
-
-  useEffect(() => {
-    window.addEventListener('pagehide', quiet)
-    return () => window.removeEventListener('pagehide', quiet)
-  }, [quiet])
+  }, [leaveTalk])
 
   // Phone back button: leave the quiz and go home, quietly.
   useEffect(() => {
-    const onPop = () => {
-      stopTrack.current()
-      runner?.exit()
-      quiet()
-      setView('home')
-    }
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [runner, quiet])
+    window.addEventListener('popstate', leaveTalk)
+    return () => window.removeEventListener('popstate', leaveTalk)
+  }, [leaveTalk])
 
-  /**
-   * Start talking (or the test: all subjects, timed). Called inside a tap, so phones allow
-   * speech and the mic.
-   */
-  const start = (l: Lang, known: { grade?: Grade; subject?: SubjectId; more?: boolean } = {}, test = false) => {
-    runner?.exit()
-    quiet()
-    unlockAudio()
-    setLang(l)
-    // Once the child has switched to tapping (mic blocked), keep tapping for the next round.
-    const tapMode = !listen || (runner?.getState().tapMode ?? false)
-    const r = new ExamRunner({
+  // Keep the talk as it goes (each new line, and when the page is hidden or closed), so a reload goes on from there.
+  useEffect(() => {
+    if (view !== 'talk' || !runner) return
+    let turns = runner.getState().turns
+    const keep = () => now.current?.r === runner && keepNow(true)
+    const unsub = runner.subscribe(() => {
+      const s = runner.getState()
+      if (s.phase === 'done') return keepTalk(null)
+      if (s.turns === turns) return
+      turns = s.turns
+      keep()
+    })
+    const onHide = () => {
+      keep()
+      quiet()
+    }
+    window.addEventListener('pagehide', onHide)
+    document.addEventListener('visibilitychange', keep)
+    return () => {
+      unsub()
+      window.removeEventListener('pagehide', onHide)
+      document.removeEventListener('visibilitychange', keep)
+    }
+  }, [view, runner, keepNow, quiet])
+
+  type Known = { grade?: Grade; subject?: SubjectId; more?: boolean }
+
+  /** A runner for a talk or the test, speaking with `v`; `from`: one cut short by a reload. */
+  const makeRunner = (l: Lang, known: Known, test: boolean, v: Voice, from?: SavedTalk) => {
+    runner?.exit() // before the new one takes over the voice
+    const sarvam = v === 'sarvam'
+    const ears = sarvam && recording
+    // An opening left half-way with the X goes on from there.
+    const left = from ? null : keptTalk(who)?.talk
+    const options: RunnerOptions = {
       lang: l,
       mode: test ? 'test' : 'practice',
-      speaker,
-      listener: sarvamEars ? sarvam!.listener : undefined,
-      tapMode,
+      speaker: sarvam ? cloudVoice : browserVoice,
+      listener: ears ? cloudEars : undefined,
+      // Once the child has switched to tapping (mic blocked), keep tapping for the next round.
+      tapMode: !(support === 'ok' || ears) || (runner?.getState().tapMode ?? false),
+      from,
       // The opening: a story, then the child's name, age, home, brothers and sisters (once per login).
       about: {
         known: profile,
+        draft: left?.lang === l ? left.opening : null,
         save: (p) => {
           setProfile(p)
           void saveProfile(who, p)
@@ -205,21 +244,71 @@ export default function App() {
             chat: sarvam ? sarvamChat : undefined,
           }),
       ...known,
-    })
+    }
+    return new ExamRunner(options)
+  }
+
+  const show = (r: ExamRunner, v: Voice, more: boolean, row = { id: uuid(), startedAt: Date.now() }) => {
     stopTrack.current()
-    stopTrack.current = track(r, { voice: sarvam ? 'sarvam' : 'browser', more: !!known.more })
+    stopTrack.current = track(r, { voice: v === 'sarvam' ? 'sarvam' : 'browser', more, ...row })
+    now.current = { r, ...row }
     setRunner(r)
     // Handy for tests and debugging: which runner, and which voice it uses.
-    Object.assign(window, { __boloRunner: r, __boloVoice: sarvam ? 'sarvam' : 'browser' })
+    Object.assign(window, { __boloRunner: r, __boloVoice: v })
     setView('talk')
     if (location.hash !== '#talk') history.pushState(null, '', '#talk') // so the back button leaves the quiz
     window.scrollTo(0, 0)
-    r.start()
   }
+
+  /**
+   * Start talking (or the test: all subjects, timed). Called inside a tap, so phones allow
+   * speech and the mic: the sound is unlocked first, then the server's answer about the
+   * voices is waited for (normally long there), so no talk begins in the wrong voice.
+   */
+  const starting = useRef(false)
+  const start = async (l: Lang, known: Known = {}, test = false) => {
+    if (starting.current) return
+    starting.current = true
+    try {
+      quiet()
+      unlockAudio()
+      cloudVoice.unlock()
+      setLang(l)
+      const v = await Promise.race([askVoice(), new Promise<Voice>((ok) => setTimeout(() => ok('sarvam'), 4000))])
+      const r = makeRunner(l, known, test, v)
+      show(r, v, !!known.more)
+      r.start()
+    } finally {
+      starting.current = false
+    }
+  }
+
+  // After a reload in the middle of a talk: the same talk, paused at the same question; the big button goes on.
+  const looked = useRef(false)
+  const guest = import.meta.env.DEV && new URLSearchParams(location.search).has('guest')
+  useEffect(() => {
+    if (looked.current || session === undefined || (!session && !guest) || voice === 'asking') return
+    looked.current = true
+    const k = keptTalk(who)
+    if (!k?.live || starting.current || runner || adminRoute()) return
+    const { talk } = k
+    setLang(talk.lang)
+    show(makeRunner(talk.lang, talk.more ? { grade: talk.state.grade ?? undefined, subject: talk.state.subject ?? undefined, more: true } : {}, talk.test, voice, talk), voice, talk.more, { id: k.id, startedAt: k.startedAt })
+  }, [session, voice, who]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onDone = useCallback(() => setView('results'), [])
 
-  const note = support === 'blocked' ? UI_TEXT[lang].micBlocked : !listen ? UI_TEXT[lang].noListen : null
+  // Said in words, where it can be read, instead of a small crossed-out speaker nobody understood.
+  const mute = voice === 'browser' && !browserVoice.hasVoice(lang, 'mahacharya')
+  const note = mute
+    ? import.meta.env.DEV
+      ? "Test copy on this computer: it has no Sarvam key, so the Acharyas' real voices are off. Hear them at mahacharya.vercel.app."
+      : UI_TEXT[lang].voiceOff
+    : support === 'blocked'
+      ? UI_TEXT[lang].micBlocked
+      : voice !== 'asking' && !listen
+        ? UI_TEXT[lang].noListen
+        : null
 
   const closeAdmin = () => {
     history.replaceState(null, '', location.pathname + location.search)
@@ -233,11 +322,11 @@ export default function App() {
     )
   if (session === undefined) return null
   // `npm run dev` only (compiled out of the live site): ?guest skips the sign-in, to try the app locally.
-  const guest = import.meta.env.DEV && new URLSearchParams(location.search).has('guest')
   if (!session && !guest) return <Login lang={lang} setLang={setLang} ready={authReady()} onSignedIn={setSession} />
 
   const leave = () => {
     goHome()
+    keepTalk(null)
     void signOut()
     setSession(null)
   }
@@ -262,7 +351,7 @@ export default function App() {
   return (
     <AnimatePresence mode="wait">
       <motion.div key={view} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-        {view === 'home' && <Home lang={lang} onStart={(l) => start(l)} onTest={(l) => start(l, {}, true)} onLang={setLang} onForget={() => (setProfile(null), void forgetProfile(who))} hasVoice={(l) => speaker.hasVoice(l)} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
+        {view === 'home' && <Home lang={lang} onStart={(l) => void start(l)} onTest={(l) => void start(l, {}, true)} onLang={setLang} onForget={() => (setProfile(null), keepTalk(null), void forgetProfile(who))} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
         {view === 'talk' && runner && <Exam runner={runner} lang={lang} onExit={goHome} onDone={onDone} />}
         {view === 'results' && runner?.testing && (
           <Evaluation runner={runner} lang={lang} onAgain={() => start(lang, { grade: runner.getState().grade ?? undefined }, true)} onHome={goHome} />

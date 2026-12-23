@@ -17,6 +17,10 @@ export type { Place }
  * Sarvam's chat model for its names and a few facts; the answer is kept, so the next child
  * from there gets them at once. Learned facts are not checked by a person: the admin panel
  * lists them (Places) to look over.
+ *
+ * A place that isn't one of ours must exist before Mahacharya Ji says a word about it
+ * (Aryan, 23 Dec 2026: a made-up city got a classmate who "lives there"): the server looks
+ * the name up on public lists of places (api/_gazetteer.ts), the model's word isn't enough.
  */
 
 const curated = () => import('../content/places').then((m) => m.PLACES)
@@ -89,15 +93,71 @@ export function placeFacts(p: Place, lang: Lang, n = 2): string[] {
   return out
 }
 
-/** Ask the server about a place nobody knew; null when it isn't a place or the server can't say. */
-export async function learnPlace(said: string, lang: Lang, signal?: AbortSignal): Promise<Place | null> {
+const LEADS = [
+  /^(?:well|umm?|hmm|oh|yes|ji|haan|हाँ|हां|जी|হ্যাঁ)[\s,]+/i,
+  /^(?:(?:i|we)\s+(?:live|stay|am|are|come)\s*(?:in|at|from|near)?|i'?m\s+(?:in|from)|(?:my|our)\s+(?:home|house|town|village|city)(?:'s)?\s*(?:is)?\s*(?:in|at|near|called)?|it(?:'s|\s+is)\s*(?:in|called)?|in|at|from)\s+/i,
+  /^(?:(?:main|mein|mai|hum|ham)\s+)?(?:(?:mera|mere|hamara|hamare)\s+(?:ghar|gaon|gaanv|shahar|sheher)\s+)?/i,
+  /^(?:(?:मैं|मै|हम|हमलोग)\s+)?(?:(?:मेरा|मेरे|हमारा|हमारे)\s+(?:घर|गाँव|गांव|शहर)(?:\s+का\s+नाम)?\s+)?/,
+  /^(?:(?:আমি|আমরা)\s+)?(?:(?:আমার|আমাদের)\s+(?:বাড়ি|বাসা|গ্রাম|গ্রামের নাম|শহর)\s+)?/,
+]
+const TAILS = [
+  /\s+(?:me|mein|main|mai|se)?\s*(?:(?:rehta|rehti|rahta|rahti|rehte|rahte)\s+)?(?:hoon|hun|hu|hai|hain)$/i,
+  /\s+(?:में|मे|से)?\s*(?:(?:रहता|रहती|रहते)\s+)?(?:हूँ|हूं|हु|है|हैं)$/,
+  /\s+(?:में|मे|से)$/,
+  /(?:তে|\s+গ্রামে|\s+শহরে|য়|য়|ে)?\s+(?:থাকি|আছি|বাড়ি)$/,
+  /\s+(?:city|town|village|district|शहर|गाँव|गांव|জেলা|শহর|গ্রাম)$/i,
+]
+/** The place's name in what the child said ("I live in Blimpur" → "Blimpur"), to look up and to say back. */
+export function placeWords(said: string): string {
+  let s = said.replace(/[.,!?;:\u0964\u0965"“”]/g, ' ').replace(/\s+/g, ' ').trim()
+  for (let i = 0; i < 2; i++) for (const r of LEADS) s = s.replace(r, '').trim() || s
+  for (const r of TAILS) s = s.replace(r, '').trim() || s
+  // Sarvam writes a name inside Bengali in English letters with the ending in Bengali: "Patna-য়".
+  s = s.replace(/([a-z])-?[\u0980-\u09FF]+(?=\s|$)/gi, '$1').replace(/-+$/, '')
+  s = s.split(' ').slice(0, 4).join(' ').slice(0, 60)
+  return /^[a-z]/.test(s) ? s.replace(/(^|\s)[a-z]/g, (c) => c.toUpperCase()) : s
+}
+
+const NEAR = [
+  /(?:\bnear(?:by| to)?|\bclose to|\bnext to|\bbeside)\s+(.+)$/i,
+  /(\S+(?:\s+(?:शहर|जंक्शन))?)\s+(?:के|से)\s+(?:पास|नज़दीक|नजदीक|करीब|क़रीब)(?:\s+(?:में|है))*/,
+  /(\S+)\s+(?:ke|se)\s+(?:paas|pass|nazdeek|kareeb)(?:\s+(?:mein|me|hai))*/i,
+  /(\S+)\s+(?:কাছে|পাশে|কাছাকাছি)/,
+]
+const FILLER = /(?<![\p{L}\p{M}])(?:it'?s?|is|its|that|this|a|the|small|very|and|but|village|town|city|place|my|our|house|home|i|we|live|in|वह|वो|यह|ये|एक|छोटा|सा|गाँव|गांव|शहर|जगह|है|और|মানে|এটা|ওটা|একটা|ছোট|গ্রাম|শহর|জায়গা|আর)(?![\p{L}\p{M}])/giu
+/** "Hisua, near Nawada": the child lives in the first; the second only helps when the first can't be found. */
+export function nearSplit(said: string): { own: string; near: string } | null {
+  for (const re of NEAR) {
+    const m = said.match(re)
+    if (!m) continue
+    const own = said.replace(m[0], ' ').replace(/[\s,]+$/, '').trim()
+    return { own: own.replace(FILLER, ' ').replace(/[^\p{L}\p{M}]+/gu, '').length >= 3 ? own : '', near: m[1].trim() }
+  }
+  return null
+}
+
+/** What the server says about a place that isn't one of ours. `place` only when `found` is "yes". */
+export interface Checked {
+  found: 'yes' | 'no' | 'unknown'
+  place: Place | null
+}
+
+/** Ask the server whether a place is real, and about it (`quick`: only whether, and its names). */
+export async function checkPlace(said: string, lang: Lang, quick: boolean, signal?: AbortSignal): Promise<Checked> {
+  const none: Checked = { found: 'unknown', place: null }
   try {
-    const r = await fetch(`${API}/place`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ said: said.slice(0, 200), lang }), signal })
-    if (!r.ok) return null
-    const d = (await r.json()) as { place?: unknown }
-    return validPlace(d.place) ? d.place : null
+    const r = await fetch(`${API}/place`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ said: said.slice(0, 200), lang, name: placeWords(said), quick }),
+      signal,
+    })
+    if (!r.ok) return none
+    const d = (await r.json()) as Partial<Checked>
+    if (d.found === 'yes') return validPlace(d.place) ? { found: 'yes', place: d.place } : none
+    return d.found === 'no' ? { found: 'no', place: null } : none
   } catch {
-    return null
+    return none
   }
 }
 
@@ -119,23 +179,52 @@ export async function keepPlace(p: Place): Promise<void> {
 /** How long a child waits for a place nobody knew before Mahacharya Ji carries on (it is still learned). */
 export const PLACE_WAIT_MS = 7000
 
+/** A real place; `{ place: null }`: looked for, and there is no such place; `null`: it couldn't be checked just now. */
+export type PlaceAnswer = { place: Place; learned: boolean } | { place: null } | null
+
+/** Learned places looked up this visit: those kept before 23 Dec 2026 were the model's word only. */
+const seen = new Set<string>()
+
 /**
- * The place in what the child said: a known one at once, else learned from the server
- * (waited for up to PLACE_WAIT_MS; if slower, it is still kept for next time).
+ * The place in what the child said: one of ours at once; one learned before, once it is
+ * confirmed; else the server's answer (waited for up to PLACE_WAIT_MS; if slower, it is
+ * still kept for next time).
  */
-export async function findPlace(said: string, lang: Lang, wait = PLACE_WAIT_MS): Promise<{ place: Place; learned: boolean } | null> {
+export async function findPlace(said: string, lang: Lang, wait = PLACE_WAIT_MS): Promise<PlaceAnswer> {
   if (!said.trim()) return null
+  const two = nearSplit(said)
+  if (two) {
+    const own = two.own ? await findPlace(two.own, lang, wait) : null
+    return own?.place ? own : findPlace(two.near, lang, wait)
+  }
   const [known, more] = await Promise.all([curated().catch(() => [] as Place[]), learnedPlaces()])
   const hit = matchPlace(said, [...known, ...more])
-  if (hit) return { place: hit, learned: false }
-  const learning = learnPlace(said, lang).then((p) => {
+  if (hit && (known.includes(hit) || seen.has(hit.id))) return { place: hit, learned: false }
+  const later = <T,>(ms: number, v: T) => new Promise<T>((r) => setTimeout(() => r(v), ms))
+  if (hit) {
+    const c = await Promise.race([checkPlace(hit.name.en, 'en', true), later<Checked>(wait, { found: 'unknown', place: null })])
+    if (c.found === 'no') return { place: null }
+    if (c.found === 'unknown') return null
+    seen.add(hit.id)
+    return { place: hit, learned: false }
+  }
+  // Two questions at once: is it real (soon), and what is there to tell about it (slower).
+  const quick = checkPlace(said, lang, true)
+  const full = checkPlace(said, lang, false).then((c) => {
+    if (!c.place) return c
     // Already known under another spelling (the child said it unusually): use that one.
-    const same = p && [...known, ...more].find((k) => k.id === p.id)
-    if (p && !same) void keepPlace(p)
-    return same ?? p
+    const same = [...known, ...more].find((k) => k.id === c.place!.id)
+    seen.add(c.place.id)
+    // Kept for the next child only with something to tell and its names in all three scripts.
+    if (!same && c.place.facts.length) void keepPlace(c.place)
+    return same ? { ...c, place: same } : c
   })
-  const quick = await Promise.race([learning, new Promise<undefined>((r) => setTimeout(() => r(undefined), wait))])
-  return quick ? { place: quick, learned: true } : null
+  const no = new Promise<Checked>((r) => void quick.then((c) => c.found === 'no' && r(c)))
+  let c = await Promise.race([full, no, later<Checked | null>(wait, null)])
+  // No facts in time, or the full answer failed: whether it is real is enough to go on.
+  if (!c || c.found === 'unknown') c = await Promise.race([quick, later<Checked | null>(1500, null)])
+  if (c?.found === 'yes' && c.place) return { place: c.place, learned: true }
+  return c?.found === 'no' ? { place: null } : null
 }
 
 /** Warm the known places up before the child is asked (both lists), so the answer is instant. */
