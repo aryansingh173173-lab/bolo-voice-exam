@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { ageOf, emptyProfile, homeOf, nameOf, parentNameOf, saidOf, siblingsOf, type Profile } from '../src/lib/about'
 import { friendFor, matchPlace, placeFacts, FRIENDS } from '../src/lib/places'
-import { parsePlaceAsk, parsePlaceReply, placeId } from '../api/_place'
+import { parsePlaceAsk, parsePlaceReply, placeId, placeMessages } from '../api/_place'
 import { guessesGender } from '../api/_talk'
 import { AGENT } from '../src/lib/i18n'
 import { PLACES } from '../src/content/places'
@@ -119,7 +119,7 @@ describe('places', () => {
   })
 
   it('learning a place: the request is checked, and only a well-formed answer is kept', () => {
-    expect(parsePlaceAsk({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: ' वारिसलीगंज ' })).toEqual({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज', quick: false })
+    expect(parsePlaceAsk({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: ' वारिसलीगंज ' })).toEqual({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज' })
     expect(parsePlaceAsk({ said: '', lang: 'hi' })).toBeNull()
     expect(parsePlaceAsk({ said: 'x', lang: 'ta' })).toBeNull()
     expect(parsePlaceAsk({ said: 'x'.repeat(500), lang: 'en' })!.said).toHaveLength(200)
@@ -128,17 +128,14 @@ describe('places', () => {
     const reply = `<think>hmm</think>Here you go: {"place": {"en": "Warisaliganj", "hi": "वारिसलीगंज", "bn": "ওয়ারিসলিগঞ্জ"},
       "state": {"en": "Bihar", "hi": "बिहार", "bn": "বিহার"}, "alt": ["warsaliganj", "http://x.com"],
       "facts": [
-        {"en": "It is a town in Nawada district of Bihar.", "hi": "यह बिहार के नवादा ज़िले का एक शहर है।", "bn": "এটি বিহারের নওয়াদা জেলার একটি শহর, 2 নম্বর।"},
-        {"en": "Visit www.example.com", "hi": "देखो", "bn": "দেখো"},
-        {"en": "It is lovely.", "hi": "तुम बहुत अच्छे हो।", "bn": "সুন্দর।"},
-        {"en": "Only English", "hi": "Only English", "bn": "Only English"}
+        {"en": "It is a town in Nawada district of Bihar.", "hi": "यह बिहार के नवादा ज़िले का एक शहर है।", "bn": "এটি বিহারের নওয়াদা জেলার একটি শহর।"}
       ]}`
     const p = parsePlaceReply(reply)!
     expect(p.id).toBe('warisaliganj')
     expect(p.name.hi).toBe('वारिसलीगंज')
     expect(p.alt).toEqual(['warsaliganj']) // the link is dropped
-    expect(p.facts).toHaveLength(1) // a link, a guess at the child's gender, the wrong script: dropped
-    expect(p.facts[0].bn).toContain('২') // Bengali digits
+    expect(p.facts).toEqual([]) // it isn't asked for facts, and any it adds are dropped
+    expect(JSON.stringify(placeMessages({ said: 'x', lang: 'en', name: 'x' }))).not.toMatch(/facts/i)
     expect(parsePlaceReply('{"place": null}')).toBeNull()
     expect(parsePlaceReply('not json')).toBeNull()
     expect(parsePlaceReply('{"place": {"en": "X", "hi": "Latin", "bn": "নাম"}}')).toBeNull()

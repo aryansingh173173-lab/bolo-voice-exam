@@ -840,8 +840,8 @@ export class ExamRunner {
    * The opening (Mahacharya Ji, 20 Dec 2026: before the class or subject, "start the game":
    * a story, then the child's name, age, home, brothers and sisters and who lives with
    * them, and a summary of what was noted). Once per login: a child he has met before is
-   * welcomed by name. A known place gets one or two facts; a new one is learned for next
-   * time (lib/places.ts). Then a made-up child "from your town" (for now) and "Do you know
+   * welcomed by name. One of our own places gets one or two facts, any other real one is only
+   * said back (lib/places.ts). Then a made-up child "from your town" (for now) and "Do you know
    * them?". Silence never stops it: a question goes unanswered and the next one comes.
    */
   private async opening(gen: number) {

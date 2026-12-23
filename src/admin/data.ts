@@ -232,8 +232,7 @@ export function sampleLearned(): LearnedRow[] {
   return [
     {
       id: 'warisaliganj', checked: false, created_at: new Date().toISOString(),
-      name: { en: 'Warisaliganj', hi: 'वारिसलीगंज', bn: 'ওয়ারিসলিগঞ্জ' }, state: { en: 'Bihar', hi: 'बिहार', bn: 'বিহার' }, alt: [],
-      facts: [{ en: 'It is a town in Nawada district of Bihar.', hi: 'यह बिहार के नवादा ज़िले का एक शहर है।', bn: 'এটি বিহারের নওয়াদা জেলার একটি শহর।' }],
+      name: { en: 'Warisaliganj', hi: 'वारिसलीगंज', bn: 'ওয়ারিসলিগঞ্জ' }, state: { en: 'Bihar', hi: 'बिहार', bn: 'বিহার' }, alt: [], facts: [],
     },
   ]
 }

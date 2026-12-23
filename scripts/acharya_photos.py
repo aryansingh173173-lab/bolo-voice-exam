@@ -1,7 +1,8 @@
 """Put each Acharya in their own scene, and make the web pictures and app icons.
 
     python scripts/acharya_masks.py     # once, or after changing a photo: the cut-outs
-    python scripts/acharya_photos.py
+    python scripts/acharya_photos.py            # everything
+    python scripts/acharya_photos.py ananya     # just one Acharya's pictures
 
 Reads:
   assets/mahacharya-photo.jpg   Mahacharya Ji's real photo (1024x1280, standing, centred)
@@ -26,6 +27,7 @@ Writes to public/:
 Every Acharya is placed alike: eyes on the same line, faces the same width, standing
 just behind the table (the table is drawn back over them). Needs Pillow and numpy.
 """
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -41,12 +43,14 @@ EYE_Y, FACE_X, FACE_W = 372, 768, 180  # where every Acharya's eyes go, and how 
 
 # In each photo: eye line y, face centre x, face width (cheek to cheek).
 # In each scene: y of the table's back edge (the Acharya stands just behind it).
+# `wrap`: how much of the scene's light glows over their edges. Ananya's is low: green cloth in
+# front of green leaves and blue sky looked as if it was fading away.
 PLACE = {
     'mahacharya': dict(eye=192, cx=510, face=112, table=775),
     'meera': dict(eye=380, cx=520, face=290, table=723),
     'tapan': dict(eye=360, cx=516, face=300, table=704),
     'dev': dict(eye=375, cx=517, face=295, table=701),
-    'ananya': dict(eye=400, cx=525, face=300, table=760),
+    'ananya': dict(eye=400, cx=525, face=300, table=760, wrap=0.12),
 }
 
 CARD_W, CARD_H = 656, 820  # 4:5 round the Acharya, down to a strip of their table
@@ -100,7 +104,7 @@ def compose(name):
     # A soft glow of the scene round their edges ("light wrap"), so they sit in it rather than on it.
     glow = np.asarray(scene.filter(ImageFilter.GaussianBlur(18)), np.float32)
     core = np.asarray(alpha.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(4)), np.float32) / 255
-    edge = (np.clip(1 - core, 0, 1) * a)[..., None] * 0.45
+    edge = (np.clip(1 - core, 0, 1) * a)[..., None] * p.get('wrap', 0.45)
     rgb = rgb * (1 - edge) + glow * edge
 
     out = bg * (1 - a[..., None]) + np.clip(rgb, 0, 255) * a[..., None]
@@ -109,8 +113,8 @@ def compose(name):
     return Image.fromarray(out.round().astype(np.uint8)), scene
 
 
-def main():
-    for name in PLACE:
+def main(only=()):
+    for name in only or PLACE:
         img, scene = compose(name)
         top = min(max(PLACE[name]['table'] + 100 - CARD_H, 0), H - CARD_H)
         box = (FACE_X - CARD_W // 2, top, FACE_X + CARD_W // 2, top + CARD_H)
@@ -122,6 +126,9 @@ def main():
         save_webp(scene.resize(WASH, Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.5)), OUT / f'{name}-wash.webp', 70)
         head = MAHACHARYA_HEAD if name == 'mahacharya' else HELPER_HEAD
         save_webp(Image.open(photo_of(name)).convert('RGB').crop(head).resize((256, 256), Image.LANCZOS), OUT / f'{name}-face.webp', 82)
+
+    if only:
+        return
 
     # The home page: the ashram courtyard behind the five cards (wide screens; -tall for phones
     # held upright), and a tiny blurred copy that shows at once while the real one loads. A
@@ -156,4 +163,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    main(sys.argv[1:])

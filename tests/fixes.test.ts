@@ -205,6 +205,24 @@ describe('a place must exist', () => {
     expect((await findPlace('Blimpur, near Patna', 'en'))?.place?.id).toBe('patna')
     expect(await findPlace('Blimpur', 'en')).toEqual({ place: null })
   })
+  it('facts are told only about our own 50 towns: any other real one is only said back', async () => {
+    const tri = (en: string, hi: string, bn: string) => ({ en, hi, bn })
+    // A server that still sends facts (an old deployment, or a row kept before): they are dropped here too.
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ found: 'yes', place: { id: 'rajgarh', name: tri('Rajgarh', 'राजगढ़', 'রাজগড়'), state: null, alt: [], facts: [tri('It has a big river.', 'यहाँ एक बड़ी नदी है।', 'এখানে একটি বড় নদী আছে।')] } })))
+    for (let i = 0; i < 2; i++) expect((await findPlace('Rajgarh', 'en'))?.place, `child ${i + 1}`).toMatchObject({ id: 'rajgarh', facts: [] })
+    expect(PLACES).toHaveLength(50)
+    for (const p of PLACES) expect((await findPlace(p.name.en, 'en'))?.place?.facts.length, p.id).toBeGreaterThan(0)
+  })
+  it('rows learned before that rule still hold facts the model wrote: they are never told', async () => {
+    vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'test-only-not-a-key')
+    vi.resetModules()
+    const fresh = await import('../src/lib/places')
+    const row = { id: 'rajgarh', name: { en: 'Rajgarh', hi: 'राजगढ़', bn: 'রাজগড়' }, state: null, alt: [], facts: [{ en: 'It has a big river.', hi: 'यहाँ एक बड़ी नदी है।', bn: 'এখানে একটি বড় নদী আছে।' }] }
+    vi.stubGlobal('fetch', async (u: string) => new Response(JSON.stringify(String(u).includes('/rest/v1/places') ? [row] : { found: 'yes', place: { ...row, facts: [] } })))
+    expect(await fresh.learnedPlaces()).toEqual([{ ...row, facts: [] }])
+    expect(await fresh.findPlace('मैं राजगढ़ में रहता हूँ', 'hi')).toEqual({ place: { ...row, facts: [] }, learned: false })
+    vi.resetModules()
+  })
   const ask = async (body: object) => (await POST(new Request('http://localhost:5173/api/place', { method: 'POST', headers: { origin: 'http://localhost:5173', 'content-type': 'application/json' }, body: JSON.stringify(body) }))).json()
   it("the model's word is not enough: a town it describes but no list has is refused", async () => {
     vi.stubEnv('SARVAM_API_KEY', 'test-only-not-a-key')
@@ -215,7 +233,7 @@ describe('a place must exist', () => {
     says({ place: tri('Blimpur', 'ब्लिमपुर', 'ব্লিমপুর'), alt: [], facts })
     expect(await ask({ said: 'I live in Blimpur', lang: 'en', name: 'Blimpur' })).toEqual({ found: 'no', place: null })
     says({ place: tri('Warisaliganj', 'वारिसलीगंज', 'ওয়ারিসলিগঞ্জ'), alt: [], facts })
-    expect(await ask({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज' })).toMatchObject({ found: 'yes', place: { id: 'warisaliganj', facts: [{ en: 'It has a big river.' }] } })
+    expect(await ask({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज' })).toMatchObject({ found: 'yes', place: { id: 'warisaliganj', facts: [] } })
     // It turned a made-up name into a real town that looks a little like it: refused too.
     says({ place: tri('Nawada', 'नवादा', 'নওয়াদা'), alt: [], facts })
     expect(await ask({ said: 'मैं ब्लिमपुर में रहता हूँ', lang: 'hi', name: 'ब्लिमपुर' })).toEqual({ found: 'no', place: null })
@@ -225,16 +243,16 @@ describe('a place must exist', () => {
       expect(await ask({ said: 'मैं ब्लिमपुर में रहता हूँ', lang: 'hi', name: 'ब्लिमपुर' }), en).toEqual({ found: 'no', place: null })
       expect(await ask({ said: 'I live in Blimpur', lang: 'en', name: 'Blimpur' }), en).toEqual({ found: 'no', place: null })
     }
-    // A real small town, but its facts are about another one: no facts rather than wrong ones.
+    // A real small town, and the model names another one.
     says({ place: tri('Nawada', 'नवादा', 'নওয়াদা'), alt: ['warisaliganj'], facts })
     expect(await ask({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज' })).toMatchObject({ found: 'yes', place: { name: { en: 'Warisaliganj' }, facts: [] } })
-    // It knows nothing about a real small town: still a real town, just without facts.
+    // It knows nothing about a real small town: still a real town.
     says({ place: null })
     expect(await ask({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज' })).toMatchObject({ found: 'yes', place: { name: { en: 'Warisaliganj', hi: 'वारिसलीगंज' }, facts: [] } })
     expect(await ask({ said: 'मुझे आम पसंद है', lang: 'hi', name: 'आम पसंद' })).toEqual({ found: 'no', place: null })
   })
   it('without a Sarvam key it still knows what is real', async () => {
-    expect(await ask({ said: 'Warisaliganj', lang: 'en', name: 'Warisaliganj', quick: true })).toMatchObject({ found: 'yes', place: { name: { en: 'Warisaliganj' }, facts: [] } })
+    expect(await ask({ said: 'Warisaliganj', lang: 'en', name: 'Warisaliganj' })).toMatchObject({ found: 'yes', place: { name: { en: 'Warisaliganj' }, facts: [] } })
     expect(await ask({ said: 'Blimpur', lang: 'en', name: 'Blimpur' })).toEqual({ found: 'no', place: null })
   })
 })

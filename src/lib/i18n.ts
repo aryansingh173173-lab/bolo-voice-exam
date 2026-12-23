@@ -495,9 +495,9 @@ export const AGENT = {
   askPlace: { en: 'And where is your home? Which town or village?', hi: 'और तुम्हारा घर कहाँ है? कौन सा शहर या गाँव?', bn: 'আর তোমার বাড়ি কোথায়? কোন শহর বা গ্রাম?' } as Record<Lang, string>,
   /** A place Mahacharya Ji knows: its name and one or two facts. */
   placeKnown: (lang: Lang, place: string, facts: string) => ({ en: `${place}! ${facts}`, hi: `${place}! ${facts}`, bn: `${place}! ${facts}` })[lang],
-  /** A real place he has nothing to tell about yet. */
+  /** A real place that isn't one of ours: no facts, and no promise of any. */
   placeReal: (lang: Lang, place: string) =>
-    ({ en: `${place}! I found it on the map. I'll learn more about it.`, hi: `${place}! नक्शे पर मिल गया। मैं इसके बारे में और पता करूँगा।`, bn: `${place}! মানচিত্রে পেয়ে গেলাম। এর সম্পর্কে আরও জেনে নেব।` })[lang],
+    ({ en: `${place}! I found it on the map. How lovely to meet someone from there!`, hi: `${place}! नक्शे पर मिल गया। वहाँ के किसी बच्चे से मिलकर बहुत अच्छा लगा!`, bn: `${place}! মানচিত্রে পেয়ে গেলাম। ওখানকার কারও সঙ্গে আলাপ করে খুব ভালো লাগল!` })[lang],
   /** There is no place with that name (Aryan, 23 Dec 2026: "first confirm if that city exists or not"): said kindly, it may have been misheard. */
   placeNotFound: (lang: Lang, name: string) =>
     ({

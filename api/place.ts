@@ -4,21 +4,22 @@ import { indic, saidIn } from './_sounds.js'
 import { parsePlaceAsk, parsePlaceReply, placeId, placeMessages, type LearnedPlace, type PlaceAsk } from './_place.js'
 
 /**
- * A place Mahacharya Ji doesn't know yet: POST /api/place with { said, lang, name, quick }
+ * A place Mahacharya Ji doesn't know yet: POST /api/place with { said, lang, name }
  * returns { found, place }:
  * - found "yes": it is a real place (on a public list, `_gazetteer.ts`), and `place` has its
- *   names in three languages and, unless `quick`, a few facts from Sarvam's chat model;
+ *   names. No facts: he tells those only about our own places (src/content/places.ts);
  * - found "no": both lists were asked and neither has it; `place` is null;
  * - found "unknown": it couldn't be checked just now; `place` is null.
- * The model only names and describes a place. Whether it exists is never its say.
- * The browser keeps a full answer in Supabase (public.places) for the next child from there.
- * Works without a Sarvam key too (names in Latin letters, no facts).
+ * Sarvam's chat model is asked only when the child's own word for it isn't on a list. It names
+ * a place; whether it exists is never its say. The browser keeps a place it named in three
+ * scripts in Supabase (public.places) for the next child from there.
+ * Works without a Sarvam key too.
  */
 export async function POST(req: Request): Promise<Response> {
   if (!allowedCaller(req)) return json({ error: 'forbidden' }, 403)
   if ((req.headers.get('content-type') || '').split(';')[0].trim() !== 'application/json') return json({ error: 'bad-request' }, 400)
   if (Number(req.headers.get('content-length') || 0) > 2000) return json({ error: 'too-long' }, 413)
-  // A few per child at most (each place is asked twice: quick, and with facts); a class sharing one connection still fits.
+  // A few per child at most; a class sharing one connection still fits.
   if (tooMany(req, 'place', 60)) return json({ error: 'busy' }, 429)
 
   const raw = await req.text()
@@ -32,27 +33,23 @@ export async function POST(req: Request): Promise<Response> {
   const ask = parsePlaceAsk(body)
   if (!ask) return json({ error: 'bad-request' }, 400)
 
-  // The name as the child said it, looked up while the model reads the whole sentence.
-  const direct = lookUp(ask.name)
-  if (ask.quick) {
-    const d = await direct
-    if (d.found === 'yes') return reply(d, bare(d.name!, ask))
-  }
+  // The name as the child said it.
+  const d = await lookUp(ask.name)
+  if (d.found === 'yes') return reply(d, bare(d.name!, ask))
 
+  // Not on a list as it was heard: the model reads the whole sentence.
   const key = sarvamKey()
   const model = key ? await askModel(ask, key) : 'failed'
-  const d = await direct
   // The model's place counts only if it is what the child said: it likes to turn a name it
   // doesn't know into a real one that looks a little like it.
   if (model && model !== 'failed') {
     // Only the spellings the child could have said are looked up: a real town among the
     // "other spellings" of a made-up one must not make it real.
     const heard = [model.name.en, ...model.alt].filter((n) => saidIn(ask.said, [n]))
-    const seen = d.found === 'yes' ? d : heard.length ? await lookUpAny(heard) : null
-    // Its facts are about the place it names: told only if that is the name the child said.
+    const seen = heard.length ? await lookUpAny(heard) : null
+    // Its names in the other scripts count only if the place it names is the one the child said.
     if (seen?.found === 'yes') return reply(seen, heard.includes(model.name.en) ? model : bare(seen.name!, ask))
   }
-  else if (d.found === 'yes') return reply(d, bare(d.name!, ask))
   // No name could be picked out, and the model read the sentence and found no place in it.
   return reply(model === null && d.found === 'unknown' && !nameKey(ask.name) && !indic(ask.name) ? { found: 'no' } : d, null)
 }
@@ -85,10 +82,10 @@ async function askOnce(ask: PlaceAsk, key: string): Promise<LearnedPlace | null 
       body: JSON.stringify({
         model: env('SARVAM_PLACE_MODEL') || env('SARVAM_CHAT_MODEL') || 'sarvam-105b-conversations',
         messages: placeMessages(ask),
-        max_tokens: ask.quick ? 300 : 1400,
+        max_tokens: 300,
         temperature: 0.2,
       }),
-      signal: AbortSignal.timeout(ask.quick ? 6000 : 25000),
+      signal: AbortSignal.timeout(6000),
     })
   } catch {
     return 'failed'

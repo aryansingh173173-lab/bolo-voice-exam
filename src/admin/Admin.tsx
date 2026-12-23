@@ -643,15 +643,12 @@ function PlacesPage({ demo }: { demo: boolean }) {
         <p className="adm-muted">Loading…</p>
       ) : (
         <Table
-          head={['Place', 'State', 'Facts he will say', 'Learned', '']}
+          head={['Place', 'State', 'Learned', '']}
           rows={list.map((p) => [
             <span key="n">
               <b>{p.name.en}</b> · {p.name.hi} · {p.name.bn}
             </span>,
             p.state?.en ?? '—',
-            <span key="f" className="adm-q">
-              {p.facts.length ? p.facts.map((f) => f.en).join(' ') : 'none yet: he only says "what a lovely place"'}
-            </span>,
             when(p.created_at),
             <span key="a" className="adm-place-acts">
               {p.checked ? <em>looked over</em> : <button className="adm-btn" onClick={() => void act(p.id, 'check')}>Looks right</button>}
@@ -661,8 +658,8 @@ function PlacesPage({ demo }: { demo: boolean }) {
         />
       )}
       <p className="adm-note">
-        When a child names a town Mahacharya Ji doesn't know, Sarvam's chat model gives its names and a few facts, and the next child from there hears them at once. Nobody has checked these facts yet: read them, and
-        remove any that are wrong (he will learn the place again the next time a child names it).
+        Real towns children named that aren't among Mahacharya Ji's own. Only their names are kept, so he understands the next child from there at once; he tells facts about his own places only. Remove a town whose
+        name looks wrong (he will learn it again the next time a child names it).
       </p>
     </Panel>
   )

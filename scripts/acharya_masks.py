@@ -25,6 +25,18 @@ SURE_FG, MAYBE_FG, MAYBE_BG, SURE_BG = cv2.GC_FGD, cv2.GC_PR_FGD, cv2.GC_PR_BGD,
 # The four other Acharyas: centre x, top of the head cloth, shoulder line (all 1024x1280, waist-up).
 HELPERS = {'meera': (515, 75, 570), 'tapan': (512, 60, 560), 'dev': (515, 75, 600), 'ananya': (512, 70, 570)}
 
+# Parts GrabCut takes for the bookshelf behind, traced by hand along their edge in the photo and
+# added back. Ananya: without these her right ear is gone, so her cheek seems to fade into the
+# scene, and the top of her left ear is bitten off (Aryan, 23 Dec 2026: "she's fading from one side").
+TRACED = {
+    'ananya': [
+        [(648, 340), (664, 346), (680, 364), (685, 364), (690, 365), (694, 368), (696, 373), (696, 382), (694, 391), (691, 400), (687, 410),
+         (685, 420), (682, 430), (680, 440), (677, 447), (676, 455), (674, 460), (671, 465), (667, 468), (660, 471), (654, 469), (640, 470), (640, 400)],
+        [(395, 355), (368, 361), (363, 360), (358, 361), (353, 364), (350, 370), (349, 378), (350, 386), (352, 394), (355, 401), (357, 408),
+         (359, 416), (360, 424), (362, 432), (364, 440), (367, 448), (372, 456), (395, 456)],
+    ],
+}
+
 
 def fill_holes(m):
     h, w = m.shape
@@ -87,6 +99,8 @@ def cut(name):
     a = largest(np.where((m == SURE_FG) | (m == MAYBE_FG), 255, 0).astype(np.uint8))
     a = largest(cv2.morphologyEx(a, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))))
     a = cv2.morphologyEx(fill_holes(a), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    for part in TRACED.get(name, []):
+        cv2.fillPoly(a, [np.array(part)], 255)
     OUT.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(OUT / f'{name}.png'), a)
     check = img.copy()

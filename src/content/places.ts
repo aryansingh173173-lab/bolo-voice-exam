@@ -3,8 +3,8 @@ import type { Tri } from './types'
 /**
  * Places Mahacharya Ji already knows: when a child says where they live, he says one or
  * two of these facts (lib/places.ts matches the name). Each fact is short, true, and the
- * kind of thing a child of 7–11 enjoys hearing about their own town. Places a child names
- * that aren't here are learned at run time and kept in Supabase (public.places).
+ * kind of thing a child of 7–11 enjoys hearing about their own town. He tells facts about
+ * these places only: any other real place is said back by name, with no facts (lib/places.ts).
  */
 export interface Place {
   /** Lowercase ascii id, e.g. 'patna'. */
