@@ -44,12 +44,15 @@ export async function POST(req: Request): Promise<Response> {
   const d = await direct
   // The model's place counts only if it is what the child said: it likes to turn a name it
   // doesn't know into a real one that looks a little like it.
-  if (model && model !== 'failed' && saidIn(ask.said, [model.name.en, ...model.alt])) {
-    if (d.found === 'yes') return reply(d, model)
-    const seen = await lookUpAny([model.name.en, ...model.alt])
-    if (seen.found === 'yes') return reply(seen, model)
+  if (model && model !== 'failed') {
+    // Only the spellings the child could have said are looked up: a real town among the
+    // "other spellings" of a made-up one must not make it real.
+    const heard = [model.name.en, ...model.alt].filter((n) => saidIn(ask.said, [n]))
+    const seen = d.found === 'yes' ? d : heard.length ? await lookUpAny(heard) : null
+    // Its facts are about the place it names: told only if that is the name the child said.
+    if (seen?.found === 'yes') return reply(seen, heard.includes(model.name.en) ? model : bare(seen.name!, ask))
   }
-  if (d.found === 'yes') return reply(d, bare(d.name!, ask))
+  else if (d.found === 'yes') return reply(d, bare(d.name!, ask))
   // No name could be picked out, and the model read the sentence and found no place in it.
   return reply(model === null && d.found === 'unknown' && !nameKey(ask.name) && !indic(ask.name) ? { found: 'no' } : d, null)
 }

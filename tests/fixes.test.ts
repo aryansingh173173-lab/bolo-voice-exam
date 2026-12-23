@@ -219,6 +219,15 @@ describe('a place must exist', () => {
     // It turned a made-up name into a real town that looks a little like it: refused too.
     says({ place: tri('Nawada', 'नवादा', 'নওয়াদা'), alt: [], facts })
     expect(await ask({ said: 'मैं ब्लिमपुर में रहता हूँ', lang: 'hi', name: 'ब्लिमपुर' })).toEqual({ found: 'no', place: null })
+    // It repeats the made-up name with a real town among its "other spellings", or the other way round (seen live, 23 Dec 2026).
+    for (const [en, alt] of [['Blimpur', ['nawada', 'bodh gaya']], ['Nawada', ['blimpur']]] as const) {
+      says({ place: tri(en, 'ब्लिमपुर', 'ব্লিমপুর'), alt, facts })
+      expect(await ask({ said: 'मैं ब्लिमपुर में रहता हूँ', lang: 'hi', name: 'ब्लिमपुर' }), en).toEqual({ found: 'no', place: null })
+      expect(await ask({ said: 'I live in Blimpur', lang: 'en', name: 'Blimpur' }), en).toEqual({ found: 'no', place: null })
+    }
+    // A real small town, but its facts are about another one: no facts rather than wrong ones.
+    says({ place: tri('Nawada', 'नवादा', 'নওয়াদা'), alt: ['warisaliganj'], facts })
+    expect(await ask({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज' })).toMatchObject({ found: 'yes', place: { name: { en: 'Warisaliganj' }, facts: [] } })
     // It knows nothing about a real small town: still a real town, just without facts.
     says({ place: null })
     expect(await ask({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज' })).toMatchObject({ found: 'yes', place: { name: { en: 'Warisaliganj', hi: 'वारिसलीगंज' }, facts: [] } })
