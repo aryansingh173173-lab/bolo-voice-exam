@@ -6,8 +6,11 @@
  * the name must be on one of two public lists.
  * - Open-Meteo's place search (GeoNames): towns and many villages; big cities abroad count too.
  * - India Post's post offices: small towns GeoNames spells differently or lacks (Warisaliganj).
+ * A name in Hindi or Bengali letters is spelled in English ones here and matched by sound (_sounds.ts).
  * Only the place's name is sent: nothing about the child, and from this server, not their phone.
  */
+
+import { indic, soundsLike, spell } from './_sounds.js'
 
 export type Found = 'yes' | 'no' | 'unknown'
 export interface Looked {
@@ -75,8 +78,51 @@ async function post(name: string): Promise<string | null> {
   return null
 }
 
+/**
+ * A name in Hindi or Bengali letters. The lists only know English spellings, and there are
+ * several of each, so everything that begins the same way is fetched and compared by sound.
+ */
+async function lookUpSound(name: string): Promise<Looked> {
+  const spelled = spell(name)
+  if (!spelled.length || spelled[0].replace(/ /g, '').length < 3) return { found: 'unknown' }
+  const starts = [...new Set(spelled.flatMap((s) => [s.split(' ')[0].slice(0, 5), s.slice(0, 5).trim()]))].filter((s) => s.length >= 3).slice(0, 4)
+  const same = (n: unknown): n is string => typeof n === 'string' && spelled.some((s) => soundsLike(s, plain(n).replace(/\([^)]*\)/g, ' ').replace(/\b(?:[bshg]\.?\s?o)\b\.?/gi, ' ')))
+  const asks = [
+    ...starts.map((s) => async () => {
+      const q = new URLSearchParams({ name: s, count: '100', language: 'en', format: 'json', countryCode: 'IN' })
+      const d = (await getJson(`https://geocoding-api.open-meteo.com/v1/search?${q}`)) as { results?: Geo[] }
+      return (Array.isArray(d?.results) ? d.results : []).map((g) => g.name)
+    }),
+    // The whole name too: a common beginning ("Raja…") has more towns than one answer holds.
+    ...spelled.slice(0, 2).map((s) => async () => {
+      const q = new URLSearchParams({ name: s, count: '20', language: 'en', format: 'json' })
+      const d = (await getJson(`https://geocoding-api.open-meteo.com/v1/search?${q}`)) as { results?: Geo[] }
+      return (Array.isArray(d?.results) ? d.results : []).filter((g) => g.country_code === 'IN' || (g.population ?? 0) >= BIG).map((g) => g.name)
+    }),
+    ...starts.map((s) => async () => {
+      const d = (await getJson(`https://api.postalpincode.in/postoffice/${encodeURIComponent(s)}`)) as { PostOffice?: Post[] | null }[]
+      if (!Array.isArray(d)) throw new Error('post: not a list')
+      return (d[0]?.PostOffice ?? []).flatMap((o) => [o.Name, o.District])
+    }),
+  ]
+  let failed = 0
+  // The first match is enough; the rest needn't be waited for.
+  const hit = await new Promise<string | null>((done) => {
+    let left = asks.length
+    for (const a of asks)
+      void a()
+        .then((names) => names.find(same), () => (failed++, undefined))
+        .then((n) => {
+          if (n) done(plain(n))
+          if (!--left) done(null)
+        })
+  })
+  return hit ? { found: 'yes', name: hit } : { found: failed ? 'unknown' : 'no' }
+}
+
 /** Look one name up. "no" only when both lists answered and neither has it. */
 export async function lookUp(name: string): Promise<Looked> {
+  if (indic(name)) return lookUpSound(name)
   if (!latin(name)) return { found: 'unknown' }
   const ask = (p: Promise<string | null>) => p.then((n) => ({ ok: true, n }), () => ({ ok: false, n: null as string | null }))
   const [a, b] = await Promise.all([ask(geo(name, true)), ask(post(name))])

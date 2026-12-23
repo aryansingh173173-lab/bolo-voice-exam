@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '../api/place'
 import { lookUp, lookUpAny, nameKey, sameName } from '../api/_gazetteer'
+import { saidIn, soundsLike, spell } from '../api/_sounds'
 import { findPlace, nearSplit, placeWords } from '../src/lib/places'
 import { PLACES } from '../src/content/places'
 import { AGENT } from '../src/lib/i18n'
@@ -159,7 +160,7 @@ describe('a place must exist', () => {
         return new Response(JSON.stringify({ results: all.filter((g) => nameKey(g.name).startsWith(nameKey(q).slice(0, 4))) }))
       }
       const q = decodeURIComponent(url.pathname.split('/').pop()!)
-      return new Response(JSON.stringify([{ PostOffice: POST_OFFICES.filter((n) => n.includes(q)).map((Name) => ({ Name, District: 'Nawada' })) }]))
+      return new Response(JSON.stringify([{ PostOffice: POST_OFFICES.filter((n) => n.toLowerCase().includes(q.toLowerCase())).map((Name) => ({ Name, District: 'Nawada' })) }]))
     })
   })
   afterEach(() => {
@@ -170,8 +171,21 @@ describe('a place must exist', () => {
     for (const n of ['Nawada', 'navada', 'Bodhgaya', 'Warisaliganj', 'London']) expect((await lookUp(n)).found, n).toBe('yes')
     for (const n of ['Blimpur', 'Zorbatown', 'Gotham']) expect((await lookUp(n)).found, n).toBe('no')
     expect((await lookUpAny(['Blimpur', 'Nawada'])).found).toBe('yes')
-    expect((await lookUp('ब्लिमपुर')).found).toBe('unknown')
     expect(sameName('Gothamada', 'Gotham')).toBe(false)
+  })
+  it('a town said in Hindi or Bengali letters is found by its sound, without the model; a made-up one is refused', async () => {
+    for (const [n, name] of [['नवादा', 'Nawada'], ['নওয়াদা', 'Nawada'], ['वारिसलीगंज', 'Warisaliganj'], ['বরিসলিগঞ্জ', null], ['ब्लिमपुर', null], ['ব্লিমপুর', null], ['गोथम', null]] as const) expect(await lookUp(n), n).toEqual(name ? { found: 'yes', name } : { found: 'no' })
+    down = true
+    expect((await lookUp('ब्लिमपुर')).found).toBe('unknown')
+  })
+  it('names are spelled and compared by sound', () => {
+    for (const [said, en] of [['हिसुआ', 'Hisua'], ['पकरीबरावां', 'Pakribarawan'], ['नलहाटी', 'Nalhati'], ['लखीसराय', 'Lakhisarai'], ['रक्सौल', 'Raxaul'], ['बेतिया', 'Bettiah'], ['लंदन', 'London'], ['पूर्णिया', 'Purnia'], ['বোলপুর', 'Bolpur'], ['কাটোয়া', 'Katwa'], ['আসানসোল', 'Asansol'], ['কৃষ্ণনগর', 'Krishnanagar']])
+      expect(spell(said).some((x) => soundsLike(x, en)), `${said} ${spell(said)} ${en}`).toBe(true)
+    for (const [said, en] of [['हिसुआ', 'Hisa'], ['ब्लिमपुर', 'Balimpur'], ['ब्लिमपुर', 'Balrampur'], ['गोथम', 'Gothamada'], ['গয়া', 'Goa']])
+      expect(spell(said).some((x) => soundsLike(x, en)), `${said} ${en}`).toBe(false)
+    expect(saidIn('मैं हिसुआ में रहता हूँ', ['Hisa'])).toBe(false)
+    expect(saidIn('মা, আমি বোলপুরে থাকি', ['Bolpur'])).toBe(true)
+    expect(saidIn('I live in Bodh Gaya', ['Bodh Gaya'])).toBe(true)
   })
   it('when the lists are down it says so, not "no such place"', async () => {
     down = true
@@ -202,7 +216,12 @@ describe('a place must exist', () => {
     expect(await ask({ said: 'I live in Blimpur', lang: 'en', name: 'Blimpur' })).toEqual({ found: 'no', place: null })
     says({ place: tri('Warisaliganj', 'वारिसलीगंज', 'ওয়ারিসলিগঞ্জ'), alt: [], facts })
     expect(await ask({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज' })).toMatchObject({ found: 'yes', place: { id: 'warisaliganj', facts: [{ en: 'It has a big river.' }] } })
+    // It turned a made-up name into a real town that looks a little like it: refused too.
+    says({ place: tri('Nawada', 'नवादा', 'নওয়াদা'), alt: [], facts })
+    expect(await ask({ said: 'मैं ब्लिमपुर में रहता हूँ', lang: 'hi', name: 'ब्लिमपुर' })).toEqual({ found: 'no', place: null })
+    // It knows nothing about a real small town: still a real town, just without facts.
     says({ place: null })
+    expect(await ask({ said: 'मैं वारिसलीगंज में रहता हूँ', lang: 'hi', name: 'वारिसलीगंज' })).toMatchObject({ found: 'yes', place: { name: { en: 'Warisaliganj', hi: 'वारिसलीगंज' }, facts: [] } })
     expect(await ask({ said: 'मुझे आम पसंद है', lang: 'hi', name: 'आम पसंद' })).toEqual({ found: 'no', place: null })
   })
   it('without a Sarvam key it still knows what is real', async () => {
