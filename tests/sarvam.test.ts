@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { STAND_IN, allowedCaller, localeOf, speakerFor, tooMany, ttsSettings, voiceTag, whoOf } from '../api/_lib'
 import { ACHARYA, MEET, teacherOf } from '../src/content/acharyas'
 import { SUBJECT_TEXT } from '../src/lib/i18n'
@@ -59,15 +59,35 @@ describe('the Acharyas and their voices', () => {
     expect(whoOf('constructor')).toBeNull()
     expect(whoOf('__proto__')).toBeNull()
     expect(speakerFor('bn')).toBe('shubh')
-    expect(new Set(MEET.map((a) => speakerFor('hi', a.id))).size).toBe(5)
-    expect(voiceTag()).toBe('bulbulv3.shubh.shubh.shubh.roopa.ratan.aditya.priya.0.92.calm0.84.0.4')
+    for (const l of ['en', 'hi', 'bn'] as const) expect(new Set(MEET.map((a) => speakerFor(l, a.id))).size, l).toBe(5)
   })
-  it('Mahacharya Ji speaks calmly; the others keep their pace, and their sentences already bought', () => {
+  it('Hindi is spoken by voices that suit Hindi, Bengali by voices that suit Bengali (Sarvam’s guide)', () => {
+    // `ratan` is Sarvam's pick for Indian English and its Hindi phone lines.
+    for (const a of MEET) expect(['shubh', 'ashutosh', 'ratan', 'priya', 'suhani'], a.id).toContain(speakerFor('hi', a.id))
+    for (const who of ['meera', 'ananya', 'dev'] as const) expect(['rehan', 'roopa', 'suhani'], who).toContain(speakerFor('bn', who))
+  })
+  it('everyone speaks as steadily as Mahacharya Ji, and nobody hurries', () => {
     expect(ttsSettings('mahacharya')).toMatchObject({ pace: 0.84, temperature: 0.4 })
-    for (const who of ['meera', 'tapan', 'dev', 'ananya'] as const) {
-      expect(ttsSettings(who)).toMatchObject({ pace: 0.92, temperature: null })
-      expect(voiceTag(who)).toBe('bulbulv3.shubh.shubh.shubh.roopa.ratan.aditya.priya.0.92')
+    for (const a of MEET) {
+      expect(ttsSettings(a.id).temperature, a.id).toBe(0.4)
+      expect(ttsSettings(a.id).pace, a.id).toBeLessThanOrEqual(1)
     }
+  })
+  it('a new voice is never mixed with old recordings, and Mahacharya Ji’s, already bought, are still used', () => {
+    expect(voiceTag('mahacharya')).toBe('bulbulv3.shubh.shubh.shubh.roopa.ratan.aditya.priya.0.92.calm0.84.0.4')
+    expect(voiceTag('meera')).toBe('bulbulv3.suhani.1.0.4')
+    expect(voiceTag('dev')).toBe('bulbulv3.ashutosh.rehan.0.95.0.4')
+    // The browser's copies: the address differs from the one before, and changes with any of the five.
+    const before = voiceTag()
+    expect(before).not.toBe('bulbulv3.shubh.shubh.shubh.roopa.ratan.aditya.priya.0.92.calm0.84.0.4')
+    vi.stubEnv('SARVAM_SPEAKER_TAPAN', 'anand')
+    expect(voiceTag()).not.toBe(before)
+    expect(voiceTag('tapan')).toBe('bulbulv3.anand.0.88.0.4')
+    expect(voiceTag('meera')).toBe('bulbulv3.suhani.1.0.4')
+    vi.stubEnv('SARVAM_SPEAKER_TAPAN', '')
+    vi.stubEnv('SARVAM_CALM', '0.5')
+    expect(voiceTag('mahacharya')).toBe('bulbulv3.shubh.0.84.0.5')
+    vi.unstubAllEnvs()
   })
   it('a stand-in is never a man for a woman or a woman for a man', () => {
     for (const a of MEET) {

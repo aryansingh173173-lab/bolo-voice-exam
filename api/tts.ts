@@ -52,7 +52,7 @@ export async function GET(req: Request): Promise<Response> {
         model: t.model,
         speaker,
         pace: t.pace,
-        ...(steady && t.temperature ? { temperature: t.temperature } : {}),
+        ...(steady ? { temperature: t.temperature } : {}),
         enable_preprocessing: true, // reads numbers and English words properly inside Hindi/Bengali
         output_audio_codec: 'mp3',
       }),
@@ -60,8 +60,8 @@ export async function GET(req: Request): Promise<Response> {
   const speaker = speakerFor(l, who)
   let r = await synth(speaker)
   let standIn = false
-  // The steadiness setting refused (a model without it): his own voice matters more, so say it without.
-  if (r.status === 400 && t.temperature) r = await synth(speaker, false)
+  // The steadiness setting refused (a model without it): their own voice matters more, so say it without.
+  if (r.status === 400) r = await synth(speaker, false)
   // If Sarvam turns down an Acharya's voice (renamed or retired), another man says a man's lines and another woman a woman's.
   if (r.status === 400) {
     console.error('sarvam voice refused', who, speaker, (await r.text()).slice(0, 200))
@@ -88,9 +88,9 @@ export function audiosOf(a: unknown): string[] | null {
 }
 
 /**
- * One sentence in the Runtime Cache. The key has the voice tag (model, every voice, the
- * pace), the language, the Acharya and the words, hashed by the cache; its label says only
- * the language and the Acharya, so no sentence shows in Vercel's dashboard.
+ * One sentence in the Runtime Cache. The key has the Acharya's voice tag (model, voice, pace,
+ * steadiness), the language, the Acharya and the words, hashed by the cache; its label says
+ * only the language and the Acharya, so no sentence shows in Vercel's dashboard.
  */
 export function keptLine(lang: 'en' | 'hi' | 'bn', who: Who, text: string) {
   const id = ['tts', voiceTag(who), lang, who, text].join('|')

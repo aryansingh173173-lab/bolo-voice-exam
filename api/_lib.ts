@@ -14,50 +14,69 @@ const has = <T extends object>(o: T, k: string | null): k is Extract<keyof T, st
 const LOCALES = { en: 'en-IN', hi: 'hi-IN', bn: 'bn-IN' } as const
 export const localeOf = (lang: string | null): string | null => (has(LOCALES, lang) ? LOCALES[lang] : null)
 
+type L = 'en' | 'hi' | 'bn'
 /**
- * Each Acharya's Sarvam Bulbul v3 voice (every v3 voice speaks all the Indian languages).
- * Mahacharya Ji keeps his man's voice in all three languages; the women have women's
- * voices. Override one with SARVAM_SPEAKER_<ID> (SARVAM_SPEAKER_MEERA=…), or Mahacharya
- * Ji's per language with SARVAM_SPEAKER_EN / _HI / _BN (or SARVAM_SPEAKER).
+ * Each Acharya's Sarvam Bulbul v3 voice. Every v3 voice speaks all the Indian languages, but
+ * not equally well: these are the ones Sarvam's guide recommends for Hindi, and for Bengali
+ * where its picks differ (docs.sarvam.ai, "Bulbul v3 best practices", read 23 Dec 2026).
+ * Aryan the same day: Meera's Hindi "seems so unnatural"; she had `roopa`, a Bengali pick that
+ * broke a short Hindi line into six pieces, and Dev had `aditya`, a pick for no language.
+ * Override one with SARVAM_SPEAKER_<ID> (SARVAM_SPEAKER_MEERA=…), or Mahacharya Ji's per
+ * language with SARVAM_SPEAKER_EN / _HI / _BN (or SARVAM_SPEAKER).
  */
-// Not `dev` for Dev Acharya: that voice measures about 215 Hz, a woman's range; `aditya` is a man's.
-export const VOICES = { mahacharya: 'shubh', meera: 'roopa', tapan: 'ratan', dev: 'aditya', ananya: 'priya' } as const
+// Not `dev` for Dev Acharya: that voice measures about 215 Hz, a woman's range.
+const same = (v: string): Record<L, string> => ({ en: v, hi: v, bn: v })
+export const VOICES = {
+  mahacharya: same('shubh'),
+  meera: same('suhani'),
+  tapan: same('ratan'),
+  dev: { ...same('ashutosh'), bn: 'rehan' },
+  ananya: { ...same('priya'), bn: 'roopa' },
+} as const
 export type Who = keyof typeof VOICES
 
 /** The Acharya a request asks for: none means Mahacharya Ji; anything unknown is refused (null). */
 export const whoOf = (who: string | null): Who | null => (who === null || who === '' ? 'mahacharya' : has(VOICES, who) ? who : null)
 
-export const speakerFor = (lang: 'en' | 'hi' | 'bn', who: Who = 'mahacharya') =>
+export const speakerFor = (lang: L, who: Who = 'mahacharya') =>
   env(`SARVAM_SPEAKER_${who.toUpperCase()}`) ||
   (who === 'mahacharya' ? env(`SARVAM_SPEAKER_${lang.toUpperCase()}`) || env('SARVAM_SPEAKER') : '') ||
-  VOICES[who]
+  VOICES[who][lang]
 /**
- * How each Acharya speaks. Mahacharya Ji is the calm one (Aryan, 23 Dec 2026: "with calm
- * voice since he's the Mahacharya"): slower than the others and with less rise and fall
- * (Sarvam's guide: 0.8 to 0.9 for a relaxed pace, temperature 0.3 to 0.5 for a steady one).
+ * How each Acharya speaks: all of them calm, like Mahacharya Ji (Aryan, 23 Dec 2026: "a calm,
+ * relaxed, natural Hindi accent voice" for everyone). Two things make it so:
+ * - a low temperature, so the voice stays the same from one line to the next (without it
+ *   Meera's lines wandered from 222 to 286 Hz);
+ * - the same unhurried tempo as his. The voices don't talk equally fast by themselves (reading
+ *   one line, `ratan` took 5.1 s, `shubh` 5.8, `ashutosh` 6.8, `suhani` 7.2, `priya` 7.4), so
+ *   each has its own pace: the quick ones are slowed down, the slow ones left alone, since
+ *   slowing those too made them drag and stop between words.
  */
+const PACE: Record<Who, number> = { mahacharya: 0.84, tapan: 0.88, dev: 0.95, meera: 1, ananya: 1 }
 export const ttsSettings = (who: Who = 'mahacharya') => ({
   model: env('SARVAM_TTS_MODEL') || 'bulbul:v3',
-  pace: who === 'mahacharya' ? Number(env('SARVAM_PACE_MAHACHARYA') || 0.84) : Number(env('SARVAM_PACE') || 0.92),
-  temperature: who === 'mahacharya' ? Number(env('SARVAM_CALM') || 0.4) : null,
+  pace: Number(env(who === 'mahacharya' ? 'SARVAM_PACE_MAHACHARYA' : 'SARVAM_PACE') || PACE[who]),
+  temperature: Number(env('SARVAM_CALM') || 0.4),
 })
 /** If Sarvam turns an Acharya's voice down, someone else says it: a woman for a woman, a man for a man. */
 export const STAND_IN: Record<Who, Who> = { mahacharya: 'tapan', tapan: 'dev', dev: 'tapan', meera: 'ananya', ananya: 'meera' }
 const clean = (parts: (string | number)[]) => parts.join('.').replace(/[^a-z0-9.]/gi, '')
-/**
- * The other four's part of every audio key. Written exactly as it was before Mahacharya Ji
- * got his own pace, so their sentences already bought from Sarvam are still used.
- */
-const othersTag = () => {
-  const t = ttsSettings('meera')
-  const others = (Object.keys(VOICES) as Who[]).filter((w) => w !== 'mahacharya').map((w) => speakerFor('en', w))
-  return clean([t.model, speakerFor('en'), speakerFor('hi'), speakerFor('bn'), ...others, t.pace])
+/** One Acharya's voice in all three languages, and how they speak. */
+const ownTag = (who: Who) => {
+  const t = ttsSettings(who)
+  return clean([t.model, ...new Set((['en', 'hi', 'bn'] as const).map((l) => speakerFor(l, who))), t.pace, t.temperature])
 }
-/** Goes into every audio URL, so changing any voice never replays old cached audio. With `who`: that Acharya's own (api/tts.ts keeps sentences under it). */
-export const voiceTag = (who?: Who) => {
-  if (who && who !== 'mahacharya') return othersTag()
-  const calm = ttsSettings()
-  return `${othersTag()}.calm${clean([calm.pace, calm.temperature!])}`
+/** Mahacharya Ji's sentences were bought under this key before each Acharya had their own; while his voice is the same, they are still used. */
+const HIS = { now: 'bulbulv3.shubh.0.84.0.4', kept: 'bulbulv3.shubh.shubh.shubh.roopa.ratan.aditya.priya.0.92.calm0.84.0.4' }
+/**
+ * With `who`: the key api/tts.ts keeps that Acharya's sentences under, so changing one voice
+ * buys only that Acharya's lines again. Without: all five together, which goes into every
+ * audio URL, so no browser replays an old voice from its own cache.
+ */
+export const voiceTag = (who?: Who): string => {
+  if (!who) return (Object.keys(VOICES) as Who[]).map(ownTag).join('-')
+  const own = ownTag(who)
+  return own === HIS.now ? HIS.kept : own
 }
 
 const isLocal = (host: string) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)

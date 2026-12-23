@@ -28,7 +28,13 @@ HELPERS = {'meera': (515, 75, 570), 'tapan': (512, 60, 560), 'dev': (515, 75, 60
 # Parts GrabCut takes for the bookshelf behind, traced by hand along their edge in the photo and
 # added back. Ananya: without these her right ear is gone, so her cheek seems to fade into the
 # scene, and the top of her left ear is bitten off (Aryan, 23 Dec 2026: "she's fading from one side").
+# Meera: the hair between her head cloth and her ear, with the tip of the cloth and the top of the
+# ear, was a hole the garden showed through; and a small step in the cloth at the top of her head.
 TRACED = {
+    'meera': [
+        [(355, 392), (358, 402), (361, 411), (364, 420), (366, 427), (367, 434), (372, 444), (395, 444), (395, 385), (368, 385)],
+        [(548, 77), (556, 78), (564, 80), (574, 83), (584, 86), (584, 96), (548, 96)],
+    ],
     'ananya': [
         [(648, 340), (664, 346), (680, 364), (685, 364), (690, 365), (694, 368), (696, 373), (696, 382), (694, 391), (691, 400), (687, 410),
          (685, 420), (682, 430), (680, 440), (677, 447), (676, 455), (674, 460), (671, 465), (667, 468), (660, 471), (654, 469), (640, 470), (640, 400)],

@@ -44,10 +44,11 @@ EYE_Y, FACE_X, FACE_W = 372, 768, 180  # where every Acharya's eyes go, and how 
 # In each photo: eye line y, face centre x, face width (cheek to cheek).
 # In each scene: y of the table's back edge (the Acharya stands just behind it).
 # `wrap`: how much of the scene's light glows over their edges. Ananya's is low: green cloth in
-# front of green leaves and blue sky looked as if it was fading away.
+# front of green leaves and blue sky looked as if it was fading away. So is Meera's: the bright
+# window behind her washed out her ears and the edge of her face.
 PLACE = {
     'mahacharya': dict(eye=192, cx=510, face=112, table=775),
-    'meera': dict(eye=380, cx=520, face=290, table=723),
+    'meera': dict(eye=380, cx=520, face=290, table=723, wrap=0.12),
     'tapan': dict(eye=360, cx=516, face=300, table=704),
     'dev': dict(eye=375, cx=517, face=295, table=701),
     'ananya': dict(eye=400, cx=525, face=300, table=760, wrap=0.12),

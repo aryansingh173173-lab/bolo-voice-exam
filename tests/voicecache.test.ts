@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { GET, audiosOf, keptLine } from '../api/tts'
+import { STAND_IN, speakerFor } from '../api/_lib'
 import { matchPlace } from '../src/lib/places'
 import { PLACES } from '../src/content/places'
 import { AGENT } from '../src/lib/i18n'
@@ -50,11 +51,30 @@ describe('each sentence is bought from Sarvam once', () => {
   })
 
   it('a stand-in voice is not kept, so the Acharya’s own voice is bought once it works again', async () => {
-    sarvam.mockImplementationOnce(async () => new Response('no such voice', { status: 400 }))
+    const spoke: { speaker: string; temperature?: number }[] = []
+    sarvam.mockImplementation(async (_: string, o: { body: string }) => {
+      const asked = JSON.parse(o.body)
+      spoke.push(asked)
+      return asked.speaker === speakerFor('en', 'tapan') ? new Response('no such voice', { status: 400 }) : new Response(JSON.stringify({ audios: [b64('ID3')] }))
+    })
     const r = await GET(ask('Hello from Tapan, said the test.', '&who=tapan'))
     expect(r.headers.get('x-voice')).toBe('new')
+    // His own voice twice (the second time without the steadiness setting), then another man's.
+    expect(spoke.map((x) => x.speaker)).toEqual([speakerFor('en', 'tapan'), speakerFor('en', 'tapan'), speakerFor('en', STAND_IN.tapan)])
+    expect(spoke.map((x) => x.temperature)).toEqual([0.4, undefined, undefined])
     await new Promise((r) => setTimeout(r, 0))
     expect(await keptLine('en', 'tapan', 'Hello from Tapan, said the test.').get()).toBeNull()
+  })
+
+  it('asks Sarvam for each Acharya’s own voice, in the calm way they all speak', async () => {
+    const said = async (who: string, lang: string) => {
+      await GET(new Request(`http://localhost:5173/api/tts?lang=${lang}&who=${who}&v=t&text=Calm`, { headers: { origin: 'http://localhost:5173' } }))
+      return JSON.parse((sarvam.mock.lastCall as [string, { body: string }])[1].body)
+    }
+    expect(await said('meera', 'hi')).toMatchObject({ language_code: 'hi-IN', speaker: 'suhani', pace: 1, temperature: 0.4 })
+    expect(await said('dev', 'hi')).toMatchObject({ language_code: 'hi-IN', speaker: 'ashutosh', temperature: 0.4 })
+    expect(await said('dev', 'bn')).toMatchObject({ language_code: 'bn-IN', speaker: 'rehan', temperature: 0.4 })
+    expect(await said('mahacharya', 'hi')).toMatchObject({ speaker: 'shubh', pace: 0.84, temperature: 0.4 })
   })
 
   it('the same words in another voice or language are separate sentences', async () => {

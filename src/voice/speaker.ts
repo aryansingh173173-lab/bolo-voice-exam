@@ -27,13 +27,17 @@ const WOMEN = /\b(?:female|heera|kalpana|neerja|swara|tanishaa|nabanita|veena|le
 type Sex = 'man' | 'woman' | null
 export const sexOf = (name: string): Sex => (WOMEN.test(name) ? 'woman' : MEN.test(name) ? 'man' : null)
 
-/** Each Acharya's own way of speaking on a device's voice: `nth` voice of their sex, pitch and pace. Mahacharya Ji: low and unhurried. */
+/**
+ * Each Acharya's own way of speaking on a device's voice: `nth` voice of their sex, pitch and
+ * pace. All calm (as with Sarvam, api/_lib.ts), Mahacharya Ji the lowest and slowest; pitches
+ * stay close to the voice's own, since moving them far makes it sound like a machine.
+ */
 const MANNER: Record<AcharyaId, { sex: 'man' | 'woman'; nth: number; pitch: number; rate: number }> = {
   mahacharya: { sex: 'man', nth: 0, pitch: 0.8, rate: 0.84 },
-  tapan: { sex: 'man', nth: 1, pitch: 0.95, rate: 0.95 },
-  dev: { sex: 'man', nth: 2, pitch: 1.1, rate: 1 },
-  meera: { sex: 'woman', nth: 0, pitch: 1, rate: 0.93 },
-  ananya: { sex: 'woman', nth: 1, pitch: 1.22, rate: 1 },
+  tapan: { sex: 'man', nth: 1, pitch: 0.92, rate: 0.88 },
+  dev: { sex: 'man', nth: 2, pitch: 1.04, rate: 0.92 },
+  meera: { sex: 'woman', nth: 0, pitch: 0.98, rate: 0.88 },
+  ananya: { sex: 'woman', nth: 1, pitch: 1.1, rate: 0.92 },
 }
 
 type Listener = (speaking: boolean) => void
