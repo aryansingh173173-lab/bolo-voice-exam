@@ -70,8 +70,10 @@ describe('the Acharyas and their voices', () => {
     expect(ttsSettings('mahacharya')).toMatchObject({ pace: 0.84, temperature: 0.4 })
     for (const a of MEET) {
       expect(ttsSettings(a.id).temperature, a.id).toBe(0.4)
-      expect(ttsSettings(a.id).pace, a.id).toBeLessThanOrEqual(1)
+      // Ananya's voice is slow by itself: at 1 it dragged and broke off mid-sentence (api/_lib.ts).
+      expect(ttsSettings(a.id).pace, a.id).toBeLessThanOrEqual(a.id === 'ananya' ? 1.15 : 1)
     }
+    expect(voiceTag('ananya')).toBe('bulbulv3.priya.roopa.1.15.0.4')
   })
   it('a new voice is never mixed with old recordings, and Mahacharya Ji’s, already bought, are still used', () => {
     expect(voiceTag('mahacharya')).toBe('bulbulv3.shubh.shubh.shubh.roopa.ratan.aditya.priya.0.92.calm0.84.0.4')

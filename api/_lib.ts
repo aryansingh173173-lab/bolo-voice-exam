@@ -49,10 +49,12 @@ export const speakerFor = (lang: L, who: Who = 'mahacharya') =>
  *   Meera's lines wandered from 222 to 286 Hz);
  * - the same unhurried tempo as his. The voices don't talk equally fast by themselves (reading
  *   one line, `ratan` took 5.1 s, `shubh` 5.8, `ashutosh` 6.8, `suhani` 7.2, `priya` 7.4), so
- *   each has its own pace: the quick ones are slowed down, the slow ones left alone, since
- *   slowing those too made them drag and stop between words.
+ *   each has its own pace: the quick ones are slowed down, the slow ones not, since slowing
+ *   those too made them drag and stop between words. `priya` still did at 1 on our own lines
+ *   (measured live, 24 Dec 2026: 6.7 letters a second in Hindi, the other four 7.9 to 9.0, with
+ *   breaks where there is no comma), so Ananya is helped along; it isn't hurried, only level.
  */
-const PACE: Record<Who, number> = { mahacharya: 0.84, tapan: 0.88, dev: 0.95, meera: 1, ananya: 1 }
+const PACE: Record<Who, number> = { mahacharya: 0.84, tapan: 0.88, dev: 0.95, meera: 1, ananya: 1.15 }
 export const ttsSettings = (who: Who = 'mahacharya') => ({
   model: env('SARVAM_TTS_MODEL') || 'bulbul:v3',
   pace: Number(env(who === 'mahacharya' ? 'SARVAM_PACE_MAHACHARYA' : 'SARVAM_PACE') || PACE[who]),
