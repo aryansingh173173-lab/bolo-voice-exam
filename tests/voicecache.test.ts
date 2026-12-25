@@ -132,15 +132,18 @@ function rig(heard: (string | null)[], chat?: () => Promise<string | null>) {
 
 describe('which sentences are kept for every child', () => {
   it('the story, the questions and the town facts are kept; lines with the child’s name are not', async () => {
-    const { runner, said, done } = rig(['my name is riya', 'nine', 'I live in Patna', 'no', 'two brothers', 'mummy papa', 'Sunita', 'Rajesh', 'drawing', 'class four', 'physics', '', 'sun', ''])
+    const { runner, said, done } = rig(['my name is riya', 'nine', 'I live in Patna', 'no', 'DAV School', 'two brothers', 'mummy papa', 'Sunita', 'Rajesh', 'drawing', 'a pilot', 'class four', 'physics', '', 'sun', ''])
     runner.start()
     await done()
     const keep = (t: string) => said.find((x) => x.text === t)?.keep
-    expect(keep(AGENT.story.en)).toBe(true)
+    expect(keep(AGENT.stories.en[0])).toBe(true)
     expect(keep(AGENT.askName.en)).toBe(true)
     expect(keep('What a lovely name, Riya! How old are you?')).toBe(false)
     expect(said.find((x) => x.text.includes('So: your name is Riya'))?.keep).toBe(false)
     expect(said.find((x) => x.text.startsWith('Patna! '))?.keep).toBe(true)
+    // The school's name is theirs too; the questions he asks every child are kept.
+    expect(said.find((x) => x.text.startsWith('DAV School! '))?.keep).toBe(false)
+    expect(said.find((x) => x.text.includes(AGENT.visit[0].en))?.keep).toBe(true)
     expect(said.find((x) => x.text.includes('Which of these gives us light?'))?.keep).toBe(true)
     // A name that is part of a longer word doesn't count ("Riya" is not in "Riyadh").
     expect(runner.keepable('Riyadh is a city.')).toBe(true)
@@ -148,13 +151,13 @@ describe('which sentences are kept for every child', () => {
   }, 30000)
 
   it("the chat model's words to this child are not kept", async () => {
-    const { runner, said, done } = rig(['', 'nine', 'Patna', 'no', 'none', 'mummy', 'Sunita', 'Rajesh', 'cricket', 'class four', 'physics', 'I like mangoes', 'sun', 'because it is bright', ''], async () => 'Mangoes are sweet and full of sunshine, my friend!')
+    const { runner, said, done } = rig(['', 'nine', 'Patna', 'no', 'DAV School', 'none', 'mummy', 'Sunita', 'Rajesh', 'cricket', 'a pilot', 'class four', 'physics', 'I like mangoes', 'sun', 'because it is bright', ''], async () => 'Mangoes are sweet and full of sunshine, my friend!')
     runner.start()
     await done()
     const mine = said.filter((x) => x.text.includes('Mangoes are sweet and full of sunshine'))
     expect(mine.length).toBeGreaterThan(0)
     for (const x of mine) expect(x.keep).toBe(false)
-    expect(said.find((x) => x.text === AGENT.story.en)?.keep).toBe(true)
+    expect(said.find((x) => x.text === AGENT.stories.en[0])?.keep).toBe(true)
     // With no name said, the summary still carries this child's details: never kept.
     expect(said.find((x) => x.text.includes('your mother is Sunita'))?.keep).toBe(false)
   }, 30000)

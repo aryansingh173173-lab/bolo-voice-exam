@@ -8,7 +8,8 @@ import { evaluate } from '../voice/match'
 import { matchGrade, matchSubject, SUBJECT_ORDER } from '../voice/choose'
 import { AcharyaStage, type Mood } from '../components/Acharya'
 import { Scroll } from '../components/Scroll'
-import { ACHARYA, MEET, faceOf, sceneOf, tallOf, teacherOf } from '../content/acharyas'
+import { ACHARYA, MEET, faceOf, teacherOf } from '../content/acharyas'
+import { loadPicture } from '../lib/pictures'
 import { Check, Close, Mic, Repeat, Skip, SubjectIcon, Timer } from '../components/Icons'
 
 const GRADE_HUES = ['#FF7A59', '#FFB020', '#3DBE6B', '#2FA4E7', '#9B6BFF']
@@ -40,13 +41,10 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
   useEffect(() => setTyped(''), [s.index, s.step])
   // Fetch the next Acharya's world while Mahacharya Ji is still handing over (a test: all five, up front).
   useEffect(() => {
-    const tall = matchMedia('(orientation: portrait)').matches
-    if (test) for (const a of MEET) new Image().src = tall ? tallOf(a.id) : sceneOf(a.id)
+    if (test) for (const a of MEET) loadPicture(a.id)
   }, [test])
   useEffect(() => {
-    if (!s.subject || test) return
-    const id = teacherOf(s.subject).id
-    new Image().src = matchMedia('(orientation: portrait)').matches ? tallOf(id) : sceneOf(id)
+    if (s.subject && !test) loadPicture(teacherOf(s.subject).id)
   }, [s.subject, test])
 
   // Keep the phone screen on while the child is answering.

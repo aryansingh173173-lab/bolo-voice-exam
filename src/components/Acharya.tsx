@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, useAnimationFrame } from 'motion/react'
 import { ACHARYA, faceOf, photoOf, sceneOf, tallOf, type AcharyaId } from '../content/acharyas'
+import { loadNext, pictureOf, turnPicture } from '../lib/pictures'
 import { Air } from './Ashram'
 
 /**
@@ -89,7 +90,9 @@ export function Acharya({
 /**
  * The talk screen's stage: the Acharya standing in their own world, large (on a phone
  * held upright the 4:5 view, otherwise the wide one). It crossfades to the next Acharya
- * at the handover. The edge glows in their colour with their voice, green while the
+ * at the handover, and to the same Acharya's next picture after each slow zoom there and
+ * back (lib/pictures.ts): the faces are cut alike, so only the place and their look change.
+ * The edge glows in their colour with their voice, green while the
  * child talks; their name plate sits on their table.
  */
 export function AcharyaStage({
@@ -118,20 +121,36 @@ export function AcharyaStage({
     sm.current += (v - sm.current) * (v > sm.current ? 0.35 : 0.12)
     root.current?.style.setProperty('--lv', sm.current.toFixed(3))
   })
+  const n = pictureOf(who)
+  const [, redraw] = useState(0)
+  // The next picture is fetched a little later, after this one and the voice.
+  useEffect(() => {
+    const id = setTimeout(() => loadNext(who), 2500)
+    return () => clearTimeout(id)
+  }, [who, n])
+  // Whoever leaves the screen is somewhere new when they come back.
+  useEffect(() => () => void turnPicture(who), [who])
+  const before = useRef(who)
+  const handover = before.current !== who
+  useEffect(() => {
+    before.current = who
+  }, [who])
   return (
     <div ref={root} className={`stage mood-${mood}`} style={{ ['--c' as string]: ACHARYA[who].colour } as CSSProperties} role="img" aria-label={title}>
       <AnimatePresence initial={false}>
         <motion.div
-          key={who}
+          key={`${who}-${n}`}
           className="stage-pic"
-          initial={{ opacity: 0, scale: 1.04 }}
+          initial={{ opacity: 0, scale: handover ? 1.04 : 1 }}
           animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.7, ease: 'easeOut' }}
+          // The new picture comes in over the old one, which stays whole until then.
+          exit={{ opacity: 0, transition: { duration: 0.2, delay: 1.7 } }}
+          transition={{ duration: handover ? 0.7 : 1.6, ease: handover ? 'easeOut' : 'easeInOut' }}
+          onAnimationIteration={() => turnPicture(who) && redraw((x) => x + 1)}
         >
           <picture>
-            <source media="(orientation: portrait)" srcSet={tallOf(who)} />
-            <img src={sceneOf(who)} alt="" draggable={false} decoding="async" fetchPriority="high" />
+            <source media="(orientation: portrait)" srcSet={tallOf(who, n)} />
+            <img src={sceneOf(who, n)} alt="" draggable={false} decoding="async" fetchPriority="high" />
           </picture>
         </motion.div>
       </AnimatePresence>

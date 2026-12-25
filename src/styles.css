@@ -77,7 +77,7 @@ input { font: inherit; color: inherit; }
 .guru-face { display: block; width: 100%; height: 100%; object-fit: cover; }
 .guru .halo { position: absolute; inset: -16%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c, #ffc850) 55%, transparent), transparent); opacity: calc(0.25 + var(--lv, 0) * 0.9); transform: scale(calc(0.92 + var(--lv, 0) * 0.16)); pointer-events: none; }
 .guru .frame { position: relative; overflow: hidden; aspect-ratio: 4 / 5; border-radius: 22px; border: 4px solid #fff; background: #e9dcc8; scale: calc(1 + var(--lv, 0) * 0.012); box-shadow: 0 0 0 calc(var(--lv, 0) * 9px) color-mix(in srgb, var(--c, #ffb020) 60%, transparent), 0 14px 30px rgba(120, 70, 20, 0.22); transition: transform 0.5s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.3s; }
-.guru .frame img { --near: 1.14; --there: 28s; display: block; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 28%; animation: dolly var(--there) linear infinite; }
+.guru .frame img { --near: 1.14; --there: 16s; display: block; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 28%; animation: dolly var(--there) linear infinite; }
 .guru .plate { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 16px); padding: 3px 11px 4px 8px; border-radius: 999px; background: rgba(30, 20, 10, 0.55); color: #fff; font-weight: 700; font-size: 14px; line-height: 1.1; white-space: nowrap; overflow: hidden; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .plate .bars { flex: none; display: flex; align-items: center; gap: 2px; height: 14px; }
 .plate .bars i { width: 3px; border-radius: 2px; background: #ffd25e; height: calc(3px + var(--lv, 0) * 10px); }
@@ -116,7 +116,7 @@ input { font: inherit; color: inherit; }
 .tcard { position: absolute; bottom: 0; left: calc(var(--x) - var(--w) / 2); width: var(--w); display: block; padding: 0; transform-origin: 50% 100%; border-radius: clamp(10px, 1.8vw, 18px); }
 .tfloat { position: relative; display: block; border-radius: inherit; translate: calc(var(--px) * var(--d) * 1px) calc(var(--py) * var(--d) * 0.5px); transition: translate 0.5s ease-out; animation: bob 6s ease-in-out infinite; }
 .tphoto { display: block; overflow: hidden; aspect-ratio: 4 / 5; border-radius: inherit; border: 3px solid #fff; background: #e9dcc8; box-shadow: 0 10px 24px rgba(80, 50, 20, 0.22); }
-.tphoto img { --near: 1.14; --there: 28s; display: block; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 32%; animation: dolly var(--there) linear infinite; }
+.tphoto img { --near: 1.14; --there: 16s; display: block; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 32%; animation: dolly var(--there) linear infinite; }
 .tcard.main .tphoto { border: 4px solid #ffe08a; box-shadow: 0 0 0 3px rgba(242, 176, 30, 0.35), 0 18px 36px rgba(120, 70, 20, 0.3); }
 .tplate { position: absolute; left: 50%; bottom: 7px; translate: -50% 0; width: max-content; max-width: calc(100% - 10px); text-align: center; padding: 1px 9px 2px; border-radius: 12px; background: color-mix(in srgb, var(--c) 80%, #000); color: #fff; font-weight: 700; font-size: clamp(11px, 1.5vw, 15px); line-height: 1.25; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); } /* the full name; wraps to two lines on small cards */
 /* On the side cards the name sits on the outer edge, the part no other card covers. */
@@ -152,7 +152,7 @@ input { font: inherit; color: inherit; }
 .mcard.main { background: linear-gradient(180deg, #fff6d0, #fff); border-color: #f2c45a; border-top-color: var(--sun); }
 .mcard.spot { translate: 0 -4px; box-shadow: 0 0 0 4px var(--c), 0 16px 32px rgba(120, 80, 30, 0.16); }
 .mphoto { overflow: hidden; aspect-ratio: 4 / 5; border-radius: 14px; background: #e9dcc8; }
-.mphoto img { --near: 1.14; --there: 28s; display: block; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 32%; animation: dolly var(--there) linear infinite; transition: scale 0.6s; }
+.mphoto img { --near: 1.14; --there: 16s; display: block; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 32%; animation: dolly var(--there) linear infinite; transition: scale 0.6s; }
 .mcard:hover .mphoto img { scale: 1.04; }
 .mtext { padding: 12px 4px 0; }
 .mrole { font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, var(--c) 78%, #000); }
@@ -178,7 +178,7 @@ input { font: inherit; color: inherit; }
 /* The courtyard behind the first screen: a tiny blurred copy at once, the picture fading in. */
 .courtyard { position: absolute; top: 0; left: 0; right: 0; height: 100vh; height: 100dvh; z-index: 0; overflow: hidden; background: #ffe39a var(--wash-wide) center / cover no-repeat; pointer-events: none; }
 .courtyard picture, .courtyard img { display: block; width: 100%; height: 100%; }
-.courtyard img { object-fit: cover; object-position: 50% 42%; opacity: 0; transition: opacity 0.9s ease; transform-origin: 50% 40%; will-change: transform; animation: dolly 44s linear infinite; }
+.courtyard img { object-fit: cover; object-position: 50% 42%; opacity: 0; transition: opacity 0.9s ease; transform-origin: 50% 40%; will-change: transform; animation: dolly 24s linear infinite; }
 .courtyard img.in { opacity: 1; }
 /* Light behind the cards and buttons so they read; the bottom melts into the page (Meet the Acharyas). */
 .courtyard::after { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 40% at 50% 52%, rgba(255, 250, 232, 0.4), rgba(255, 250, 232, 0) 70%), linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 20%, rgba(255, 243, 214, 0) 62%, rgba(255, 243, 214, 0.75) 88%, #fff3d6 100%); }
@@ -269,7 +269,7 @@ input { font: inherit; color: inherit; }
 
 /* ---------- the talk screen ---------- */
 /* The Acharya's world fills the whole screen, slowly drawing nearer; the talk is written on an old scroll lying over it. */
-.room { --near: 1.2; --there: 40s; --shift: -13%; position: relative; height: 100vh; height: 100dvh; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; background: #2a1708; }
+.room { --near: 1.2; --there: 22s; --shift: -13%; position: relative; height: 100vh; height: 100dvh; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; background: #2a1708; }
 .room.choosing, .room.offering { --shift: -20%; }
 .stage { position: relative; overflow: hidden; background: #e9dcc8; isolation: isolate; }
 .room .stage { position: absolute; inset: 0; background: #2a1708; }
@@ -280,13 +280,14 @@ input { font: inherit; color: inherit; }
 .room .ears { right: var(--gutter); top: calc(max(10px, env(safe-area-inset-top)) + 48px); bottom: auto; }
 .stage-pic { position: absolute; inset: 0; }
 .stage-pic picture, .stage-pic img { display: block; width: 100%; height: 100%; }
-.stage-pic img { object-fit: cover; object-position: 50% 30%; transform-origin: 50% 42%; will-change: transform; animation: dolly var(--there, 44s) linear infinite; }
+.stage-pic img { object-fit: cover; object-position: 50% 30%; transform-origin: 50% 42%; will-change: transform; animation: dolly var(--there, 24s) linear infinite; }
 /*
  * The slow zoom, on every large still picture: the picture already on screen, scaled, nothing else
- * loaded or moved (Mahacharya Ji, 23 Dec 2026; asked for again on the 24th, because the first one
- * grew 0.3% to 1.4% in five seconds and looked still). It draws nearer from the first moment at a
- * set speed, about 1% a second, lands softly, then goes back as slowly. --near: how close it comes;
- * --there: the time there and back, 40s for each 0.2 of --near, so all pictures move at one speed.
+ * loaded or moved (Mahacharya Ji, 23, 24 and 25 Dec 2026: at 0.3%, then at 1% a second it still
+ * looked too still). It draws nearer from the first moment at a set speed, about 2% a second, lands
+ * softly, then goes back as slowly. --near: how close it comes; --there: the time there and back,
+ * 22s for each 0.2 of --near, so all pictures move at one speed. On the talk screen an Acharya's
+ * next picture comes when one is back where it began (components/Acharya.tsx).
  */
 @keyframes dolly {
   0% { transform: scale(1); animation-timing-function: cubic-bezier(0.3, 0.3, 0.7, 1); }
@@ -402,13 +403,13 @@ input { font: inherit; color: inherit; }
 
 /* Short phones: fewer lines at a time, a gentler zoom, so the whole face stays clear. */
 @media (orientation: portrait) and (max-height: 700px) {
-  .room, .room.choosing, .room.offering { --near: 1.14; --there: 28s; --shift: -16%; }
+  .room, .room.choosing, .room.offering { --near: 1.14; --there: 16s; --shift: -16%; }
   .convo, .room.offering .convo { max-height: 104px; }
   .scroll-in { padding: 10px 18px 22px; }
 }
 /* Wide screens: a broad scroll across the foot of the picture, its rollers at the two ends. */
 @media (min-width: 760px) and (min-height: 560px) {
-  .room, .room.choosing, .room.offering { --near: 1.18; --there: 36s; --shift: -12%; }
+  .room, .room.choosing, .room.offering { --near: 1.18; --there: 20s; --shift: -12%; }
   .room.choosing .convo { max-height: clamp(98px, 14dvh, 160px); }
   .room .stage-pic picture { height: 114%; }
   .room .stage::after { background: linear-gradient(180deg, rgba(42, 23, 8, 0.28), rgba(42, 23, 8, 0) 16%, rgba(42, 23, 8, 0) 55%, rgba(42, 23, 8, 0.4) 82%, rgba(42, 23, 8, 0.78)); }
@@ -441,8 +442,8 @@ input { font: inherit; color: inherit; }
 @keyframes unroll-wide { from { clip-path: inset(-40px 48%); } to { clip-path: inset(-40px -20px); } }
 /* A phone on its side: the scroll hangs on the right, the Acharya stands to the left of it. */
 @media (orientation: landscape) and (max-height: 559px) {
-  .room, .room.choosing, .room.offering { --shift: -4%; }
-  .room .stage-pic { translate: -18% 0; width: 118%; }
+  .room, .room.choosing, .room.offering { --near: 1.12; --there: 14s; --shift: -4%; }
+  .room .stage-pic { translate: -20% 0; width: 118%; -webkit-mask: linear-gradient(90deg, #000 76%, transparent 99%); mask: linear-gradient(90deg, #000 76%, transparent 99%); }
   .talk { width: min(50%, 480px); margin: 0 14px 0 auto; padding-bottom: 26px; }
   .dock { width: min(50%, 480px); margin: 0 14px 0 auto; }
   .convo { max-height: 38dvh; }

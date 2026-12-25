@@ -13,7 +13,7 @@ import { AGENT, SUBJECT_TEXT, num } from './i18n'
 import { recall, remember, toComeBack, type TalkRecord } from './record'
 import { ACHARYA, teacherOf, type AcharyaId } from '../content/acharyas'
 import { WONDERS } from '../content/wonders'
-import { emptyProfile, fullProfile, saidOf, understandLocal, type Field, type Profile, type Understood } from './about'
+import { SCHOOL, emptyProfile, fullProfile, saidOf, understandLocal, type Field, type Profile, type Understood } from './about'
 import { friendFor, placeFacts, placeWords, type PlaceAnswer } from './places'
 
 /**
@@ -182,13 +182,25 @@ export interface RunnerOptions {
 }
 
 /** The opening, in order. Each step is done once; a pause, an error or a reload goes on with the step it was at. */
-const OPENING = ['story', 'name', 'age', 'place', 'friend', 'siblings', 'home', 'mother', 'father', 'likes', 'summary'] as const
-type OpeningStep = (typeof OPENING)[number]
+const OPENING = ['story', 'name', 'age', 'place', 'friend', 'school', 'siblings', 'home', 'mother', 'father', 'likes', 'dream', 'summary'] as const
+/** The same for a child who comes back (Mahacharya Ji, 25 Dec 2026: not straight to the class): welcomed by name, a new story, a few new questions. */
+const AGAIN = ['welcome', 'story', 'asks'] as const
+type OpeningStep = (typeof OPENING)[number] | (typeof AGAIN)[number]
+/** Drafts kept before 25 Dec 2026 have the step's number in this list. */
+const OLD_STEPS: OpeningStep[] = ['story', 'name', 'age', 'place', 'friend', 'siblings', 'home', 'mother', 'father', 'likes', 'summary']
+/** New questions for a child who comes back, each visit (and their school's name, if it isn't known). */
+const ASKS = 3
 
 /** How far the opening got: the next step, the next sentence of the story, and what the child has said so far. */
 export interface OpeningDraft {
-  step: number
+  step: OpeningStep | number
   storyAt: number
+  /** Which story (AGENT.stories). */
+  story?: number
+  /** The opening of a child who has been here before. */
+  again?: boolean
+  /** What is still to be asked in it. */
+  asks?: string[] | null
   /** The child's town in this talk's language, once it is known to be real. */
   town: string | null
   /** The question about the classmate from there, so it stays the same child after a pause. */
@@ -229,6 +241,11 @@ export interface AboutOptions {
   save: (p: Profile) => void
   /** An opening this child began and left (the X, a reload): it goes on from there. */
   draft?: OpeningDraft | null
+  /** The story for this visit (lib/visits.ts), and what to do once it is told. */
+  story?: number
+  heard?: (story: number) => void
+  /** They were here a moment ago: a welcome only, no second story and no more questions. */
+  same?: boolean
   /** The place in what the child said, once it is known to be real (lib/places.ts findPlace). */
   place: (said: string, lang: Lang) => Promise<PlaceAnswer>
   /** Words to expect when the child says where they live (place names). */
@@ -296,9 +313,13 @@ export class ExamRunner {
   private briefed = false
   /** The subject's Acharya has said hello and asked their warm-up question (only the question is repeated after a pause). */
   private met = false
-  /** Where the opening is: the next step, the story's next sentence, the child's town. */
+  /** Where the opening is: the next step, which story and its next sentence, the child's town. */
   private openAt = 0
+  private story = 0
   private storyAt = 0
+  /** A child who has been here before, and the questions still to ask them this time. */
+  private again = false
+  private asks: string[] | null = null
   private town: string | null = null
   private friend: string | null = null
   /** The story is being told: an interruption notes how far it got. */
@@ -344,18 +365,37 @@ export class ExamRunner {
     // "Tell me more" or "Another subject": the child has already been greeted.
     this.greeted = o.grade !== undefined
     this.opened = o.grade !== undefined || !o.about
+    this.again = !!o.about?.known?.name
+    this.story = o.about?.story ?? 0
     const d = o.about?.draft
-    if (d && !this.opened) {
-      this.openAt = d.step
-      this.storyAt = d.storyAt
-      this.town = d.town
-      this.friend = d.friend ?? null
+    // A first opening left after its details were saved is done: `known` has them now.
+    if (d && !this.opened && !!d.again === this.again) {
+      this.takeUp(d)
       this.profile = fullProfile(d.profile)
     }
     if (o.from) this.restore(o.from)
     this.listener = o.listener ?? new Listener()
     this.unsubSpeaker = o.speaker.onSpeaking((v) => (this.speaking = v))
     o.speaker.onWord = () => (this.wordAt = performance.now())
+  }
+
+  /** Go on with an opening from where it was left. */
+  private takeUp(d: OpeningDraft) {
+    // One kept before the second kind existed: only a child without a profile had steps to go on with.
+    this.again = d.again ?? (!!this.o.about?.known?.name && !d.step)
+    const step = typeof d.step === 'number' ? OLD_STEPS[d.step] : d.step
+    this.openAt = Math.max(0, this.steps.indexOf(step))
+    this.story = d.story ?? 0
+    this.storyAt = d.storyAt
+    this.asks = d.asks ?? null
+    this.town = d.town
+    this.friend = d.friend ?? null
+    this.profile ??= d.profile ? fullProfile(d.profile) : null
+  }
+
+  /** The steps of this child's opening. */
+  private get steps(): readonly OpeningStep[] {
+    return this.again ? AGAIN : OPENING
   }
 
   /** The language of this talk. */
@@ -525,7 +565,9 @@ export class ExamRunner {
       },
       onClock: c?.since != null || !!this.gone?.onClock,
       questions: this.questions, greeted: this.greeted, opened: this.opened, briefed: this.briefed, met: this.met,
-      opening: this.opened ? null : { step: this.openAt, storyAt: this.telling ? this.storyNow() : this.storyAt, town: this.town, friend: this.friend, profile: this.profile ?? emptyProfile(this.o.lang) },
+      opening: this.opened
+        ? null
+        : { step: this.steps[Math.min(this.openAt, this.steps.length - 1)], storyAt: this.telling ? this.storyNow() : this.storyAt, story: this.story, again: this.again, asks: this.asks, town: this.town, friend: this.friend, profile: this.profile ?? fullProfile(this.o.about?.known ?? emptyProfile(this.o.lang)) },
       profile: this.profile, notes: this.notes, warmWords: this.warmWords, modelSaid: [...this.modelSaid], lifeAsked: [...this.lifeAsked],
       clockFor: this.clockFor, stats: this.getStats(),
     }
@@ -540,12 +582,7 @@ export class ExamRunner {
     this.briefed = f.briefed
     this.met = f.met
     this.profile = f.profile && fullProfile(f.profile)
-    if (f.opening) {
-      this.openAt = f.opening.step
-      this.storyAt = f.opening.storyAt
-      this.town = f.opening.town
-      this.friend = f.opening.friend ?? null
-    }
+    if (f.opening) this.takeUp(f.opening)
     this.notes = f.notes
     this.warmWords = f.warmWords
     this.modelSaid = new Set(f.modelSaid)
@@ -740,7 +777,7 @@ export class ExamRunner {
         await this.say((this.o.test ? AGENT.testHello : AGENT.hello)[lang], gen)
         this.greeted = true
         // An opening begun and left: on from there, not from the story again.
-        if (!this.opened && (this.openAt || this.storyAt) && !this.o.about?.known?.name) {
+        if (!this.opened && (this.openAt || this.storyAt)) {
           await this.say(this.carryLine(), gen)
         }
       } else if (this.carry) {
@@ -839,31 +876,22 @@ export class ExamRunner {
   /**
    * The opening (Mahacharya Ji, 20 Dec 2026: before the class or subject, "start the game":
    * a story, then the child's name, age, home, brothers and sisters and who lives with
-   * them, and a summary of what was noted). Once per login: a child he has met before is
-   * welcomed by name. One of our own places gets one or two facts, any other real one is only
-   * said back (lib/places.ts). Then a made-up child "from your town" (for now) and "Do you know
-   * them?". Silence never stops it: a question goes unanswered and the next one comes.
+   * them, and a summary of what was noted). One of our own places gets one or two facts, any
+   * other real one is only said back (lib/places.ts). Then a made-up child "from your town" (for
+   * now) and "Do you know them?". Silence never stops it: a question goes unanswered and the next
+   * one comes. The details are asked once per login; a child he has met before is welcomed by
+   * name, hears a new story and is asked a few new things (his call of 25 Dec 2026: "which
+   * class?" came too soon), unless they were here a moment ago.
    */
   private async opening(gen: number) {
     const a = this.o.about
     if (!a) return
-    const { lang } = this.o
-    if (a.known?.name) {
-      const known = fullProfile(a.known)
-      this.profile = known
-      this.set({ phase: 'intro' })
-      // "Last time you told me…": one or two things they said, chosen at random.
-      const facts = this.remembered(known)
-      const line = AGENT.welcomeKnown(lang, known.name!, facts)
-      this.ownLines(line)
-      await this.say(line, gen)
-      return
-    }
     this.set({ phase: 'intro', step: 'about', question: null })
     // Filled in as the child answers; `keepable` needs the name as soon as it is said back.
-    const p = (this.profile ??= emptyProfile(lang))
-    while (this.openAt < OPENING.length) {
-      await this.openingStep(OPENING[this.openAt], p, gen)
+    const p = (this.profile ??= this.again ? fullProfile(a.known!) : emptyProfile(this.o.lang))
+    const steps = this.steps
+    while (this.openAt < steps.length) {
+      await this.openingStep(steps[this.openAt], p, gen)
       this.openAt++
     }
     this.set({ phase: 'intro', step: null })
@@ -871,7 +899,8 @@ export class ExamRunner {
 
   /** The story from here on, in the pieces the voice says (so nothing is bought again after a pause). */
   private storyLeft(): string[] {
-    return splitSentences(AGENT.story[this.o.lang]).slice(this.storyAt)
+    const all = AGENT.stories[this.o.lang]
+    return splitSentences(all[this.story % all.length]).slice(this.storyAt)
   }
 
   /** The piece of the story being said right now: where it goes on after an interruption (the next one once this is nearly over). */
@@ -901,14 +930,37 @@ export class ExamRunner {
     const a = this.o.about!
     const { lang } = this.o
     switch (step) {
-      case 'story': {
-        const text = this.storyLeft().join(' ')
-        if (!text) return
-        this.telling = true
-        await this.say(text, gen)
-        this.telling = false
+      case 'welcome': {
+        // "Last time you told me…": one or two things they said, chosen at random.
+        const line = AGENT.welcomeKnown(lang, p.name!, this.remembered(p))
+        this.ownLines(line)
+        await this.say(line, gen)
+        if (a.same) this.openAt = this.steps.length
         return
       }
+      case 'story': {
+        for (;;) {
+          const text = this.storyLeft().join(' ')
+          if (!text) break
+          // "Speaking", so the skip and "say it again" buttons work on it too.
+          this.set({ phase: 'speaking' })
+          this.telling = true
+          await this.say(text, gen)
+          this.telling = false
+          const cmd = this.queued?.kind === 'cmd' ? this.queued.cmd : null
+          this.queued = null
+          if (cmd !== 'repeat') break
+          this.storyAt = 0
+        }
+        a.heard?.(this.story)
+        return
+      }
+      case 'asks':
+        return this.askMore(p, gen)
+      case 'school':
+        return this.askSchool(p, gen)
+      case 'dream':
+        return this.askVisit('dream', p, gen)
       case 'name': {
         Object.assign(p, await this.askDetail('name', this.way('askName'), p, gen))
         this.ack = p.name ? AGENT.nameOk(lang, p.name) : AGENT.metYou[lang]
@@ -940,7 +992,10 @@ export class ExamRunner {
         return
       }
       case 'siblings': {
-        Object.assign(p, await this.askDetail('siblings', this.led(this.way('askSiblings')), p, gen))
+        const said = await this.askDetail('siblings', this.led(this.way('askSiblings')), p, gen)
+        Object.assign(p, said)
+        const n = p.siblings ?? (p.brothers ?? 0) + (p.sisters ?? 0)
+        if (said) this.ack = (n ? AGENT.siblingsOk : AGENT.siblingsNone)[lang]
         return
       }
       case 'home':
@@ -948,8 +1003,12 @@ export class ExamRunner {
       case 'father':
       case 'likes': {
         const key = ({ home: 'askHome', mother: 'askMother', father: 'askFather', likes: 'askLikes' } as const)[step]
-        Object.assign(p, await this.askDetail(step, this.way(key), p, gen))
+        const said = await this.askDetail(step, this.led(this.way(key)), p, gen)
+        Object.assign(p, said)
+        // A word for the answer, in front of the next question (the parents together, after the father).
         if (step === 'likes' && p.likes) this.ack = AGENT.likesOk[lang]
+        else if (step === 'home' && said) this.ack = AGENT.homeOk[lang]
+        else if (step === 'father' && (p.mother || p.father)) this.ack = AGENT.parentsOk[lang]
         return
       }
       case 'summary': {
@@ -995,8 +1054,57 @@ export class ExamRunner {
     }
   }
 
+  /** The name of their school; a child who doesn't go to one isn't asked again. */
+  private async askSchool(p: Profile, gen: number) {
+    const { lang } = this.o
+    const said = await this.askDetail('school', this.led(this.way('askSchool')), p, gen)
+    if (said?.school === undefined) return
+    p.school = said.school
+    if (!p.school) return void (this.ack = AGENT.schoolNone[lang])
+    this.ack = AGENT.schoolOk(lang, p.school)
+    this.ownLines(this.ack)
+  }
+
+  /** One of the things Mahacharya Ji asks about a child's life (AGENT.visit), and his word for the answer. */
+  private async askVisit(k: string, p: Profile, gen: number) {
+    const { lang } = this.o
+    const q = AGENT.visit.find((x) => x.k === k)
+    if (!q) return
+    const heard = await this.askAbout(this.led(q[lang]), gen)
+    const cmd = heard && detectCommand(heard)
+    const said = cmd === 'dontknow' || cmd === 'skip' ? null : saidOf(heard, 120)
+    if (said) p.more = [...p.more.filter((m) => m.k !== k), { k, said }]
+    this.ack = said ? q.ok[lang] : heard ? AGENT.visitPass[lang] : ''
+  }
+
+  /** A child who is back: their school, if he doesn't know it, and a few things they haven't told him yet (then the ones told longest ago). */
+  private async askMore(p: Profile, gen: number) {
+    // Without a microphone each one would have to be typed: not before they can start.
+    if (this.state.tapMode) return
+    const { lang } = this.o
+    if (!this.asks) {
+      const told = p.more.map((m) => m.k)
+      const all = AGENT.visit.map((q) => q.k)
+      const fresh = all.filter((k) => !told.includes(k))
+      const rng = this.o.rng ?? Math.random
+      const picked: string[] = []
+      while (picked.length < ASKS && fresh.length) picked.push(fresh.splice(Math.floor(rng() * fresh.length) % fresh.length, 1)[0])
+      for (const k of told) if (picked.length < ASKS && all.includes(k)) picked.push(k)
+      this.asks = [...(p.school === null ? [SCHOOL] : []), ...picked]
+      this.ack = AGENT.visitLead[lang]
+    }
+    while (this.asks.length) {
+      if (this.asks[0] === SCHOOL) await this.askSchool(p, gen)
+      else await this.askVisit(this.asks[0], p, gen)
+      this.asks = this.asks.slice(1)
+      this.o.about!.save({ ...p })
+    }
+    this.set({ phase: 'intro', step: null })
+    await this.say(this.led(AGENT.visitDone[lang]), gen)
+  }
+
   /** One of the ways to ask an opening question (`AGENT[key]` and `AGENT[key + 'Ways']`), at random. */
-  private way(key: 'askName' | 'askAge' | 'askPlace' | 'askSiblings' | 'askHome' | 'askMother' | 'askFather' | 'askLikes'): string {
+  private way(key: 'askName' | 'askAge' | 'askPlace' | 'askSchool' | 'askSiblings' | 'askHome' | 'askMother' | 'askFather' | 'askLikes'): string {
     const { lang } = this.o
     const all = [AGENT[key][lang], ...AGENT[`${key}Ways`][lang]]
     return all[Math.min(all.length - 1, Math.floor((this.o.rng ?? Math.random)() * all.length))]
@@ -1009,6 +1117,7 @@ export class ExamRunner {
     if (p.place && p.placeId) can.push({ place: p.place })
     if (p.brothers !== null && p.sisters !== null) can.push({ brothers: p.brothers, sisters: p.sisters })
     else if (p.siblings !== null) can.push({ siblings: p.siblings })
+    if (p.school) can.push({ school: p.school })
     if (p.likes) can.push({ likes: p.likes })
     if (p.age !== null) can.push({ age: p.age })
     const rng = this.o.rng ?? Math.random
@@ -1028,7 +1137,7 @@ export class ExamRunner {
   private async askDetail(field: Field, question: string, p: Profile, gen: number, hints: string[] = []): Promise<Partial<Profile> | null> {
     const { lang } = this.o
     const bare = {
-      name: AGENT.askName, age: AGENT.askAge, place: AGENT.askPlace, siblings: AGENT.askSiblings,
+      name: AGENT.askName, age: AGENT.askAge, place: AGENT.askPlace, school: AGENT.askSchool, siblings: AGENT.askSiblings,
       home: AGENT.askHome, mother: AGENT.askMother, father: AGENT.askFather, likes: AGENT.askLikes,
     }[field][lang]
     let q = question
@@ -1069,7 +1178,8 @@ export class ExamRunner {
   private async understand(field: Field, asked: string, said: string, p: Profile, gen: number): Promise<Understood> {
     const local = understandLocal(field, said, p)
     const a = this.o.about
-    if (!a?.understand) return local
+    // "I don't go to school" is an answer: never "I didn't catch that".
+    if (!a?.understand || local.answer?.school === '') return local
     this.set({ phase: 'thinking' })
     const remote = await this.await(a.understand({ lang: this.o.lang, field, asked, said, known: p }).catch(() => null), gen)
     if (!remote) return local

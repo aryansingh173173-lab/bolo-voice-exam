@@ -315,7 +315,7 @@ function rig(heard: string[], o: { about?: Partial<AboutOptions>; opts?: Partial
 
 describe('a city that does not exist', () => {
   it('is asked about once more, then left: no facts, no classmate "from" there, not in the summary', async () => {
-    const { runner, lines, saved } = rig(['riya', 'nine', 'I live in Blimpur', 'Blimpur', 'none', 'mummy', 'Sunita', 'Rajesh', 'drawing'])
+    const { runner, lines, saved } = rig(['riya', 'nine', 'I live in Blimpur', 'Blimpur', 'DAV School', 'none', 'mummy', 'Sunita', 'Rajesh', 'drawing', 'a pilot'])
     runner.start()
     await until(() => saved.length > 0 && lines.includes(AGENT.askGrade.en))
     expect(lines).toContain(AGENT.placeNotFound('en', 'Blimpur'))
@@ -325,7 +325,7 @@ describe('a city that does not exist', () => {
     runner.exit()
   })
   it('a second, real answer is taken', async () => {
-    const { runner, lines, saved } = rig(['riya', 'nine', 'Blimpur', 'it is near Patna', 'no', 'none', 'mummy', 'Sunita', 'Rajesh', 'drawing'])
+    const { runner, lines, saved } = rig(['riya', 'nine', 'Blimpur', 'it is near Patna', 'no', 'DAV School', 'none', 'mummy', 'Sunita', 'Rajesh', 'drawing', 'a pilot'])
     runner.start()
     await until(() => saved.length > 0)
     expect(lines.some((x) => /also talks with us from Patna/.test(x))).toBe(true)
@@ -361,24 +361,24 @@ describe('looking away and coming back', () => {
     t.runner.back()
     await t.listening()
     expect(t.lines.slice(n)).toEqual([AGENT.carryOn('en'), AGENT.askPlace.en])
-    expect(times(t.lines, AGENT.story.en)).toBe(1)
+    expect(times(t.lines, AGENT.stories.en[0])).toBe(1)
     expect(times(t.lines, AGENT.askName.en)).toBe(1)
     t.runner.exit()
   })
   it('a story cut half-way goes on from the same sentence', async () => {
     const t = rig([])
-    t.hold.on = (x) => x === AGENT.story.en
+    t.hold.on = (x) => x === AGENT.stories.en[0]
     t.hold.progress = 0.5
     t.runner.start()
-    await until(() => t.lines.includes(AGENT.story.en))
+    await until(() => t.lines.includes(AGENT.stories.en[0]))
     t.runner.away()
     t.hold.on = null
     t.runner.back()
     await t.listening()
     const rest = t.lines[t.lines.indexOf(AGENT.carryOn('en')) + 1]
-    expect(AGENT.story.en.endsWith(rest)).toBe(true)
-    expect(rest.length).toBeLessThan(AGENT.story.en.length)
-    expect(splitSentences(AGENT.story.en)).toEqual(expect.arrayContaining(splitSentences(rest))) // the same pieces, so nothing is bought again
+    expect(AGENT.stories.en[0].endsWith(rest)).toBe(true)
+    expect(rest.length).toBeLessThan(AGENT.stories.en[0].length)
+    expect(splitSentences(AGENT.stories.en[0])).toEqual(expect.arrayContaining(splitSentences(rest))) // the same pieces, so nothing is bought again
     t.runner.exit()
   })
   it('the tap that brings the child back does not cut the question short; without a focus event the big button goes on', async () => {
@@ -401,7 +401,7 @@ describe('looking away and coming back', () => {
     t.runner.start()
     await t.listening()
     const left = t.runner.snapshot()!
-    expect(left.opening).toMatchObject({ step: 3, profile: { name: 'Riya', age: 9 } })
+    expect(left.opening).toMatchObject({ step: 'place', profile: { name: 'Riya', age: 9 } })
     t.runner.exit()
     const n = t.lines.length
     const again = t.make({}, { draft: JSON.parse(JSON.stringify(left.opening)) })
@@ -409,6 +409,52 @@ describe('looking away and coming back', () => {
     await t.listening(again)
     expect(t.lines.slice(n)).toEqual([AGENT.hello.en, AGENT.carryOn('en', 'Riya'), AGENT.askPlace.en])
     again.exit()
+  })
+  it("a returning child's questions go on after a pause and after the X, not from the story", async () => {
+    const known = { ...emptyProfile('en'), name: 'Riya', school: 'DAV School' }
+    const t = rig(['a pilot'], { about: { known, story: 2 } })
+    t.runner.start()
+    await t.listening()
+    const asked = AGENT.visit[1].en
+    expect(t.lines.at(-1)).toBe(AGENT.visit[0].ok.en + ' ' + asked)
+    let n = t.lines.length
+    t.runner.away()
+    t.runner.back()
+    await t.listening()
+    expect(t.lines.slice(n)).toEqual([AGENT.carryOn('en'), asked])
+    const left = JSON.parse(JSON.stringify(t.runner.snapshot()!.opening))
+    expect(left).toMatchObject({ step: 'asks', again: true, story: 2, asks: ['friends', 'class'] })
+    t.runner.exit()
+    n = t.lines.length
+    const again = t.make({}, { draft: left })
+    again.start()
+    await t.listening(again)
+    expect(t.lines.slice(n)).toEqual([AGENT.hello.en, AGENT.carryOn('en', 'Riya'), asked])
+    again.exit()
+  })
+  it('an opening left before this version (its step kept as a number) goes on from the same question', async () => {
+    const t = rig([])
+    const old = { step: 5, storyAt: 0, town: 'Patna', friend: null, profile: { ...emptyProfile('en'), name: 'Riya', age: 9 } }
+    const again = t.make({}, { draft: old })
+    again.start()
+    await t.listening(again)
+    expect(t.lines).toEqual([AGENT.hello.en, AGENT.carryOn('en', 'Riya'), AGENT.askSiblings.en])
+    again.exit()
+  })
+  it('the skip button ends the story; "say it again" tells it again', async () => {
+    const t = rig([])
+    const story = AGENT.stories.en[0]
+    t.hold.on = (x) => x === story
+    t.runner.start()
+    await until(() => t.lines.includes(story))
+    t.runner.repeat()
+    await until(() => times(t.lines, story) === 2)
+    t.hold.on = null
+    t.runner.skip()
+    await t.listening()
+    expect(t.lines.at(-1)).toBe(AGENT.askName.en)
+    expect(times(t.lines, story)).toBe(2)
+    t.runner.exit()
   })
   it('the classmate from the same town is the same child after a pause and after a reload', async () => {
     const t = rig(['riya', 'nine', 'Patna'])
@@ -429,7 +475,7 @@ describe('looking away and coming back', () => {
     again.exit()
   })
   it('a reload in the middle of the questions opens paused at the same one, with the answers so far', async () => {
-    const t = rig(['class four', 'gk', 'fine', 'sun', 'nice'], { about: { known: { ...emptyProfile('en'), name: 'Riya' } } })
+    const t = rig(['class four', 'gk', 'fine', 'sun', 'nice'], { about: { known: { ...emptyProfile('en'), name: 'Riya' }, same: true } })
     t.runner.start()
     await until(() => t.runner.getState().index === 1 && t.runner.getState().phase === 'listening', 15000)
     const kept = JSON.parse(JSON.stringify(t.runner.snapshot())) as SavedTalk
@@ -446,7 +492,7 @@ describe('looking away and coming back', () => {
     again.exit()
   }, 20000)
   it("in a test, time away on the child's own turn still counts, up to that question's time", async () => {
-    const t = rig(['class four'], { about: { known: { ...emptyProfile('en'), name: 'Riya' } }, opts: { mode: 'test', test: { paper: (g) => ({ grade: g, no: 1, questions: [{ ...Q('one'), subject: 'gk' }, { ...Q('two'), subject: 'gk' }] }), questionMs: 40_000, totalMs: 360_000 } } })
+    const t = rig(['class four'], { about: { known: { ...emptyProfile('en'), name: 'Riya' }, same: true }, opts: { mode: 'test', test: { paper: (g) => ({ grade: g, no: 1, questions: [{ ...Q('one'), subject: 'gk' }, { ...Q('two'), subject: 'gk' }] }), questionMs: 40_000, totalMs: 360_000 } } })
     t.runner.start()
     await until(() => t.runner.getState().clock?.since != null, 15000)
     const now = performance.now()

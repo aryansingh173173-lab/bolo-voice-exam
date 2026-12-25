@@ -1,3 +1,4 @@
+import { SCHOOL } from '../lib/about'
 import { rest } from '../lib/auth'
 import type { Place } from '../content/places'
 import { STAGES, type AcharyaShare, type AnswerRow } from '../lib/telemetry'
@@ -190,13 +191,21 @@ export interface ChildInfo {
   mother?: string | null
   father?: string | null
   likes?: string | null
+  /** Kept among `more` in the table (lib/about.ts `SCHOOL`). */
+  school?: string | null
   more?: { k: string; said: string }[]
   updated_at: string
 }
 
 export async function loadProfiles(): Promise<ChildInfo[]> {
   const r = await rest('profiles?select=*&order=updated_at.desc')
-  return r.ok ? ((await r.json()) as ChildInfo[]) : []
+  return r.ok ? ((await r.json()) as ChildInfo[]).map(withSchool) : []
+}
+
+/** The school's name out of the notes, into its own column; '' (doesn't go to one) stays. */
+export function withSchool(c: ChildInfo): ChildInfo {
+  const more = Array.isArray(c.more) ? c.more : []
+  return { ...c, school: more.find((m) => m.k === SCHOOL)?.said ?? null, more: more.filter((m) => m.k !== SCHOOL) }
 }
 
 /** Places learned since content/places.ts (public.places), newest first. */
@@ -223,7 +232,7 @@ export async function removePlace(id: string): Promise<boolean> {
 export function sampleProfiles(): ChildInfo[] {
   const at = new Date().toISOString()
   return [
-    { username: 'user01', name: 'Riya', age: 9, place: 'Patna', brothers: 1, sisters: 1, siblings: 2, home: 'mummy, papa and dadi', mother: 'Sunita', father: 'Rajesh', likes: 'drawing and cricket', more: [{ k: 'animals', said: 'a cow and a mango tree' }, { k: 'food', said: 'khichdi' }], updated_at: at },
+    { username: 'user01', name: 'Riya', age: 9, place: 'Patna', brothers: 1, sisters: 1, siblings: 2, home: 'mummy, papa and dadi', mother: 'Sunita', father: 'Rajesh', likes: 'drawing and cricket', school: 'Sunrise Public School', more: [{ k: 'animals', said: 'a cow and a mango tree' }, { k: 'food', said: 'khichdi' }], updated_at: at },
     { username: 'user02', name: 'Aman', age: 10, place: 'Nawada', brothers: 0, sisters: 2, siblings: 2, home: 'my parents and my uncle', updated_at: at },
     { username: 'user04', name: 'Sourav', age: 8, place: 'Howrah', brothers: 0, sisters: 0, siblings: 0, home: 'baba, ma and thakuma', updated_at: at },
   ]

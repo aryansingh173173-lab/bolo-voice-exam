@@ -28,6 +28,8 @@ export interface Profile {
   father: string | null
   /** What the child likes doing, in their words ("आपको क्या अच्छा लगता है?"). */
   likes: string | null
+  /** Their school's name (Aryan, 25 Dec 2026); '' when they said they don't go to one; null: not asked yet. Kept among `more` in Supabase (`SCHOOL`), so it needs no new column. */
+  school: string | null
   /** What the child said to the Acharyas' life questions later on, during a talk or a test ("we will keep gathering more information"). */
   more: LifeNote[]
   lang: Lang
@@ -39,10 +41,19 @@ export interface LifeNote {
   said: string
 }
 
-export const emptyProfile = (lang: Lang): Profile => ({ name: null, age: null, place: null, placeId: null, brothers: null, sisters: null, siblings: null, home: null, mother: null, father: null, likes: null, more: [], lang })
+export const emptyProfile = (lang: Lang): Profile => ({ name: null, age: null, place: null, placeId: null, brothers: null, sisters: null, siblings: null, home: null, mother: null, father: null, likes: null, school: null, more: [], lang })
 
-/** A profile saved before a field existed gets it empty. */
-export const fullProfile = (p: Profile): Profile => ({ ...emptyProfile(p.lang ?? 'en'), ...p, more: Array.isArray(p.more) ? p.more : [] })
+/** The school's name as a note among `more`, the way Supabase keeps it. */
+export const SCHOOL = 'schoolName'
+
+/** A profile saved before a field existed gets it empty; the school comes out of `more`. */
+export const fullProfile = (p: Profile): Profile => {
+  const more = Array.isArray(p.more) ? p.more : []
+  return { ...emptyProfile(p.lang ?? 'en'), ...p, school: p.school ?? more.find((m) => m.k === SCHOOL)?.said ?? null, more: more.filter((m) => m.k !== SCHOOL) }
+}
+
+/** `more` as Supabase keeps it: the notes, and the school's name among them. */
+export const notesOf = (p: Profile): LifeNote[] => (p.school === null ? p.more : [...p.more.filter((m) => m.k !== SCHOOL), { k: SCHOOL, said: p.school }])
 
 const PUNCT = /[.,!?;:"“”'’()\u0964\u0965]/g
 // "I'm" stays one word ("Im"), so the lead-in is still recognised.
@@ -135,6 +146,30 @@ export function parentNameOf(said: string): string | null {
   return s ? nameOf(s) : null
 }
 
+/** Lead-ins and endings around a school's name ("I go to", "मेरे स्कूल का नाम … है", "আমি … স্কুলে পড়ি"). */
+const SCHOOL_LEADS = [
+  /^(?:my\s+school(?:\s*'?s)?(?:\s+name)?\s+is|(?:the\s+)?name\s+of\s+my\s+school\s+is|i\s+(?:go\s+to|study\s+(?:in|at)|read\s+in|am\s+(?:in|at))|it\s+is|it's|mere\s+school\s+ka\s+naam|main)\s+(?:the\s+)?/i,
+  /^(?:मेरे\s+)?(?:स्कूल|विद्यालय)\s+का\s+नाम\s+/,
+  /^(?:मैं|मै|हम)\s+/,
+  /^(?:আমার\s+)?(?:স্কুলের|বিদ্যালয়ের)\s+নাম\s+(?:হলো\s+|হল\s+)?/,
+  /^(?:আমি|আমরা)\s+/,
+]
+const SCHOOL_TAILS = [/\s+(?:hai|mein\s+padh?t[ai]\s+h(?:oon|un|u))$/i, /\s+(?:में\s+पढ़त[ाी]\s+(?:हूँ|हूं|हु)|में\s+जात[ाी]\s+(?:हूँ|हूं|हु)|है)$/, /(?:য়|\s+স্কুলে|এ|তে)?\s+(?:পড়ি|যাই)$/]
+const NO_SCHOOL = /\b(?:(?:do\s*n[o']?t|don't|never|not)\s+(?:go|study|been)|no\s+school|school\s+nah?in?)\b|स्कूल\s+(?:नहीं|नही)|नहीं\s+(?:जात|पढ़त)|স্কুলে\s+(?:যাই|পড়ি)\s*না|স্কুল\s+নেই/i
+
+/** The school in what the child said ("I go to Sunrise Public School" → "Sunrise Public School"); '' when they don't go to one. */
+export function schoolOf(said: string): string | null {
+  const t = said.replace(/[.!?\u0964]+$/g, '').trim()
+  if (!t) return null
+  if (NO_SCHOOL.test(t)) return ''
+  let s = t
+  for (const r of SCHOOL_LEADS) s = s.replace(r, '')
+  for (const r of SCHOOL_TAILS) s = s.replace(r, '')
+  s = s.trim()
+  // A long story isn't a name.
+  return s && s.split(/\s+/).length <= 9 ? cap(s).slice(0, 80) : null
+}
+
 /** Free words from the child, without the question echoed back, kept short. */
 export function saidOf(said: string, max = 100): string | null {
   const s = said
@@ -147,7 +182,7 @@ export function saidOf(said: string, max = 100): string | null {
 // ---- understanding an answer (Mahacharya Ji, 21 Dec 2026: "it runs on a fixed logic, it doesn't use the language's intelligence") ----
 
 /** The details asked in the opening, one question each. */
-export type Field = 'name' | 'age' | 'place' | 'siblings' | 'home' | 'mother' | 'father' | 'likes'
+export type Field = 'name' | 'age' | 'place' | 'school' | 'siblings' | 'home' | 'mother' | 'father' | 'likes'
 
 /** What one answer said: the asked detail (null: not answered), and earlier details the child corrected or added. */
 export interface Understood {
@@ -231,6 +266,10 @@ export function understandLocal(field: Field, said: string, known: Profile): Und
     }
     case 'place':
       return { answer: { place: text.slice(0, 60) }, fix }
+    case 'school': {
+      const school = schoolOf(text)
+      return { answer: school !== null ? { school } : null, fix }
+    }
     case 'home': {
       const home = homeOf(text)
       return { answer: home ? { home } : null, fix }
@@ -277,7 +316,7 @@ export function cleanUnderstood(raw: unknown, field: Field): Understood | null {
       const n = typeof v === 'number' ? v : Number(v)
       return Number.isInteger(n) && n >= 0 && n <= 15 ? { siblings: n } : null
     }
-    if (k === 'place' || k === 'home' || k === 'likes') {
+    if (k === 'place' || k === 'home' || k === 'likes' || k === 'school') {
       if (typeof v !== 'string') return null
       const t = v.replace(/[<>{}\[\]`*_#|\\]/g, '').replace(/https?:\S+/g, '').trim()
       return t && t.length <= 80 ? { [k]: t } : null
@@ -292,7 +331,7 @@ export function cleanUnderstood(raw: unknown, field: Field): Understood | null {
       if (k === 'brothers' || k === 'sisters') {
         const x = one(k, v)
         if (x) Object.assign(fix, x)
-      } else if (['name', 'age', 'place', 'siblings', 'home', 'mother', 'father', 'likes'].includes(k)) {
+      } else if (['name', 'age', 'place', 'school', 'siblings', 'home', 'mother', 'father', 'likes'].includes(k)) {
         const x = one(k, v)
         if (x) Object.assign(fix, x)
       }
@@ -329,7 +368,7 @@ export async function loadProfile(username: string): Promise<Profile | null> {
     if (!r.ok) return cached
     const [row] = (await r.json()) as Record<string, unknown>[]
     if (!row) return null
-    const p: Profile = {
+    const p: Profile = fullProfile({
       name: (row.name as string) ?? null,
       age: (row.age as number) ?? null,
       place: (row.place as string) ?? null,
@@ -341,9 +380,10 @@ export async function loadProfile(username: string): Promise<Profile | null> {
       mother: (row.mother as string) ?? null,
       father: (row.father as string) ?? null,
       likes: (row.likes as string) ?? null,
+      school: null,
       more: Array.isArray(row.more) ? (row.more as LifeNote[]) : [],
       lang: (row.lang as Lang) ?? 'en',
-    }
+    })
     writeCache(username, p)
     return p
   } catch {
@@ -368,7 +408,7 @@ export async function saveProfile(username: string, p: Profile): Promise<void> {
   if (!authReady()) return
   const row: Record<string, unknown> = {
     name: p.name, age: p.age, place: p.place, place_id: p.placeId, brothers: p.brothers, sisters: p.sisters, siblings: p.siblings, home: p.home, lang: p.lang,
-    mother: p.mother, father: p.father, likes: p.likes, more: p.more,
+    mother: p.mother, father: p.father, likes: p.likes, more: notesOf(p),
   }
   try {
     const send = () =>

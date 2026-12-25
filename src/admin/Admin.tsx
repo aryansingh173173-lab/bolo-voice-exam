@@ -585,8 +585,8 @@ function AcharyaBars({ rows }: { rows: Row[] }) {
   )
 }
 
-/** The life questions' keys (i18n `AGENT.life`), named for the table. */
-const LIFE_LABEL: Record<string, string> = { dream: 'Wants to be', friends: 'Best friend', shop: 'Shop', school: 'School', play: 'Plays', make: 'Made', food: 'Food', cook: 'Cooking', animals: 'Animals & plants', outside: 'On the way to school' }
+/** The life questions' keys (i18n `AGENT.life` and `AGENT.visit`), named for the table. */
+const LIFE_LABEL: Record<string, string> = { dream: 'Wants to be', friends: 'Best friend', shop: 'Shop', school: 'School', class: 'Favourite class', teacher: 'Favourite teacher', tale: 'Favourite story', festival: 'Festival', help: 'Helps with', proud: 'Proud of', learn: 'Wants to learn', travel: 'Would go to', song: 'Song', talkto: 'Talks most with', wonder: 'Wonders about', play: 'Plays', make: 'Made', food: 'Food', cook: 'Cooking', animals: 'Animals & plants', outside: 'On the way to school' }
 
 function ChildrenPage({ rows, accounts, profiles, now }: { rows: Row[]; accounts: string[]; profiles: ChildInfo[]; now: number }) {
   const list = children(rows, accounts, now)
@@ -607,9 +607,9 @@ function ChildrenPage({ rows, accounts, profiles, now }: { rows: Row[]; accounts
       </Panel>
       <Panel title="What children told Mahacharya Ji" note="the opening: their application, by voice">
         <Table
-          head={['Login', 'Name', 'Age', 'Lives in', 'Brothers · sisters', 'At home', 'Mother', 'Father', 'Likes', 'Told the Acharyas since', 'Told on']}
+          head={['Login', 'Name', 'Age', 'Lives in', 'School', 'Brothers · sisters', 'At home', 'Mother', 'Father', 'Likes', 'Told the Acharyas since', 'Told on']}
           rows={profiles.map((p) => [
-            p.username, p.name ?? '—', p.age ?? '—', p.place ?? '—', sibs(p),
+            p.username, p.name ?? '—', p.age ?? '—', p.place ?? '—', p.school === '' ? 'none' : (p.school ?? '—'), sibs(p),
             <span key="h" className="adm-q">{p.home ?? '—'}</span>,
             p.mother ?? '—', p.father ?? '—',
             <span key="l" className="adm-q">{p.likes ?? '—'}</span>,

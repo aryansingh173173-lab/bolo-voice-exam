@@ -19,8 +19,9 @@ import { Evaluation } from './screens/Evaluation'
 import { Login } from './screens/Login'
 import { authReady, isAdmin, restore, signOut, type Session } from './lib/auth'
 import { track, uuid } from './lib/telemetry'
-import { forgetProfile, loadProfile, saveProfile, type Profile } from './lib/about'
+import { cachedProfile, forgetProfile, loadProfile, saveProfile, type Profile } from './lib/about'
 import { findPlace, placeHints, prefetchPlaces } from './lib/places'
+import { forgetVisits, heardStory, stillHere, visitOf } from './lib/visits'
 
 type View = 'home' | 'talk' | 'results'
 /** The admin panel: its own chunk, so children's phones never download it. */
@@ -68,11 +69,15 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on)
   }, [])
   // What this child told Mahacharya Ji in the opening (lib/about.ts); null: not yet.
-  const [profile, setProfile] = useState<Profile | null>(null)
+  // In a ref, with the promise of its loading: a talk started in the first moments waits for it
+  // (a child who has been here before must not be met as a new one).
+  const profile = useRef<Profile | null>(null)
+  const profileLoading = useRef<Promise<unknown>>(Promise.resolve())
   const who = session?.username ?? 'guest'
   useEffect(() => {
     let live = true
-    if (session !== undefined) void loadProfile(who).then((p) => live && setProfile(p))
+    profile.current = null
+    if (session !== undefined) profileLoading.current = loadProfile(who).then((p) => void (live && (profile.current = p)))
     return () => {
       live = false
     }
@@ -203,6 +208,9 @@ export default function App() {
     const ears = sarvam && recording
     // An opening left half-way with the X goes on from there.
     const left = from ? null : keptTalk(who)?.talk
+    // Which story this visit, and whether they were here a moment ago (then: a welcome only).
+    const visit = visitOf(who, !!profile.current?.name)
+    if (visit.same) stillHere(who)
     const options: RunnerOptions = {
       lang: l,
       mode: test ? 'test' : 'practice',
@@ -211,12 +219,14 @@ export default function App() {
       // Once the child has switched to tapping (mic blocked), keep tapping for the next round.
       tapMode: !(support === 'ok' || ears) || (runner?.getState().tapMode ?? false),
       from,
-      // The opening: a story, then the child's name, age, home, brothers and sisters (once per login).
+      // The opening: a story, then the child's name, age, home, school, family (once per login); a child who is back: a new story and a few new questions.
       about: {
-        known: profile,
+        known: profile.current,
         draft: left?.lang === l ? left.opening : null,
+        ...visit,
+        heard: (story) => heardStory(who, story),
         save: (p) => {
-          setProfile(p)
+          profile.current = p
           void saveProfile(who, p)
         },
         place: (said, l) => findPlace(said, l),
@@ -274,7 +284,11 @@ export default function App() {
       unlockAudio()
       cloudVoice.unlock()
       setLang(l)
-      const v = await Promise.race([askVoice(), new Promise<Voice>((ok) => setTimeout(() => ok('sarvam'), 4000))])
+      const [v] = await Promise.all([
+        Promise.race([askVoice(), new Promise<Voice>((ok) => setTimeout(() => ok('sarvam'), 4000))]),
+        // Offline or slow: what this browser remembers of them.
+        Promise.race([profileLoading.current, new Promise((ok) => setTimeout(ok, 3000, 'late'))]).then((x) => x === 'late' && (profile.current ??= cachedProfile(who))),
+      ])
       const r = makeRunner(l, known, test, v)
       show(r, v, !!known.more)
       r.start()
@@ -296,7 +310,7 @@ export default function App() {
     show(makeRunner(talk.lang, talk.more ? { grade: talk.state.grade ?? undefined, subject: talk.state.subject ?? undefined, more: true } : {}, talk.test, voice, talk), voice, talk.more, { id: k.id, startedAt: k.startedAt })
   }, [session, voice, who]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const onDone = useCallback(() => setView('results'), [])
+  const onDone = useCallback(() => (stillHere(who), setView('results')), [who])
 
   // Said in words, where it can be read, instead of a small crossed-out speaker nobody understood.
   const mute = voice === 'browser' && !browserVoice.hasVoice(lang, 'mahacharya')
@@ -351,7 +365,7 @@ export default function App() {
   return (
     <AnimatePresence mode="wait">
       <motion.div key={view} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-        {view === 'home' && <Home lang={lang} onStart={(l) => void start(l)} onTest={(l) => void start(l, {}, true)} onLang={setLang} onForget={() => (setProfile(null), keepTalk(null), void forgetProfile(who))} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
+        {view === 'home' && <Home lang={lang} onStart={(l) => void start(l)} onTest={(l) => void start(l, {}, true)} onLang={setLang} onForget={() => ((profile.current = null), keepTalk(null), forgetVisits(who), void forgetProfile(who))} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
         {view === 'talk' && runner && <Exam runner={runner} lang={lang} onExit={goHome} onDone={onDone} />}
         {view === 'results' && runner?.testing && (
           <Evaluation runner={runner} lang={lang} onAgain={() => start(lang, { grade: runner.getState().grade ?? undefined }, true)} onHome={goHome} />

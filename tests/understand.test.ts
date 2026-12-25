@@ -106,10 +106,10 @@ function rig(heard: (string | null)[], about: Partial<AboutOptions> = {}, lang: 
 describe('the opening understands the child', () => {
   it("in Hindi: a correction about brothers and sisters is taken in and said back, then the question comes again", async () => {
     const { runner, said, saved, done } = rig([
-      'मेरा नाम रिया है', 'नौ', 'पटना', 'नहीं',
+      'मेरा नाम रिया है', 'नौ', 'पटना', 'नहीं', 'डीएवी स्कूल',
       'दो भाई',
       'नहीं, उसके पहले देखिए, मैं बोला था दो भाई है लेकिन मेरे एक बहन भी है',
-      'मम्मी पापा', 'सुनीता', 'राजेश', 'चित्र बनाना',
+      'मम्मी पापा', 'सुनीता', 'राजेश', 'चित्र बनाना', 'डॉक्टर',
       'कक्षा चार', 'भौतिकी', '', 'सूरज', '',
     ], {}, 'hi')
     runner.start()
@@ -125,7 +125,7 @@ describe('the opening understands the child', () => {
   it('an answer that is not a name is asked again, kindly, once', async () => {
     const { runner, said, saved, done } = rig([
       'I want to play cricket with my friends after school today because it is sunday', 'Aman',
-      'ten', 'Patna', 'no', 'none', 'my parents', 'Sunita', 'Rajesh', 'cricket',
+      'ten', 'Patna', 'no', 'DAV School', 'none', 'my parents', 'Sunita', 'Rajesh', 'cricket', 'a pilot',
       'class four', 'physics', '', 'sun', '',
     ])
     runner.start()
@@ -143,8 +143,8 @@ describe('the opening understands the child', () => {
       return null // the rules decide
     }
     const { runner, said, saved, done } = rig([
-      'riya', 'nine', 'we stay near the big river in Patna city', 'no', 'two brothers', 'mummy', 'Sunita', 'Rajesh',
-      'oh wait I forgot my little sister', 'dancing',
+      'riya', 'nine', 'we stay near the big river in Patna city', 'no', 'DAV School', 'two brothers', 'mummy', 'Sunita', 'Rajesh',
+      'oh wait I forgot my little sister', 'dancing', 'a pilot',
       'class four', 'physics', '', 'sun', '',
     ], { understand })
     runner.start()
@@ -156,7 +156,7 @@ describe('the opening understands the child', () => {
   }, 30000)
 
   it('other children hear the questions worded differently', async () => {
-    const { runner, said, done } = rig([null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 'class four', 'physics', '', 'sun', ''], {}, 'en', () => 0.99)
+    const { runner, said, done } = rig([...Array(20).fill(null), 'class four', 'physics', '', 'sun', ''], {}, 'en', () => 0.99)
     runner.start()
     await done()
     expect(said).toContain(AGENT.askNameWays.en.at(-1)!)
@@ -167,12 +167,13 @@ describe('the opening understands the child', () => {
 describe('the new lines', () => {
   it("never guess the child's gender, in any wording", () => {
     for (const lang of LANGS) {
-      for (const k of ['askNameWays', 'askAgeWays', 'askPlaceWays', 'askSiblingsWays', 'askHomeWays', 'askMotherWays', 'askFatherWays', 'askLikesWays'] as const) {
+      for (const k of ['askNameWays', 'askAgeWays', 'askPlaceWays', 'askSchoolWays', 'askSiblingsWays', 'askHomeWays', 'askMotherWays', 'askFatherWays', 'askLikesWays'] as const) {
         for (const l of AGENT[k][lang]) expect(guessesGender(l, lang), l).toBe(false)
       }
       for (const qs of Object.values(AGENT.life)) for (const q of qs) expect(guessesGender(q[lang], lang), q[lang]).toBe(false)
       expect(guessesGender(AGENT.noted(lang, { brothers: 2, sisters: 1 }), lang)).toBe(false)
       expect(guessesGender(AGENT.notCaught[lang], lang)).toBe(false)
+      for (const q of AGENT.visit) for (const l of [q[lang], q.ok[lang]]) expect(guessesGender(l, lang), l).toBe(false)
     }
   })
 })

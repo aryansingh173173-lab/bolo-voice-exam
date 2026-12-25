@@ -12,6 +12,7 @@ export interface Facts {
   mother?: string | null
   father?: string | null
   likes?: string | null
+  school?: string | null
 }
 
 export const LANG_NAMES: Record<Lang, { short: string; long: string }> = {
@@ -482,11 +483,35 @@ export const AGENT = {
   neutral: (lang: Lang, fem = false) => pick({ en: ['Got it.', 'Okay, thank you.', 'Noted.'], hi: ['ठीक है।', fem ? 'समझ गई।' : 'समझ गया।', 'धन्यवाद।'], bn: ['আচ্ছা।', 'বুঝেছি।', 'ধন্যবাদ।'] }[lang]),
 
   // ---- the opening (Mahacharya Ji, 20 Dec 2026): a story, then the child's details by voice, then a summary.
-  story: {
-    en: "Let me tell you a little story first. Long ago, under a big banyan tree, a child asked me: Acharya Ji, why is the sky blue? I said: let's find out together! Since that day, children come to talk with us, the Acharyas of the Karmayog Ashram. Many children like you begin this journey. First we talk, just like this. Then come more stages, like a festival, and children who go far can win a scholarship for their studies. Today, your journey begins!",
-    hi: 'पहले एक छोटी सी कहानी सुनो। बहुत पहले, एक बड़े बरगद के पेड़ के नीचे, एक बच्चे ने मुझसे पूछा: आचार्य जी, आसमान नीला क्यों है? मैंने कहा: चलो, साथ मिलकर पता लगाते हैं! उस दिन से बच्चे हमसे, कर्मयोग आश्रम के आचार्यों से, बात करने आते हैं। तुम्हारे जैसे बहुत से बच्चे यह सफ़र शुरू करते हैं। पहले हम ऐसे ही बातें करते हैं। फिर उत्सव जैसे और पड़ाव आते हैं, और जो बच्चे दूर तक पहुँचते हैं, उन्हें पढ़ाई के लिए छात्रवृत्ति मिल सकती है। आज तुम्हारा सफ़र शुरू होता है!',
-    bn: 'আগে একটা ছোট্ট গল্প শোনো। অনেক দিন আগে, এক বিশাল বটগাছের নিচে, একটি শিশু আমাকে জিজ্ঞেস করেছিল: আচার্যজি, আকাশ নীল কেন? আমি বললাম: চলো, একসঙ্গে খুঁজে বের করি! সেই দিন থেকে শিশুরা আমাদের সঙ্গে, কর্মযোগ আশ্রমের আচার্যদের সঙ্গে, কথা বলতে আসে। তোমার মতো অনেক শিশু এই যাত্রা শুরু করে। প্রথমে আমরা এভাবেই কথা বলি। তারপর আসে উৎসবের মতো আরও কয়েকটা ধাপ, আর যারা অনেক দূর যায়, তারা পড়াশোনার জন্য বৃত্তি পেতে পারে। আজ তোমার যাত্রা শুরু!',
-  } as Record<Lang, string>,
+  /**
+   * The stories he opens with, a different one each visit (App keeps count: lib/visits.ts). Each has a
+   * purpose (Mahacharya Ji's call and Aryan, 25 Dec 2026: "good education is very necessary; in most
+   * places there isn't good education; but you can get it through KarmYog, by signing up for the online
+   * test"). They are stories: "can win", never "will get", and no real child or result is claimed.
+   */
+  stories: {
+    en: [
+      "Let me tell you a little story first. Under a big banyan tree, a child once asked me: Acharya Ji, why is the sky blue? I said: let's find out together! Then the child asked something harder. There is no good school near my village. How will I learn? A good education is as necessary as food and water. But in most places, it is still hard to find. That is why we, the Acharyas of Karmyog, come to children ourselves. First we talk, just like this. Then you can sign up for our online test, and children who go far can win a scholarship for their studies. Today, your journey begins!",
+      "I have a new story for you today. In a small village, only one lamp was lit at night. Under that lamp, a child called Gudiya sat and read. A traveller asked: why do you read so much? Gudiya said: this lamp shows me the road, but a good education shows me the whole world! In most places, a good school is still far away, like a light on a distant hill. Karmyog wants to bring that light closer to every child. You can sign up for the online test from your own home. It can open the way to good learning. Keep your lamp burning!",
+      "Today, listen to the story of two seeds. Two seeds fell from the same mango tree. One fell on dry stone. The other fell on soft soil and got water every day. Both seeds were equally good, but only one could grow into a tree. Children are just like seeds. Every child is a good seed, and a good education is the soil and the water. In most places, children don't get that soil. So Karmyog goes looking for good seeds everywhere. The online test is the first drop of water. Sign up for it, give it with a calm mind, and see how tall you can grow!",
+      "Today's story is about a river. The good school was on the other side, and the boat had only ten seats. Every morning many children waited, and only a few could go. Then one child said: if there is no seat in the boat, let's build a bridge! Good schools are like that boat. The seats are few, and getting in is hard. Karmyog is building a bridge for children everywhere. The first step on that bridge is the online test. Children who do well in it can go further, and can win a scholarship too. Come, let's take that first step together!",
+      "Let me tell you about a king today. Once, a king lost his crown in a forest. Nobody there knew he was a king. But he mended their broken well, and read their letters to them, and everyone began to respect him. The king understood: a crown can be lost, but what you learn always stays with you. That is why a good education is so necessary. It makes us good people, and it brings respect. In most places it is hard to get, but with Karmyog you can begin today. Sign up for the online test, and show what you know. Nobody can ever take your learning away!",
+    ],
+    hi: [
+      'पहले एक छोटी सी कहानी सुनो। एक बड़े बरगद के पेड़ के नीचे, एक बच्चे ने मुझसे पूछा: आचार्य जी, आसमान नीला क्यों है? मैंने कहा: चलो, साथ मिलकर पता लगाते हैं! फिर उस बच्चे ने एक मुश्किल सवाल पूछा। मेरे गाँव के पास कोई अच्छा स्कूल नहीं है। मैं कैसे सीखूँ? अच्छी शिक्षा उतनी ही ज़रूरी है जितना खाना और पानी। पर ज़्यादातर जगहों पर वह आज भी आसानी से नहीं मिलती। इसीलिए हम, कर्मयोग के आचार्य, खुद बच्चों के पास आते हैं। पहले हम ऐसे ही बातें करते हैं। फिर हमारे ऑनलाइन टेस्ट के लिए नाम लिखवाया जा सकता है, और जो बच्चे दूर तक पहुँचते हैं, उन्हें पढ़ाई के लिए छात्रवृत्ति मिल सकती है। आज तुम्हारा सफ़र शुरू होता है!',
+      'आज तुम्हारे लिए एक नई कहानी है। एक छोटे से गाँव में रात को बस एक ही दीया जलता था। उस दीये के नीचे बैठकर गुड़िया रोज़ पढ़ती थी। एक मुसाफ़िर ने पूछा: इतना क्यों पढ़ना? गुड़िया ने कहा: यह दीया मुझे रास्ता दिखाता है, पर अच्छी शिक्षा मुझे पूरी दुनिया दिखाती है! ज़्यादातर जगहों पर अच्छा स्कूल आज भी बहुत दूर है, जैसे दूर पहाड़ी पर कोई रोशनी। कर्मयोग वह रोशनी हर बच्चे के पास लाना चाहता है। ऑनलाइन टेस्ट के लिए नाम अपने घर से ही लिखवाया जा सकता है। उससे अच्छी पढ़ाई का रास्ता खुल सकता है। अपना दीया जलाए रखना!',
+      'आज दो बीजों की कहानी सुनो। एक ही आम के पेड़ से दो बीज गिरे। एक सूखे पत्थर पर गिरा। दूसरा नरम मिट्टी में गिरा और उसे रोज़ पानी मिला। दोनों बीज एक जैसे अच्छे थे, पर पेड़ सिर्फ़ एक ही बन पाया। बच्चे भी बीज जैसे होते हैं। हर बच्चा एक अच्छा बीज है, और अच्छी शिक्षा उसकी मिट्टी और पानी है। ज़्यादातर जगहों पर बच्चों को वह मिट्टी नहीं मिलती। इसलिए कर्मयोग हर जगह अच्छे बीज ढूँढता है। ऑनलाइन टेस्ट पानी की पहली बूँद है। उसमें नाम लिखवाओ, शांत मन से टेस्ट दो, और देखो, तुम्हारा पेड़ कितना ऊँचा होता है!',
+      'आज की कहानी एक नदी की है। अच्छा स्कूल नदी के उस पार था, और नाव में सिर्फ़ दस लोगों की जगह थी। हर सुबह बहुत से बच्चे इंतज़ार करते, पर कुछ ही जा पाते। तब एक बच्चे ने कहा: नाव में जगह नहीं है, तो चलो एक पुल बनाते हैं! अच्छे स्कूल भी उस नाव जैसे हैं। जगह कम है, और दाखिला मुश्किल। कर्मयोग हर जगह के बच्चों के लिए एक पुल बना रहा है। उस पुल पर पहला कदम है ऑनलाइन टेस्ट। जो बच्चे उसमें अच्छा करते हैं, वे आगे बढ़ सकते हैं, और उन्हें छात्रवृत्ति भी मिल सकती है। आओ, वह पहला कदम साथ मिलकर रखते हैं!',
+      'आज एक राजा की कहानी सुनो। एक बार जंगल में एक राजा का मुकुट खो गया। वहाँ किसी को पता नहीं था कि वह राजा है। पर उसने गाँव का टूटा कुआँ ठीक किया, लोगों की चिट्ठियाँ पढ़कर सुनाईं, और सब उसका आदर करने लगे। राजा समझ गया: मुकुट खो सकता है, पर सीखी हुई बात हमेशा साथ रहती है। इसीलिए अच्छी शिक्षा इतनी ज़रूरी है। वह हमें अच्छा इंसान बनाती है, और आदर दिलाती है। ज़्यादातर जगहों पर वह मुश्किल से मिलती है, पर कर्मयोग के साथ आज से ही शुरुआत हो सकती है। ऑनलाइन टेस्ट के लिए नाम लिखवाओ, और दिखाओ कि तुम्हें क्या-क्या आता है। तुम्हारी सीख तुमसे कोई नहीं छीन सकता!',
+    ],
+    bn: [
+      'আগে একটা ছোট্ট গল্প শোনো। এক বিশাল বটগাছের নিচে, একটি শিশু আমাকে জিজ্ঞেস করেছিল: আচার্যজি, আকাশ নীল কেন? আমি বললাম: চলো, একসঙ্গে খুঁজে বের করি! তারপর শিশুটি একটা কঠিন প্রশ্ন করল। আমার গ্রামের কাছে কোনো ভালো স্কুল নেই। আমি কীভাবে শিখব? ভালো শিক্ষা খাবার আর জলের মতোই দরকারি। কিন্তু বেশিরভাগ জায়গায় তা আজও সহজে মেলে না। তাই আমরা, কর্মযোগের আচার্যরা, নিজেরাই শিশুদের কাছে আসি। প্রথমে আমরা এভাবেই কথা বলি। তারপর আমাদের অনলাইন পরীক্ষার জন্য নাম লেখানো যায়, আর যারা অনেক দূর যায়, তারা পড়াশোনার জন্য বৃত্তি পেতে পারে। আজ তোমার যাত্রা শুরু!',
+      'আজ তোমার জন্য একটা নতুন গল্প আছে। এক ছোট্ট গ্রামে রাতে একটাই প্রদীপ জ্বলত। সেই প্রদীপের নিচে বসে গুড়িয়া নামের একটি মেয়ে পড়ত। এক পথিক জিজ্ঞেস করল: এত পড়ো কেন? গুড়িয়া বলল: এই প্রদীপ আমাকে রাস্তা দেখায়, কিন্তু ভালো শিক্ষা আমাকে গোটা পৃথিবী দেখায়! বেশিরভাগ জায়গায় ভালো স্কুল আজও অনেক দূরে, যেন দূরের পাহাড়ে একটা আলো। কর্মযোগ সেই আলো প্রতিটি শিশুর কাছে আনতে চায়। নিজের বাড়ি থেকেই অনলাইন পরীক্ষার জন্য নাম লেখানো যায়। তাতে ভালো পড়াশোনার পথ খুলে যেতে পারে। তোমার প্রদীপটা জ্বালিয়ে রেখো!',
+      'আজ দুটো বীজের গল্প শোনো। একই আমগাছ থেকে দুটো বীজ পড়ল। একটা পড়ল শুকনো পাথরে। অন্যটা পড়ল নরম মাটিতে, আর রোজ জল পেল। দুটো বীজই সমান ভালো ছিল, কিন্তু গাছ হতে পারল শুধু একটা। শিশুরাও বীজের মতো। প্রতিটি শিশু একটা ভালো বীজ, আর ভালো শিক্ষা হলো তার মাটি আর জল। বেশিরভাগ জায়গায় শিশুরা সেই মাটি পায় না। তাই কর্মযোগ সব জায়গায় ভালো বীজ খুঁজে বেড়ায়। অনলাইন পরীক্ষা হলো জলের প্রথম ফোঁটা। তাতে নাম লেখাও, শান্ত মনে পরীক্ষা দাও, আর দেখো, কত উঁচু হতে পারো!',
+      'আজকের গল্পটা একটা নদীর। ভালো স্কুলটা ছিল নদীর ওপারে, আর নৌকায় জায়গা ছিল মাত্র দশজনের। রোজ সকালে অনেক শিশু অপেক্ষা করত, কিন্তু যেতে পারত মাত্র কয়েকজন। তখন একটি শিশু বলল: নৌকায় জায়গা নেই তো কী হয়েছে, চলো একটা সেতু বানাই! ভালো স্কুলগুলোও ওই নৌকার মতো। জায়গা কম, আর ভর্তি হওয়া কঠিন। কর্মযোগ সব জায়গার শিশুদের জন্য একটা সেতু বানাচ্ছে। সেই সেতুর প্রথম ধাপ হলো অনলাইন পরীক্ষা। যারা তাতে ভালো করে, তারা আরও এগিয়ে যেতে পারে, আর বৃত্তিও পেতে পারে। এসো, সেই প্রথম পা একসঙ্গে ফেলি!',
+      'আজ এক রাজার গল্প শোনো। একবার জঙ্গলে এক রাজার মুকুট হারিয়ে গেল। সেখানে কেউ জানত না যে তিনি রাজা। কিন্তু তিনি গ্রামের ভাঙা কুয়ো সারিয়ে দিলেন, সবাইকে চিঠি পড়ে শোনালেন, আর সবাই তাঁকে সম্মান করতে লাগল। রাজা বুঝলেন: মুকুট হারাতে পারে, কিন্তু যা শেখা হয়, তা চিরকাল সঙ্গে থাকে। তাই ভালো শিক্ষা এত দরকারি। তা আমাদের ভালো মানুষ করে, আর সম্মান এনে দেয়। বেশিরভাগ জায়গায় তা পাওয়া কঠিন, কিন্তু কর্মযোগের সঙ্গে আজই শুরু করা যায়। অনলাইন পরীক্ষার জন্য নাম লেখাও, আর দেখাও তুমি কী কী জানো। তোমার শিক্ষা কেউ কোনো দিন কেড়ে নিতে পারবে না!',
+    ],
+  } as Record<Lang, string[]>,
   askName: { en: "First, tell me: what's your name?", hi: 'पहले बताओ, तुम्हारा नाम क्या है?', bn: 'আগে বলো, তোমার নাম কী?' } as Record<Lang, string>,
   nameOk: (lang: Lang, name: string) => ({ en: `What a lovely name, ${name}!`, hi: `कितना सुंदर नाम है, ${name}!`, bn: `কী সুন্দর নাম, ${name}!` })[lang],
   metYou: { en: 'Lovely to meet you!', hi: 'तुमसे मिलकर बहुत अच्छा लगा!', bn: 'তোমার সঙ্গে আলাপ করে খুব ভালো লাগল!' } as Record<Lang, string>,
@@ -525,6 +550,22 @@ export const AGENT = {
   friendYes: { en: 'How wonderful! Say hello from me.', hi: 'वाह! मेरी तरफ़ से नमस्ते कहना।', bn: 'বাহ! আমার হয়ে নমস্কার জানিও।' } as Record<Lang, string>,
   friendNo: { en: 'Maybe you will be friends one day!', hi: 'शायद एक दिन तुम्हारी दोस्ती हो जाए!', bn: 'হয়তো একদিন তোমাদের বন্ধুত্ব হবে!' } as Record<Lang, string>,
   askSiblings: { en: 'How many brothers and sisters do you have?', hi: 'तुम्हारे कितने भाई-बहन हैं?', bn: 'তোমার কজন ভাইবোন আছে?' } as Record<Lang, string>,
+  /** After brothers and sisters (Mahacharya Ji's call, 25 Dec 2026: talk more, answer what the child says, before the class). */
+  siblingsOk: { en: 'What fun, a home full of friends!', hi: 'वाह, घर में ही दोस्तों की टोली!', bn: 'বাহ, বাড়িতেই বন্ধুর দল!' } as Record<Lang, string>,
+  siblingsNone: { en: 'Then we Acharyas will be your friends too!', hi: 'तो फिर हम आचार्य भी तुम्हारे दोस्त हैं!', bn: 'তাহলে আমরা আচার্যরাও তোমার বন্ধু!' } as Record<Lang, string>,
+  homeOk: { en: 'What a lovely family!', hi: 'कितना प्यारा परिवार है!', bn: 'কী সুন্দর পরিবার!' } as Record<Lang, string>,
+  parentsOk: { en: 'Give them my namaste.', hi: 'उन्हें मेरा नमस्ते कहना।', bn: 'তাঁদের আমার নমস্কার জানিও।' } as Record<Lang, string>,
+  /** The name of their school (Aryan, 25 Dec 2026: "you can ask school name also"). */
+  askSchool: { en: 'And what is the name of your school?', hi: 'और तुम्हारे स्कूल का नाम क्या है?', bn: 'আর তোমার স্কুলের নাম কী?' } as Record<Lang, string>,
+  askSchoolWays: {
+    en: ['Which school do you go to?', "Tell me your school's name."],
+    hi: ['तुम्हारा स्कूल कौन सा है?', 'अपने स्कूल का नाम बताओ?'],
+    bn: ['তোমার স্কুল কোনটা?', 'তোমার স্কুলের নামটা বলো তো?'],
+  } as Record<Lang, string[]>,
+  schoolOk: (lang: Lang, school: string) =>
+    ({ en: `${school}! I'll remember that.`, hi: `${school}! मैं याद रखूँगा।`, bn: `${school}! আমি মনে রাখব।` })[lang],
+  /** The child doesn't go to school: no "try again", no pity. */
+  schoolNone: { en: "That's all right. You can learn here, with us.", hi: 'कोई बात नहीं। यहाँ, हमारे साथ सीख सकते हैं।', bn: 'কোনো ব্যাপার না। এখানে, আমাদের সঙ্গে শেখা যায়।' } as Record<Lang, string>,
   askHome: { en: 'And who else lives at home with you?', hi: 'और घर पर तुम्हारे साथ और कौन-कौन रहता है?', bn: 'আর বাড়িতে তোমার সঙ্গে আর কে কে থাকে?' } as Record<Lang, string>,
   askMother: { en: "What is your mother's name?", hi: 'तुम्हारी माँ का नाम क्या है?', bn: 'তোমার মায়ের নাম কী?' } as Record<Lang, string>,
   askFather: { en: "And your father's name?", hi: 'और पिताजी का नाम?', bn: 'আর বাবার নাম?' } as Record<Lang, string>,
@@ -584,6 +625,7 @@ export const AGENT = {
       if (p.name) parts.push(`your name is ${p.name}`)
       if (p.age != null) parts.push(`you are ${n(p.age)} years old`)
       if (p.place) parts.push(`you live in ${p.place}`)
+      if (p.school) parts.push(`your school is ${p.school}`)
       if (b !== null && s !== null) {
         if (b + s === 0) parts.push('you have no brothers or sisters')
         else parts.push(`you have ${[b ? `${n(b)} ${b === 1 ? 'brother' : 'brothers'}` : '', s ? `${n(s)} ${s === 1 ? 'sister' : 'sisters'}` : ''].filter(Boolean).join(' and ')}`)
@@ -599,6 +641,7 @@ export const AGENT = {
       if (p.name) parts.push(`तुम्हारा नाम ${p.name} है`)
       if (p.age != null) parts.push(`उम्र ${n(p.age)} साल`)
       if (p.place) parts.push(`घर ${p.place} में`)
+      if (p.school) parts.push(`स्कूल का नाम ${p.school}`)
       if (b !== null && s !== null) {
         if (b + s === 0) parts.push('कोई भाई-बहन नहीं')
         else parts.push([b ? `${n(b)} भाई` : '', s ? `${n(s)} ${s === 1 ? 'बहन' : 'बहनें'}` : ''].filter(Boolean).join(' और '))
@@ -612,6 +655,7 @@ export const AGENT = {
     if (p.name) parts.push(`তোমার নাম ${p.name}`)
     if (p.age != null) parts.push(`বয়স ${n(p.age)} বছর`)
     if (p.place) parts.push(`বাড়ি ${p.place}-তে`)
+    if (p.school) parts.push(`স্কুলের নাম ${p.school}`)
     if (b !== null && s !== null) {
       if (b + s === 0) parts.push('কোনো ভাইবোন নেই')
       else parts.push([b ? `${n(b)} ভাই` : '', s ? `${n(s)} বোন` : ''].filter(Boolean).join(' আর '))
@@ -664,7 +708,7 @@ export const AGENT = {
     ],
     maths: [
       { k: 'shop', en: 'Do you ever go to the shop? What do you buy there?', hi: 'क्या कभी दुकान जाना होता है? वहाँ से क्या-क्या लाना होता है?', bn: 'তুমি কি কখনো দোকানে যাও? সেখান থেকে কী আনো?' },
-      { k: 'school', en: 'What is your school called, and which class do you like best there?', hi: 'तुम्हारे स्कूल का नाम क्या है, और वहाँ कौन-सी क्लास सबसे अच्छी लगती है?', bn: 'তোমার স্কুলের নাম কী, আর সেখানে কোন ক্লাস সবচেয়ে ভালো লাগে?' },
+      { k: 'class', en: 'Which class do you like best at school?', hi: 'स्कूल में कौन-सी क्लास तुम्हें सबसे अच्छी लगती है?', bn: 'স্কুলে কোন ক্লাস তোমার সবচেয়ে ভালো লাগে?' },
     ],
     physics: [
       { k: 'play', en: 'What games do you like to play outside?', hi: 'बाहर कौन-से खेल खेलना तुम्हें अच्छा लगता है?', bn: 'বাইরে কোন খেলা খেলতে তোমার ভালো লাগে?' },
@@ -679,6 +723,32 @@ export const AGENT = {
       { k: 'outside', en: 'What do you see on your way to school?', hi: 'स्कूल के रास्ते में तुम्हें क्या-क्या दिखता है?', bn: 'স্কুলে যাওয়ার পথে তুমি কী কী দেখো?' },
     ],
   } as Record<SubjectId, { k: string; en: string; hi: string; bn: string }[]>,
+  /**
+   * What Mahacharya Ji asks a child who comes back, a few new ones each visit (his call, 25 Dec 2026: a
+   * child who had signed in before was taken to "which class?" at once; talk more first). `ok` is what he
+   * says to the answer. The answer is kept in the profile (`more`, by `k`); a key shared with `life`
+   * is asked once, by whoever comes first. New children are asked `dream` in the opening.
+   */
+  visit: [
+    { k: 'dream', en: 'What would you like to become when you grow up?', hi: 'आगे चलकर तुम्हारा क्या बनने का सपना है?', bn: 'বড় হয়ে তুমি কী হতে চাও?', ok: { en: 'What a beautiful dream! Every big dream begins with learning.', hi: 'कितना सुंदर सपना है! हर बड़ा सपना सीखने से शुरू होता है।', bn: 'কী সুন্দর স্বপ্ন! প্রতিটি বড় স্বপ্ন শেখা থেকেই শুরু হয়।' } },
+    { k: 'friends', en: 'Who is your best friend, and what do you do together?', hi: 'तुम्हारा सबसे पक्का दोस्त कौन है, और साथ में तुम्हें क्या करना अच्छा लगता है?', bn: 'তোমার সবচেয়ে প্রিয় বন্ধু কে, আর তোমরা একসঙ্গে কী করো?', ok: { en: 'A good friend is a treasure!', hi: 'अच्छा दोस्त एक खज़ाना होता है!', bn: 'ভালো বন্ধু এক অমূল্য রত্ন!' } },
+    { k: 'class', en: 'Which class do you like best at school?', hi: 'स्कूल में कौन-सी क्लास तुम्हें सबसे अच्छी लगती है?', bn: 'স্কুলে কোন ক্লাস তোমার সবচেয়ে ভালো লাগে?', ok: { en: 'When we enjoy something, we learn it quickly!', hi: 'जो अच्छा लगता है, वह जल्दी सीख में आता है!', bn: 'যা ভালো লাগে, তা তাড়াতাড়ি শেখা যায়!' } },
+    { k: 'teacher', en: 'Which teacher do you like the most, and why?', hi: 'तुम्हें कौन-से शिक्षक सबसे अच्छे लगते हैं, और क्यों?', bn: 'কোন শিক্ষককে তোমার সবচেয়ে ভালো লাগে, আর কেন?', ok: { en: 'A good teacher lights a lamp in us. Thank them from me too.', hi: 'अच्छे शिक्षक हमारे अंदर एक दीया जलाते हैं। मेरी तरफ़ से भी उन्हें धन्यवाद कहना।', bn: 'ভালো শিক্ষক আমাদের মনে একটা প্রদীপ জ্বালান। আমার হয়েও তাঁকে ধন্যবাদ দিও।' } },
+    { k: 'play', en: 'Which game do you never get tired of playing?', hi: 'कौन-सा खेल खेलते हुए तुम्हारा मन कभी नहीं भरता?', bn: 'কোন খেলা খেলতে তোমার কখনো ক্লান্তি আসে না?', ok: { en: 'Playing keeps the body strong and the mind fresh!', hi: 'खेलने से शरीर मज़बूत और मन ताज़ा रहता है!', bn: 'খেললে শরীর শক্ত থাকে আর মন তাজা থাকে!' } },
+    { k: 'tale', en: 'Which story or book do you like the most?', hi: 'तुम्हें कौन-सी कहानी या किताब सबसे ज़्यादा पसंद है?', bn: 'কোন গল্প বা বই তোমার সবচেয়ে প্রিয়?', ok: { en: 'Stories take us to faraway places without a ticket!', hi: 'कहानियाँ हमें बिना टिकट के दूर-दूर तक घुमा लाती हैं!', bn: 'গল্প আমাদের বিনা টিকিটে দূর দেশে নিয়ে যায়!' } },
+    { k: 'festival', en: 'Which festival do you like the most, and what do you do that day?', hi: 'तुम्हें कौन-सा त्योहार सबसे अच्छा लगता है, और उस दिन तुम्हारे घर में क्या-क्या होता है?', bn: 'কোন উৎসব তোমার সবচেয়ে ভালো লাগে, আর সেদিন তোমরা কী কী করো?', ok: { en: 'How lovely! Festivals bring everyone together.', hi: 'कितना अच्छा! त्योहार सबको साथ ले आते हैं।', bn: 'কী সুন্দর! উৎসব সবাইকে কাছে আনে।' } },
+    { k: 'help', en: 'How do you help at home?', hi: 'घर के कौन-से काम में हाथ बँटाना तुम्हें अच्छा लगता है?', bn: 'বাড়ির কাজে তুমি কীভাবে সাহায্য করো?', ok: { en: 'Good work, done with a good heart. That is Karmyog!', hi: 'अच्छे मन से किया अच्छा काम। यही तो कर्मयोग है!', bn: 'ভালো মনে করা ভালো কাজ। এটাই তো কর্মযোগ!' } },
+    { k: 'proud', en: 'What have you done that made you feel proud?', hi: 'ऐसा कौन-सा काम है, जिसे करके तुम्हें खुद पर गर्व हुआ?', bn: 'এমন কোন কাজ আছে, যা করে তোমার নিজের ওপর গর্ব হয়েছে?', ok: { en: 'Wonderful! I am proud of you too.', hi: 'शाबाश! मुझे भी तुम पर गर्व है।', bn: 'শাবাশ! আমিও তোমাকে নিয়ে গর্বিত।' } },
+    { k: 'learn', en: 'What new thing would you like to learn this year?', hi: 'इस साल तुम्हें कौन-सी नई चीज़ सीखनी है?', bn: 'এ বছর তুমি নতুন কী শিখতে চাও?', ok: { en: 'Lovely! A little practice every day, and it can be yours.', hi: 'बहुत बढ़िया! रोज़ थोड़ा-थोड़ा अभ्यास, और वह तुम्हें आ सकता है।', bn: 'দারুণ! রোজ একটু একটু অভ্যাস, আর সেটা তোমার হতে পারে।' } },
+    { k: 'travel', en: 'If you could go anywhere in the world, where would you go?', hi: 'अगर दुनिया में कहीं भी जा सकें, तो तुम्हारा मन कहाँ जाने का करेगा?', bn: 'পৃথিবীর যেকোনো জায়গায় যেতে পারলে তুমি কোথায় যেতে?', ok: { en: 'What a journey that would be!', hi: 'कितना मज़ेदार सफ़र होगा वह!', bn: 'কী দারুণ যাত্রা হবে সেটা!' } },
+    { k: 'song', en: 'Which song do you love to sing or listen to?', hi: 'तुम्हें कौन-सा गाना गाना या सुनना अच्छा लगता है?', bn: 'কোন গান গাইতে বা শুনতে তোমার ভালো লাগে?', ok: { en: 'Music makes every day brighter!', hi: 'संगीत से हर दिन रोशन हो जाता है!', bn: 'গানে প্রতিটি দিন আলো হয়ে ওঠে!' } },
+    { k: 'talkto', en: 'Who do you like talking to the most at home?', hi: 'घर में तुम्हें किससे बात करना सबसे अच्छा लगता है?', bn: 'বাড়িতে কার সঙ্গে কথা বলতে তোমার সবচেয়ে ভালো লাগে?', ok: { en: 'How lucky you both are!', hi: 'कितनी अच्छी बात है!', bn: 'কী ভালো কথা!' } },
+    { k: 'wonder', en: 'What do you wonder about the most?', hi: 'किस चीज़ के बारे में सोचकर तुम्हें सबसे ज़्यादा हैरानी होती है?', bn: 'কোন জিনিসের কথা ভেবে তুমি সবচেয়ে বেশি অবাক হও?', ok: { en: 'Never stop wondering. Questions open doors!', hi: 'ऐसे ही सोचते रहना। सवाल नए दरवाज़े खोलते हैं!', bn: 'এভাবেই ভাবতে থেকো। প্রশ্ন নতুন দরজা খুলে দেয়!' } },
+  ] as { k: string; en: string; hi: string; bn: string; ok: Record<Lang, string> }[],
+  /** Before the first of them, after the last, and when the child would rather not say. */
+  visitLead: { en: 'Now, let me get to know you a little more.', hi: 'अब मुझे अपने बारे में थोड़ा और बताओ।', bn: 'এবার তোমার কথা আর একটু জানি।' } as Record<Lang, string>,
+  visitDone: { en: 'Thank you for telling me!', hi: 'यह सब बताने के लिए धन्यवाद!', bn: 'আমাকে এসব বলার জন্য ধন্যবাদ!' } as Record<Lang, string>,
+  visitPass: { en: "That's fine, tell me another day.", hi: 'कोई बात नहीं, फिर कभी बताना।', bn: 'ঠিক আছে, অন্য কোনো দিন বোলো।' } as Record<Lang, string>,
   /** Before a life question: it is not part of the test. */
   lifeLead: { en: "Before the next question, tell me something about you. This one isn't marked.", hi: 'अगले सवाल से पहले, अपने बारे में कुछ बताओ। इसके नंबर नहीं हैं।', bn: 'পরের প্রশ্নের আগে, তোমার কথা একটু বলো। এর কোনো নম্বর নেই।' } as Record<Lang, string>,
   lifeThanks: { en: 'Thank you for telling me! Now, the next question.', hi: 'बताने के लिए धन्यवाद! अब अगला सवाल।', bn: 'বলার জন্য ধন্যবাদ! এবার পরের প্রশ্ন।' } as Record<Lang, string>,

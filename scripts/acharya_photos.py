@@ -14,12 +14,18 @@ Reads:
                                 sky blue, turquoise; marigold garlands, turquoise pillars, alpana, plants;
                                 camera at chest height, a table across the bottom with their things at
                                 its two ends, and a soft, out-of-focus middle distance behind
+  assets/scenes/<id>-2.jpg … -5.jpg   four more places for each of the four other Acharyas, already
+                                standing in them, 1248x832 (Aryan, 25 Dec 2026: other places, clothes and
+                                faces, "chemistry in a lab coat, physics in the universe"). Made in Gemini
+                                from the portraits above: these four are invented people. Mahacharya Ji
+                                is a real person, so he has only his real photo.
   assets/scenes/home-wide.jpg   the ashram courtyard (home page backdrop), and home-tall.jpg for phones
 
 Writes to public/:
   acharyas/<id>.webp            4:5 cards (home page fan, Meet the Acharyas): the Acharya in their scene
   acharyas/<id>-scene.webp      3:2 wide view: the talk screen on a wide screen, the closing turn
   acharyas/<id>-tall.webp       4:5 upright view: the talk screen on a phone held upright
+  acharyas/<id>-2-scene.webp, <id>-2-tall.webp … -5-…   the same two views of the other places
   acharyas/<id>-wash.webp       a tiny blurred scene, stretched behind the quiz room
   acharyas/<id>-face.webp       square head shots for round avatars (subject tiles, the brand)
   icon-512.png, icon-192.png, icon-maskable-512.png, apple-touch-icon.png, favicon.png
@@ -60,6 +66,19 @@ WIDE_BOX = (128, 20, 1408, 873)  # 3:2, a little in from the scene's edges so th
 WIDE = (1600, 1066)
 TALL_W, TALL_H, TALL = 720, 900, (800, 1000)  # the Acharya large, with their world above and around
 WASH = (96, 64)
+
+# The other places (see SHOTS): in each picture, eye line y, face width (cheek to cheek) and the top
+# of the head cloth. Everyone stands at x = 624. The views put the eyes where the first picture has
+# them; the maker's small mark (x from 1100, y from 686) stays outside both.
+SHOT_X, MARK_X, MARK_Y = 624, 1100, 686
+SHOTS = {
+    'meera': [(240, 155, 78), (252, 160, 84), (258, 155, 84), (256, 155, 84)],
+    'tapan': [(262, 197, 76), (260, 200, 68), (352, 137, 238), (217, 177, 56)],
+    'dev': [(278, 135, 144), (246, 209, 46), (326, 153, 176), (294, 131, 182)],
+    'ananya': [(306, 167, 128), (296, 147, 144), (332, 165, 158), (274, 181, 90)],
+}
+SHOT_EYE = 0.41  # eyes this far down the view
+WIDE_FACE, TALL_FACE = 0.14, 0.21  # a face is about this much of the view's width (upright: a phone shows only its middle, so more of the place)
 
 # Head shots for the round avatars, from the original photos (left, top, right, bottom).
 MAHACHARYA_HEAD = (373, 50, 643, 320)  # square, cloth to chin
@@ -114,6 +133,36 @@ def compose(name):
     return Image.fromarray(out.round().astype(np.uint8)), scene
 
 
+def view(img, shot, size, face_share):
+    """One view of a picture with the Acharya already in it: eyes and face as in the first picture."""
+    eye, face, cloth = shot
+    ratio = size[0] / size[1]
+    h = face / face_share / ratio
+    # Not below the picture's foot; and the mark stays out, past the right edge or below the foot.
+    h = min(h, (img.height - eye) / (1 - SHOT_EYE))
+    if SHOT_X + h * ratio / 2 > MARK_X:
+        h = min(h, max((MARK_Y - eye) / (1 - SHOT_EYE), (MARK_X - SHOT_X) * 2 / ratio))
+    w, top = h * ratio, eye - SHOT_EYE * h
+    if top < 0:
+        # More room above the head: the soft strip over the head cloth, stretched upwards (the
+        # talk screen keeps this part above the edge of the screen).
+        pad, strip = round(-top), max(8, round(cloth * 0.6))
+        taller = Image.new('RGB', (img.width, img.height + pad))
+        taller.paste(img, (0, pad))
+        taller.paste(img.crop((0, 0, img.width, strip)).resize((img.width, strip + pad), Image.BICUBIC), (0, 0))
+        img, top = taller, 0
+    box = (max(SHOT_X - w / 2, 0), top, min(SHOT_X + w / 2, img.width), min(top + h, img.height))
+    return img.resize(size, Image.LANCZOS, box=box).filter(ImageFilter.UnsharpMask(1.2, 45, 2))
+
+
+def others(name):
+    """The other places this Acharya is seen in."""
+    for i, shot in enumerate(SHOTS.get(name, []), start=2):
+        img = Image.open(ASSETS / 'scenes' / f'{name}-{i}.jpg').convert('RGB')
+        save_webp(view(img, shot, WIDE, WIDE_FACE), OUT / f'{name}-{i}-scene.webp', 72)
+        save_webp(view(img, shot, TALL, TALL_FACE), OUT / f'{name}-{i}-tall.webp', 74)
+
+
 def main(only=()):
     for name in only or PLACE:
         img, scene = compose(name)
@@ -127,6 +176,7 @@ def main(only=()):
         save_webp(scene.resize(WASH, Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.5)), OUT / f'{name}-wash.webp', 70)
         head = MAHACHARYA_HEAD if name == 'mahacharya' else HELPER_HEAD
         save_webp(Image.open(photo_of(name)).convert('RGB').crop(head).resize((256, 256), Image.LANCZOS), OUT / f'{name}-face.webp', 82)
+        others(name)
 
     if only:
         return

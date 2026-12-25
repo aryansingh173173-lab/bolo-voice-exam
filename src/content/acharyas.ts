@@ -135,9 +135,16 @@ export const teacherOf = (subject: SubjectId): Acharya => MEET.find((a) => a.sub
 
 export const photoOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}.webp`
 export const faceOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}-face.webp`
+/**
+ * How many pictures each Acharya has for the talk screen (25 Dec 2026): their own corner of the
+ * ashram and four more places. Mahacharya Ji is a real person: only his real photo, until he
+ * sends more of his own.
+ */
+export const PICTURES: Record<AcharyaId, number> = { mahacharya: 1, meera: 5, tapan: 5, dev: 5, ananya: 5 }
+const nth = (id: AcharyaId, n: number) => `${import.meta.env.BASE_URL}acharyas/${id}${n > 1 ? `-${n}` : ''}`
 /** The Acharya in their world, wide (3:2): the quiz room's video call and the results. */
-export const sceneOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}-scene.webp`
+export const sceneOf = (id: AcharyaId, n = 1) => `${nth(id, n)}-scene.webp`
 /** The Acharya in their world, upright (4:5), for the talk screen on a phone held upright. */
-export const tallOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}-tall.webp`
+export const tallOf = (id: AcharyaId, n = 1) => `${nth(id, n)}-tall.webp`
 /** A tiny blur of their world, stretched behind the quiz room. */
 export const washOf = (id: AcharyaId) => `${import.meta.env.BASE_URL}acharyas/${id}-wash.webp`
