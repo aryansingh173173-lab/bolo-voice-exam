@@ -297,7 +297,7 @@ function rig(heard: string[], o: { about?: Partial<AboutOptions>; opts?: Partial
   }
   const make = (extra: Partial<RunnerOptions> = {}, about: Partial<AboutOptions> = {}) =>
     new ExamRunner({
-      lang: 'en', mode: 'practice', speaker: voice, listener: ears, tapMode: false, keep: false, rng: () => 0,
+      lang: 'en', mode: 'practice', speaker: voice, listener: ears, tapMode: false, keep: false, rng: () => 0, carryAfterMs: 0,
       build: () => [Q('one'), Q('two')],
       about: {
         known: null, save: (p) => void saved.push({ ...p }),
@@ -365,6 +365,47 @@ describe('looking away and coming back', () => {
     expect(times(t.lines, AGENT.askName.en)).toBe(1)
     t.runner.exit()
   })
+  it('a glance elsewhere: straight on with the question only, without what was heard before it', async () => {
+    const t = rig(['riya', 'nine'], { opts: { carryAfterMs: 15_000 } })
+    t.runner.start()
+    await t.listening()
+    const n = t.lines.length
+    for (let i = 0; i < 2; i++) {
+      t.runner.away()
+      t.runner.back()
+      await t.listening()
+    }
+    expect(t.lines.slice(n)).toEqual([AGENT.askPlace.en, AGENT.askPlace.en])
+    t.runner.exit()
+  })
+  it('a line cut in the middle goes on from the part that was cut, not from its beginning', async () => {
+    const t = rig(['riya', 'nine'], { opts: { carryAfterMs: 15_000 } })
+    const both = AGENT.ageOk('en', '9') + ' ' + AGENT.askPlace.en
+    t.hold.on = (x) => x === both
+    t.hold.progress = 0.6 // the word about their age has been said
+    t.runner.start()
+    await until(() => t.lines.includes(both))
+    t.runner.away()
+    t.hold.on = null
+    t.runner.back()
+    await t.listening()
+    expect(t.lines.at(-1)).toBe(AGENT.askPlace.en)
+    expect(times(t.lines, both)).toBe(1)
+    t.runner.exit()
+  })
+  it('the X in the middle of the questions, and talking again: the same question, no greeting', async () => {
+    const t = rig(['class four', 'gk', 'fine'], { about: { known: { ...emptyProfile('en'), name: 'Riya' }, same: true } })
+    t.runner.start()
+    await until(() => t.lines.some((x) => x.includes('Question one?')) && t.runner.getState().phase === 'listening', 15000)
+    const kept = JSON.parse(JSON.stringify(t.runner.snapshot())) as SavedTalk
+    t.runner.exit()
+    const n = t.lines.length
+    const again = t.make({ from: kept })
+    again.resume()
+    await until(() => again.getState().phase === 'listening')
+    expect(t.lines.slice(n)).toEqual([AGENT.carryOn('en'), 'Question one?'])
+    again.exit()
+  }, 20000)
   it('a story cut half-way goes on from the same sentence', async () => {
     const t = rig([])
     t.hold.on = (x) => x === AGENT.stories.en[0]

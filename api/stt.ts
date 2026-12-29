@@ -19,7 +19,7 @@ export async function POST(req: Request): Promise<Response> {
   if (!locale || !/^(audio|video)\/(webm|mp4|ogg|wav|x-m4a|aac|mpeg)$/.test(type)) return json({ error: 'bad-request' }, 400)
   // The app records at most 15 seconds (well under 1 MB); refuse anything bigger before reading it.
   if (Number(req.headers.get('content-length') || 0) > 1_000_000) return json({ error: 'too-long' }, 413)
-  if (tooMany(req, 'stt', 40)) return json({ error: 'busy' }, 429)
+  if (tooMany(req, 'stt', 120)) return json({ error: 'busy' }, 429)
   const audio = await req.arrayBuffer()
   if (audio.byteLength < 200) return json({ transcript: '' })
   if (audio.byteLength > 1_000_000) return json({ error: 'too-long' }, 413)
@@ -66,3 +66,6 @@ export async function POST(req: Request): Promise<Response> {
   }
   return json({ transcript: heard[0] ?? '', also: heard.slice(1) })
 }
+
+/** Called before a talk begins (cloud.ts `wakeServer`), so the child's first answer doesn't wait for a cold start. Asks Sarvam for nothing. */
+export { wake as GET } from './_lib.js'

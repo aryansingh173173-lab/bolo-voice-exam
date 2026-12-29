@@ -42,7 +42,7 @@ export interface TalkRequest {
 export type Chat = (req: TalkRequest, signal: AbortSignal) => Promise<string | null>
 
 /** How long a child waits for a worded line before the Acharya says the scripted one. */
-export const TALK_WAIT_MS = 3500
+export const TALK_WAIT_MS = 2500
 
 let failures = 0
 let restUntil = 0

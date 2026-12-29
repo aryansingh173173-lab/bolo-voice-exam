@@ -8,7 +8,7 @@ import { keepTalk, keptTalk } from './lib/keep'
 import { UI_TEXT } from './lib/i18n'
 import { Speaker } from './voice/speaker'
 import { listenSupport } from './voice/listener'
-import { SarvamListener, SarvamSpeaker, canRecord, probeSarvam } from './voice/cloud'
+import { SarvamListener, SarvamSpeaker, wakeServer, canRecord, probeSarvam } from './voice/cloud'
 import { sarvamChat } from './voice/talk'
 import { understandRemote } from './voice/understand'
 import { unlockAudio } from './voice/sfx'
@@ -101,7 +101,10 @@ export default function App() {
   const askVoice = useCallback(
     () =>
       (asked.current ??= probeSarvam().then((tag) => {
-        if (tag) cloudVoice.voice = tag
+        if (tag) {
+          cloudVoice.voice = tag
+          wakeServer() // so the first answer isn't slowed by a cold start
+        }
         // Not reached (undefined): ask again next time, rather than keep the browser's voice for the whole visit.
         else if (tag === undefined) asked.current = null
         setVoice(tag ? 'sarvam' : 'browser')
@@ -153,13 +156,16 @@ export default function App() {
   )
 
   const leaveTalk = useCallback(() => {
-    if (now.current) keepNow(false)
+    if (now.current) {
+      keepNow(false)
+      stillHere(who) // back within half an hour: no second story
+    }
     now.current = null
     stopTrack.current()
     runner?.exit()
     quiet()
     setView('home')
-  }, [runner, quiet, keepNow])
+  }, [runner, quiet, keepNow, who])
 
   const goHome = useCallback(() => {
     leaveTalk()
@@ -200,6 +206,13 @@ export default function App() {
   }, [view, runner, keepNow, quiet])
 
   type Known = { grade?: Grade; subject?: SubjectId; more?: boolean }
+
+  const knownOf = (t: SavedTalk): Known => (t.more ? { grade: t.state.grade ?? undefined, subject: t.state.subject ?? undefined, more: true } : {})
+  /** The talk (or test) in this language that was left with the X or Back in the last half hour. */
+  const leftTalk = (l: Lang, test: boolean) => {
+    const k = keptTalk(who)
+    return k && k.talk.lang === l && k.talk.test === test && Date.now() - k.talk.at < 30 * 60_000 ? k : null
+  }
 
   /** A runner for a talk or the test, speaking with `v`; `from`: one cut short by a reload. */
   const makeRunner = (l: Lang, known: Known, test: boolean, v: Voice, from?: SavedTalk) => {
@@ -276,22 +289,28 @@ export default function App() {
    * voices is waited for (normally long there), so no talk begins in the wrong voice.
    */
   const starting = useRef(false)
-  const start = async (l: Lang, known: Known = {}, test = false) => {
+  const start = async (l: Lang, known: Known = {}, test = false, fresh = false) => {
     if (starting.current) return
+    if (fresh) keepTalk(null)
     starting.current = true
     try {
       quiet()
       unlockAudio()
       cloudVoice.unlock()
+      wakeServer()
       setLang(l)
       const [v] = await Promise.all([
         Promise.race([askVoice(), new Promise<Voice>((ok) => setTimeout(() => ok('sarvam'), 4000))]),
         // Offline or slow: what this browser remembers of them.
         Promise.race([profileLoading.current, new Promise((ok) => setTimeout(ok, 3000, 'late'))]).then((x) => x === 'late' && (profile.current ??= cachedProfile(who))),
       ])
-      const r = makeRunner(l, known, test, v)
-      show(r, v, !!known.more)
-      r.start()
+      // A talk (or test) they left a moment ago goes on where it stopped, not from the greeting
+      // (Aryan, 29 Dec 2026: "if I go back, it starts saying the same thing when I come back").
+      const k = Object.keys(known).length ? null : leftTalk(l, test)
+      const r = makeRunner(l, k ? knownOf(k.talk) : known, test, v, k?.talk)
+      show(r, v, k ? k.talk.more : !!known.more, k ? { id: k.id, startedAt: k.startedAt } : undefined)
+      if (k) r.resume()
+      else r.start()
     } finally {
       starting.current = false
     }
@@ -307,7 +326,7 @@ export default function App() {
     if (!k?.live || starting.current || runner || adminRoute()) return
     const { talk } = k
     setLang(talk.lang)
-    show(makeRunner(talk.lang, talk.more ? { grade: talk.state.grade ?? undefined, subject: talk.state.subject ?? undefined, more: true } : {}, talk.test, voice, talk), voice, talk.more, { id: k.id, startedAt: k.startedAt })
+    show(makeRunner(talk.lang, knownOf(talk), talk.test, voice, talk), voice, talk.more, { id: k.id, startedAt: k.startedAt })
   }, [session, voice, who]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onDone = useCallback(() => (stillHere(who), setView('results')), [who])
@@ -365,7 +384,7 @@ export default function App() {
   return (
     <AnimatePresence mode="wait">
       <motion.div key={view} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-        {view === 'home' && <Home lang={lang} onStart={(l) => void start(l)} onTest={(l) => void start(l, {}, true)} onLang={setLang} onForget={() => ((profile.current = null), keepTalk(null), forgetVisits(who), void forgetProfile(who))} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
+        {view === 'home' && <Home lang={lang} onStart={(l) => void start(l)} onTest={(l) => void start(l, {}, true)} onLang={setLang} onFresh={leftTalk(lang, false)?.talk.opened ? () => void start(lang, {}, false, true) : undefined} onForget={() => ((profile.current = null), keepTalk(null), forgetVisits(who), void forgetProfile(who))} note={note} onSignOut={leave} onAdmin={admin ? () => (location.hash = '#/admin') : undefined} />}
         {view === 'talk' && runner && <Exam runner={runner} lang={lang} onExit={goHome} onDone={onDone} />}
         {view === 'results' && runner?.testing && (
           <Evaluation runner={runner} lang={lang} onAgain={() => start(lang, { grade: runner.getState().grade ?? undefined }, true)} onHome={goHome} />

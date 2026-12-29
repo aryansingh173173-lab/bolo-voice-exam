@@ -145,3 +145,9 @@ export async function sarvamError(r: Response): Promise<Response> {
   const reason = r.status === 402 ? 'out-of-credits' : r.status === 429 ? 'rate-limited' : r.status === 403 ? 'bad-key' : 'sarvam-error'
   return json({ error: reason }, r.status === 429 ? 429 : 502)
 }
+
+/** Opens the connection to Sarvam ahead of time: no key is sent and nothing is asked for, so it costs nothing. */
+export async function wake(req: Request): Promise<Response> {
+  if (allowedCaller(req) && !tooMany(req, 'wake', 30)) await fetch('https://api.sarvam.ai/', { method: 'HEAD', signal: AbortSignal.timeout(3000) }).catch(() => null)
+  return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
+}

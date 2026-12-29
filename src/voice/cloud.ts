@@ -2,6 +2,7 @@ import type { Lang } from '../content/types'
 import type { AcharyaId } from '../content/acharyas'
 import { Listener, ListenFailure, type Heard, type ListenOptions } from './listener'
 import { Speaker, sleep, splitSentences } from './speaker'
+import { PEEK_MS, VoiceGate, quietNeeded } from './turn'
 
 /**
  * Sarvam AI voice, through this app's own server functions in /api (the key stays
@@ -42,6 +43,36 @@ export async function probeSarvam(waits = [5000, 8000, 8000]): Promise<Probe> {
   return undefined
 }
 
+let wokenAt = -Infinity
+/**
+ * Get the server functions ready before the child needs them: the first call after a quiet
+ * spell took 1 to 1.7 s, later ones about 0.25 s. Costs nothing: Sarvam isn't asked for anything.
+ */
+export function wakeServer() {
+  if (Date.now() - wokenAt < 4 * 60_000) return
+  wokenAt = Date.now()
+  for (const f of ['stt', 'about', 'talk', 'tts']) void fetch(`${API}/${f}?wake=1`).catch(() => {})
+}
+
+/** `ask()`, and once more alongside it if there is no answer after `after` ms: whichever comes first. */
+async function hedged<T>(ask: () => Promise<T>, after: number): Promise<T> {
+  const first = ask()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const second = new Promise<T>((ok, no) => {
+    let asked = false
+    timer = setTimeout(() => ((asked = true), ask().then(ok, no)), after)
+    // A quick failure isn't waited out: the caller decides about asking again.
+    first.catch((e) => asked || (clearTimeout(timer), no(e)))
+  })
+  try {
+    return await Promise.any([first, second])
+  } catch (e) {
+    throw (e as AggregateError).errors?.[0] ?? e
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** RMS loudness of an analyser, about 0 (silence) to 1 (very loud). */
 function loudness(a: AnalyserNode, buf: Float32Array<ArrayBuffer>) {
   a.getFloatTimeDomainData(buf)
@@ -65,6 +96,9 @@ export class SarvamSpeaker {
   private restUntil = 0
   /** The line being said: characters before this sentence, in it, in all; when its sound started and how long it is. */
   private at = { before: 0, chunk: 0, total: 0, start: -1, secs: 1, other: false }
+
+  /** Sentences fetched already, or on their way: the next lines wait here while the child is talking. */
+  private ready = new Map<string, Promise<AudioBuffer>>()
 
   constructor(
     /** The server's voice tag (`probeSarvam`); may be filled in after the tap that unlocked the sound. */
@@ -135,10 +169,12 @@ export class SarvamSpeaker {
   /**
    * Says `text` in the voice of `who` (the Acharya talking; Mahacharya Ji by default).
    * `keep` says whether a sentence may be kept for other children (api/tts.ts reuses it
-   * instead of buying it again); a sentence that is this child's own is not.
+   * instead of buying it again); a sentence that is this child's own is not. `pieces`: the
+   * line's parts, each fetched by itself ("How lovely!" + the next question), so the parts
+   * every child hears are ready even when the whole line is new.
    */
-  async speak(text: string, lang: Lang, who: AcharyaId = 'mahacharya', keep?: (sentence: string) => boolean): Promise<void> {
-    const chunks = splitSentences(text)
+  async speak(text: string, lang: Lang, who: AcharyaId = 'mahacharya', keep?: (sentence: string) => boolean, pieces: string[] = [text]): Promise<void> {
+    const chunks = pieces.flatMap(splitSentences)
     const total = chunks.reduce((a, c) => a + c.length, 0)
     if (Date.now() < this.restUntil) {
       this.at = { before: 0, chunk: total, total, start: -1, secs: 1, other: true }
@@ -173,9 +209,26 @@ export class SarvamSpeaker {
     if (ticket === this.ticket) this.emit(false)
   }
 
-  private async load(text: string, lang: Lang, who: AcharyaId, own: boolean): Promise<AudioBuffer> {
+  /** Fetch a line that is likely to come next, so it can start at once. */
+  warm(pieces: string[], lang: Lang, who: AcharyaId = 'mahacharya', keep?: (sentence: string) => boolean) {
+    if (Date.now() < this.restUntil) return
+    for (const c of pieces.flatMap(splitSentences)) this.load(c, lang, who, keep ? !keep(c) : false).catch(() => {})
+  }
+
+  private load(text: string, lang: Lang, who: AcharyaId, own: boolean): Promise<AudioBuffer> {
     const as = who === 'mahacharya' ? '' : `&who=${who}`
     const url = `${API}/tts?lang=${lang}${as}${own ? '&own=1' : ''}&v=${encodeURIComponent(this.voice)}&text=${encodeURIComponent(text)}`
+    const had = this.ready.get(url)
+    if (had) return had
+    const p = this.fetchAudio(url)
+    this.ready.set(url, p)
+    p.catch(() => this.ready.get(url) === p && this.ready.delete(url))
+    // Only the latest are kept: sound takes a lot of a phone's memory.
+    while (this.ready.size > 24) this.ready.delete(this.ready.keys().next().value!)
+    return p
+  }
+
+  private async fetchAudio(url: string): Promise<AudioBuffer> {
     // A child shouldn't wait: if Sarvam is slow (a cold start, a busy moment), give up after
     // 8 seconds and let the browser's voice say it instead. A quick "no" is asked once more:
     // it is usually a hiccup, and the Acharya should keep their own voice.
@@ -184,9 +237,12 @@ export class SarvamSpeaker {
     try {
       for (let again = false; ; again = true) {
         try {
-          const r = await fetch(url, { signal: ctl.signal })
-          if (!r.ok) throw new Error(`tts ${r.status}`)
-          return await this.audio().decodeAudioData(await r.arrayBuffer())
+          const bytes = await hedged(async () => {
+            const r = await fetch(url, { signal: ctl.signal })
+            if (!r.ok) throw new Error(`tts ${r.status}`)
+            return r.arrayBuffer()
+          }, 2500)
+          return await this.audio().decodeAudioData(bytes)
         } catch (e) {
           if (again || ctl.signal.aborted) throw e
           await sleep(350)
@@ -236,9 +292,18 @@ function recordingType() {
   return ''
 }
 
+/** Turns that end in nothing usable from the server, before the browser listens instead for a while. */
+const STT_FAILS = 2
+const STT_WAIT_MS = 7000
+
 /**
- * Records the child's answer and sends it to Sarvam. Listens for the voice to start,
- * then stops after a short silence (or when the big button says "I'm done").
+ * Records the child's answer and sends it to Sarvam. Listens for the voice to start, and
+ * ends the turn after a short quiet (or when the big button says "I'm done").
+ *
+ * The words are read while the quiet is still being waited out: after PEEK_MS the sound so
+ * far goes to Sarvam, so by the time the turn is over its words are usually there. They also
+ * decide how long to wait (turn.ts `quietNeeded`). If the child goes on, that reading is
+ * dropped and the longer answer is read instead.
  */
 export class SarvamListener {
   private stream: MediaStream | null = null
@@ -248,7 +313,13 @@ export class SarvamListener {
   private stopNow: (() => void) | null = null
   private dropNow: (() => void) | null = null
   private fallback = new Listener()
-  private broken = false
+  /** The browser listens until this moment (Sarvam failed); then Sarvam is tried again. */
+  private restUntil = 0
+  private failures = 0
+  /** Whether the browser is the one listening in this turn. */
+  private other = false
+  /** The room's noise in the last turn. */
+  private room: number | null = null
   /** Bumped by abort(), so a listen that was still opening the mic gives up. */
   private gen = 0
 
@@ -271,70 +342,68 @@ export class SarvamListener {
 
   /** The child's loudness while recording, 0..1. */
   level(): number {
-    if (this.broken) return 0
+    if (this.other) return 0
     return this.mic ? Math.min(1, loudness(this.mic, this.buf) * 5) : 0
   }
 
   finish() {
-    if (this.broken) return this.fallback.finish()
+    if (this.other) return this.fallback.finish()
     this.stopNow?.()
   }
 
   abort() {
     this.gen++
-    if (this.broken) return this.fallback.abort()
+    if (this.other) return this.fallback.abort()
     this.dropNow?.()
   }
 
   async listen(lang: Lang, opts: ListenOptions = {}): Promise<Heard | null> {
-    if (this.broken) return this.fallback.listen(lang, opts)
+    this.other = Date.now() < this.restUntil && Listener.supported()
+    if (this.other) return this.fallback.listen(lang, opts)
     const gen = this.gen
     await this.open()
     if (gen !== this.gen) return null
     void this.ctx!.resume()
-    // Children pause to think mid-answer ("two brothers… and one sister"): don't cut them off too soon.
-    const silenceMs = opts.silenceMs ?? 1500
     const noSpeechMs = opts.noSpeechMs ?? 9000
     const maxMs = opts.maxMs ?? 15000
     const type = recordingType()
+    const ctl = new AbortController() // everything asked in this turn
 
-    const audio = await new Promise<Blob | null>((resolve) => {
+    /** A reading of the sound up to `upTo` (the last voice in it). */
+    type Peek = { upTo: number; heard: Heard | null | undefined; done: Promise<Heard | null> }
+    const got = await new Promise<{ all: Blob; peek: Peek | null } | null>((resolve) => {
       // A clearer recording than the browser's default bit rate, still far under the 1 MB limit for 15 s.
       const rec = new MediaRecorder(this.stream!, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 64000 })
       const parts: Blob[] = []
+      const blob = () => new Blob(parts, { type: rec.mimeType || type || 'audio/webm' })
       rec.ondataavailable = (e) => e.data.size && parts.push(e.data)
+      const gate = new VoiceGate(this.room)
       const t0 = performance.now()
-      let floor = 0
-      let samples = 0
       let spoke = false
       let loudFor = 0
       let lastLoud = 0
       let keep = false
       let ended = false
+      let peek: Peek | null = null
+      let peeks = 0
       const end = (useIt: boolean) => {
         if (ended) return
         ended = true
         keep = useIt
         clearInterval(tick)
+        // Known only from a moment without the child's voice in it.
+        if (!spoke || performance.now() - lastLoud > 400) this.room = gate.noise
         this.stopNow = this.dropNow = null
         if (rec.state !== 'inactive') rec.stop()
         else resolve(null)
       }
-      rec.onstop = () => resolve(keep ? new Blob(parts, { type: rec.mimeType || type || 'audio/webm' }) : null)
+      // The words up to the last sound are being read already: no need to send them again.
+      rec.onstop = () => resolve(keep ? { all: blob(), peek: peek?.upTo === lastLoud ? peek : null } : null)
       this.stopNow = () => end(spoke)
       this.dropNow = () => end(false)
       const tick = setInterval(() => {
         const now = performance.now()
-        const v = loudness(this.mic!, this.buf)
-        if (now - t0 < 300) {
-          // The first moment is the room's own noise: listen for a voice above it.
-          floor = (floor * samples + v) / ++samples
-          return
-        }
-        // A child who starts answering at once makes the "room noise" their own voice; capping
-        // it keeps a quick answer from going unheard ("I didn't hear you" to a child who spoke).
-        const threshold = Math.max(0.012, Math.min(floor, 0.02) * 2.6)
-        if (v > threshold) {
+        if (gate.hear(loudness(this.mic!, this.buf), now)) {
           loudFor += 50
           lastLoud = now
           opts.onSound?.()
@@ -343,35 +412,76 @@ export class SarvamListener {
             opts.onInterim?.('…') // lets the big button turn into "I'm done"
           }
         } else loudFor = 0
-        if (!spoke && now - t0 > noSpeechMs) end(false)
-        else if (spoke && now - lastLoud > silenceMs) end(true)
-        else if (now - t0 > maxMs) end(spoke)
+        if (now - t0 > maxMs) return end(spoke)
+        if (!spoke) return now - t0 > noSpeechMs ? end(false) : undefined
+        const quiet = now - lastLoud
+        if (quiet >= PEEK_MS && peeks < 4 && peek?.upTo !== lastLoud && parts.length) {
+          peeks++
+          const done = this.read(blob(), lang, opts.hints, ctl.signal)
+          const mine: Peek = { upTo: lastLoud, heard: undefined, done }
+          peek = mine
+          done.then(
+            (h) => {
+              mine.heard = h
+              // A noise, not words: the child hasn't answered yet, so go on listening.
+              if (!h && !ended && peek === mine && mine.upTo === lastLoud) {
+                spoke = false
+                opts.onInterim?.('')
+              }
+            },
+            () => peek === mine && (peek = null), // couldn't be read: the whole answer is sent at the end
+          )
+        }
+        const words = peek?.upTo === lastLoud ? (peek.heard ?? null) : null
+        const complete = !!words && words.alternatives.some((t) => opts.isComplete?.(t))
+        if (quiet > quietNeeded(words?.text ?? null, !!opts.open, complete)) end(true)
       }, 50)
       rec.start(250)
     })
-    if (!audio || gen !== this.gen) return null
-
-    const hints = encodeURIComponent(JSON.stringify(opts.hints ?? []))
-    let r: Response
-    try {
-      r = await fetch(`${API}/stt?lang=${lang}&hints=${hints}`, {
-        method: 'POST',
-        headers: { 'content-type': audio.type },
-        body: audio,
-      })
-    } catch {
-      throw new ListenFailure('network')
-    }
-    if (!r.ok) {
-      // Out of credits, bad key, or Sarvam down: listen with the browser from now on
-      // (if it can), and ask the child again.
-      if (Listener.supported()) this.broken = true
+    if (!got || gen !== this.gen) {
+      ctl.abort()
       return null
     }
-    const { transcript, also } = (await r.json()) as { transcript?: string; also?: unknown }
-    const text = (transcript ?? '').trim()
-    // The other readings of the same audio (Hindi and Bengali: with English words in English, and all in the language's script).
-    const more = Array.isArray(also) ? also.filter((t): t is string => typeof t === 'string' && !!t.trim()).map((t) => t.trim()) : []
-    return text ? { alternatives: [text, ...more.filter((t) => t !== text)], text } : null
+    try {
+      const heard = await (got.peek ? got.peek.done.catch(() => this.read(got.all, lang, opts.hints, ctl.signal, true)) : this.read(got.all, lang, opts.hints, ctl.signal, true))
+      this.failures = 0
+      return gen === this.gen ? heard : null
+    } catch (e) {
+      if (gen !== this.gen) return null
+      // Out of credits, bad key, or Sarvam down: the browser listens for a while (if it can), and the child is asked again.
+      if (++this.failures >= STT_FAILS || (e as { status?: number }).status === 402) this.restUntil = Date.now() + 60_000
+      if ((e as { status?: number }).status === undefined) throw new ListenFailure('network')
+      return null
+    }
+  }
+
+  /** The words in a recording; null when there are none. `last`: a hiccup is asked again, rather than the child. */
+  private async read(audio: Blob, lang: Lang, hints: string[] = [], signal?: AbortSignal, last = false): Promise<Heard | null> {
+    for (let again = false; ; again = true) {
+      const ctl = new AbortController()
+      const stop = () => ctl.abort()
+      signal?.addEventListener('abort', stop)
+      const timer = setTimeout(stop, STT_WAIT_MS)
+      try {
+        const r = await fetch(`${API}/stt?lang=${lang}&hints=${encodeURIComponent(JSON.stringify(hints))}`, {
+          method: 'POST',
+          headers: { 'content-type': audio.type },
+          body: audio,
+          signal: ctl.signal,
+        })
+        if (!r.ok) throw Object.assign(new Error(`stt ${r.status}`), { status: r.status })
+        const { transcript, also } = (await r.json()) as { transcript?: string; also?: unknown }
+        const text = (transcript ?? '').trim()
+        // The other readings of the same audio (Hindi and Bengali: with English words in English, and all in the language's script).
+        const more = Array.isArray(also) ? also.filter((t): t is string => typeof t === 'string' && !!t.trim()).map((t) => t.trim()) : []
+        return text ? { alternatives: [text, ...more.filter((t) => t !== text)], text } : null
+      } catch (e) {
+        if (!last || again || signal?.aborted) throw e
+        await sleep(250)
+      } finally {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', stop)
+      }
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { getCache, waitUntil } from '@vercel/functions'
-import { STAND_IN, allowedCaller, json, localeOf, sarvamError, sarvamKey, speakerFor, tooMany, ttsSettings, voiceTag, whoOf, type Who } from './_lib.js'
+import { STAND_IN, allowedCaller, json, localeOf, sarvamError, sarvamKey, speakerFor, tooMany, ttsSettings, voiceTag, wake, whoOf, type Who } from './_lib.js'
 
 /**
  * The Acharyas' voices: GET /api/tts?lang=hi&who=tapan&v=<voice tag>&text=... returns MP3
@@ -24,6 +24,7 @@ export async function GET(req: Request): Promise<Response> {
   if (!allowedCaller(req)) return json({ error: 'forbidden' }, 403)
 
   const url = new URL(req.url)
+  if (url.searchParams.get('wake')) return wake(req)
   const lang = url.searchParams.get('lang')
   const locale = localeOf(lang)
   const who = whoOf(url.searchParams.get('who'))
@@ -32,7 +33,7 @@ export async function GET(req: Request): Promise<Response> {
   // The longest sentence in the quiz is about 250 characters; anything far longer isn't from the quiz.
   if (!locale || !who || !text || text.length > 500) return json({ error: 'bad-request' }, 400)
   // A class of 40 on one school connection fits well inside this; sentences the CDN has don't count.
-  if (tooMany(req, 'tts', 120)) return json({ error: 'busy' }, 429)
+  if (tooMany(req, 'tts', 240)) return json({ error: 'busy' }, 429)
 
   const l = lang as 'en' | 'hi' | 'bn'
   const line = keptLine(l, who, text)

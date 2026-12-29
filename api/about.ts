@@ -14,7 +14,7 @@ export async function POST(req: Request): Promise<Response> {
   if ((req.headers.get('content-type') || '').split(';')[0].trim() !== 'application/json') return json({ error: 'bad-request' }, 400)
   if (Number(req.headers.get('content-length') || 0) > 4000) return json({ error: 'too-long' }, 413)
   // About 10 answers in an opening; a class on one school connection still fits.
-  if (tooMany(req, 'about', 60)) return json({ error: 'busy' }, 429)
+  if (tooMany(req, 'about', 120)) return json({ error: 'busy' }, 429)
 
   const raw = await req.text()
   if (raw.length > 4000) return json({ error: 'too-long' }, 413)
@@ -53,3 +53,6 @@ export async function POST(req: Request): Promise<Response> {
   const { answer = null, fix = {} } = read as { answer?: unknown; fix?: unknown }
   return json({ answer, fix })
 }
+
+/** Called before a talk begins (cloud.ts `wakeServer`), so the child's first answer doesn't wait for a cold start. Asks Sarvam for nothing. */
+export { wake as GET } from './_lib.js'

@@ -29,6 +29,8 @@ export interface ListenOptions {
   /** Return true when the words so far already contain a complete answer. */
   isComplete?: (text: string) => boolean
   silenceMs?: number
+  /** An answer in the child's own words, not one of a few expected ones: a longer pause is allowed (Sarvam listening; the browser uses `silenceMs`). */
+  open?: boolean
   noSpeechMs?: number
   maxMs?: number
   /** Words the child is likely to say now (used by Sarvam listening; the browser ignores them). */

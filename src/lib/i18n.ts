@@ -43,6 +43,7 @@ export const SUBJECT_TEXT: Record<SubjectId, Record<Lang, { name: string }>> = {
 const en = {
   hello: 'Hello!',
   tapTalk: 'Tap and talk',
+  newTalk: 'Start a new talk',
   meet: 'Meet the Acharyas',
   forParents: 'For parents',
   parentsNote: [
@@ -141,6 +142,7 @@ export type UI = typeof en
 const hi: UI = {
   hello: 'नमस्ते!',
   tapTalk: 'दबाओ और बोलो',
+  newTalk: 'नई बातचीत शुरू करो',
   meet: 'आचार्यों से मिलो',
   forParents: 'अभिभावकों के लिए',
   parentsNote: [
@@ -237,6 +239,7 @@ const hi: UI = {
 const bn: UI = {
   hello: 'নমস্কার!',
   tapTalk: 'চাপো আর কথা বলো',
+  newTalk: 'নতুন করে কথা শুরু করো',
   meet: 'আচার্যদের সঙ্গে আলাপ',
   forParents: 'অভিভাবকদের জন্য',
   parentsNote: [

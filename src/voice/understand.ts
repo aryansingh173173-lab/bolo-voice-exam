@@ -3,7 +3,7 @@ import { cleanUnderstood, type Field, type Profile, type Understood } from '../l
 import { API } from './cloud'
 
 /** How long a child waits for the reading before the rules decide (lib/about.ts `understandLocal`). */
-export const UNDERSTAND_WAIT_MS = 3500
+export const UNDERSTAND_WAIT_MS = 2000
 
 let failures = 0
 let restUntil = 0

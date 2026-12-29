@@ -126,13 +126,19 @@ type Input =
 
 class Cancelled extends Error {}
 
+/** The parts of a line, as the voice says them. */
+const piecesOf = (raw: string) => raw.split('\n').flatMap(splitSentences)
+
 /** What speaks: the browser's own voice (voice/speaker.ts) or Sarvam (voice/cloud.ts). */
 export interface VoiceOut {
   /**
    * `who` picks the Acharya's own voice where the voice service has one. `keep` says
    * whether a sentence may be kept and reused for other children (not this child's own).
+   * `pieces`: the parts of the line, each fetched by itself.
    */
-  speak(text: string, lang: Lang, who?: AcharyaId, keep?: (sentence: string) => boolean): Promise<void>
+  speak(text: string, lang: Lang, who?: AcharyaId, keep?: (sentence: string) => boolean, pieces?: string[]): Promise<void>
+  /** Fetch a line that probably comes next, so it starts at once. */
+  warm?(pieces: string[], lang: Lang, who?: AcharyaId, keep?: (sentence: string) => boolean): void
   cancel(): void
   unlock(): void
   hasVoice(lang: Lang): boolean
@@ -177,6 +183,8 @@ export interface RunnerOptions {
   keep?: boolean
   /** Random numbers in [0, 1) for the opening's wording (tests pass their own). */
   rng?: () => number
+  /** Away for less than this: straight on, without "let's carry on". */
+  carryAfterMs?: number
   /** A talk cut short by a reload (`snapshot()`): it opens paused at the same place, and the big button goes on. */
   from?: SavedTalk
 }
@@ -231,6 +239,8 @@ export interface SavedTalk {
   lifeAsked: number[]
   clockFor: number
   stats: TalkStats
+  /** The made-up classmate has been asked about. */
+  friendDone?: boolean
 }
 
 /** What the opening needs (App passes it; tests pass their own). */
@@ -324,6 +334,12 @@ export class ExamRunner {
   private friend: string | null = null
   /** The story is being told: an interruption notes how far it got. */
   private telling = false
+  /** The line being said when the talk was cut short: its parts, and how many the child had heard in full. */
+  private cut: { parts: string[]; heard: number } | null = null
+  private line: string[] = []
+  /** Wordings picked at random, kept for the talk: asked again, a question sounds the same (and is already fetched). */
+  private picks = new Map<string, string>()
+  private friendDone = false
   /** What to say about the last answer, in front of the next question; not after a pause. */
   private ack = ''
   /** When the child looked away (another tab or app), and whether their clock was running. */
@@ -537,8 +553,10 @@ export class ExamRunner {
     if (!g || this.dead) return
     this.gone = null
     if (this.state.phase !== 'paused') return
-    if (g.onClock) this.spend(performance.now() - g.at)
-    this.carry = true
+    const ms = performance.now() - g.at
+    if (g.onClock) this.spend(ms)
+    // A glance elsewhere needs no words about it.
+    this.carry = ms >= (this.o.carryAfterMs ?? 15_000)
     this.backAt = performance.now()
     this.resume()
   }
@@ -569,7 +587,7 @@ export class ExamRunner {
         ? null
         : { step: this.steps[Math.min(this.openAt, this.steps.length - 1)], storyAt: this.telling ? this.storyNow() : this.storyAt, story: this.story, again: this.again, asks: this.asks, town: this.town, friend: this.friend, profile: this.profile ?? fullProfile(this.o.about?.known ?? emptyProfile(this.o.lang)) },
       profile: this.profile, notes: this.notes, warmWords: this.warmWords, modelSaid: [...this.modelSaid], lifeAsked: [...this.lifeAsked],
-      clockFor: this.clockFor, stats: this.getStats(),
+      clockFor: this.clockFor, stats: this.getStats(), friendDone: this.friendDone,
     }
   }
 
@@ -592,6 +610,7 @@ export class ExamRunner {
     // Reloading doesn't stop a test's clock on the child's turn.
     if (f.onClock) this.spend(Date.now() - f.at)
     this.carry = true
+    this.friendDone = !!f.friendDone
   }
 
   useTaps() {
@@ -666,6 +685,7 @@ export class ExamRunner {
   private interrupt() {
     this.gen++
     this.ack = ''
+    if (this.line.length) this.cut = { parts: this.line, heard: this.heardOf(this.line) }
     if (this.telling) this.storyAt = this.storyNow()
     this.telling = false
     this.queued = null
@@ -684,10 +704,37 @@ export class ExamRunner {
     if (gen !== this.gen || this.dead) throw new Cancelled()
   }
 
-  /** Say a line; it also goes into the conversation on screen. */
-  private async say(text: string, gen: number) {
+  /** How many of a line's parts the child has heard to the end. */
+  private heardOf(parts: string[]): number {
+    let at = this.said() * parts.reduce((n, x) => n + x.length, 0)
+    let i = 0
+    while (i < parts.length && at >= parts[i].length * 0.95) at -= parts[i++].length
+    return i
+  }
+
+  /** A line after an interruption, without what the child already heard of it; its last part (the question) always. */
+  private rest(parts: string[]): string[] {
+    const cut = this.cut
+    if (!cut) return parts
+    const heard = new Set(cut.parts.slice(0, cut.heard))
+    let i = 0
+    while (i < parts.length - 1 && heard.has(parts[i])) i++
+    return parts.slice(i)
+  }
+
+  /**
+   * Say a line; it also goes into the conversation on screen. A "\n" in it parts things that
+   * belong to different moments (a word about the last answer, then the next question): each
+   * is fetched by itself, so the question can be ready before the answer is in.
+   */
+  private async say(raw: string, gen: number, bridge = false) {
     this.check(gen)
-    if (!text) return
+    if (!raw) return
+    const parts = this.rest(piecesOf(raw))
+    // "Let's carry on" comes before the line that was cut.
+    if (!bridge) this.cut = null
+    const text = parts.join(' ')
+    this.line = bridge ? [] : parts
     this.set({ caption: text })
     this.turn('acharya', text)
     this.stats.acharyaLines++
@@ -695,8 +742,13 @@ export class ExamRunner {
     const me = this.mine(this.state.who)
     me.lines++
     me.chars += text.length
-    await this.o.speaker.speak(text, this.o.lang, this.state.who, this.keepable)
+    await this.o.speaker.speak(text, this.o.lang, this.state.who, this.keepable, parts)
     this.check(gen)
+  }
+
+  /** Fetch what is likely to be said next, while the child is listening or talking. */
+  private prep(raw: string, who: AcharyaId = this.state.who) {
+    if (raw) this.o.speaker.warm?.(piecesOf(raw), this.o.lang, who, this.keepable)
   }
 
   /** Sentences of the chat model's lines to this child (see `keepable`). */
@@ -745,6 +797,8 @@ export class ExamRunner {
           this.stats.chatUsed++
           me.chatUsed++
           for (const s of line.split(/(?<=[.!?।])\s+/)) if (s.trim()) this.modelSaid.add(s.trim())
+          // Its voice is made while the Acharya is still saying the words before it.
+          if (!ctl.signal.aborted) this.prep(line, who)
         }
         return line || fallback
       })
@@ -774,15 +828,15 @@ export class ExamRunner {
     try {
       if (!this.greeted) {
         this.set({ phase: 'intro' })
-        await this.say((this.o.test ? AGENT.testHello : AGENT.hello)[lang], gen)
+        await this.say((this.o.test ? AGENT.testHello : AGENT.hello)[lang], gen, true)
         this.greeted = true
         // An opening begun and left: on from there, not from the story again.
         if (!this.opened && (this.openAt || this.storyAt)) {
-          await this.say(this.carryLine(), gen)
+          await this.say(this.carryLine(), gen, true)
         }
       } else if (this.carry) {
         this.set({ phase: 'intro' })
-        await this.say(AGENT.carryOn(lang), gen)
+        await this.say(AGENT.carryOn(lang), gen, true)
       }
       this.carry = false
       if (!this.opened) {
@@ -838,33 +892,36 @@ export class ExamRunner {
     const fresh = this.state.who !== teacher.id
     this.set({ phase: 'intro', step: null, who: teacher.id, picked: null, mood: null })
     if (fresh) {
-      await sleep(700) // the scene turns to the new Acharya's world
+      await sleep(450) // the scene turns to the new Acharya's world
       this.check(gen)
     }
     // Something to wonder at, first (Aryan, 20 Dec 2026: "when someone picks a subject, they can tell an interesting fact").
     const wonders = WONDERS[subject]
-    const wonder = wonders?.length ? wonders[Math.floor(Math.random() * wonders.length)][lang] + ' ' : ''
-    const hello = this.met ? '' : (fresh ? AGENT.iAm(lang, teacher.name[lang]) + ' ' : '') + wonder
+    const wonder = wonders?.length ? this.pick('wonder', () => wonders[Math.floor(Math.random() * wonders.length)][lang]) + '\n' : ''
+    const hello = this.met ? '' : (fresh || this.cut ? AGENT.iAm(lang, teacher.name[lang]) + '\n' : '') + wonder
     const brief = AGENT.brief(lang, num(this.total, lang), mode === 'test', teacher.female)
     const first = this.questions.find((q) => this.state.carried.includes(q.id))
     if (this.o.more) {
       await this.say(AGENT.keepGoing(lang, first ? this.topicOf(first) : ''), gen)
     } else if (first) {
       await this.say(hello + AGENT.welcomeBack(lang, this.topicOf(first)), gen)
-    } else if (!this.chatty) {
+    } else if (!this.chatty || this.warmWords.length) {
+      // No microphone, or they had answered already when the talk was cut short.
       await this.say(hello + brief, gen)
     } else {
       // A line about the child before any question: what they like, in the Acharya's own world.
       const asked = teacher.warmUp[lang]
       await this.say(hello + asked, gen)
       this.met = true
+      this.prep(brief)
+      if (this.questions[0]) this.prep(this.questionSpeech(this.questions[0], 0))
       const said = await this.hearFree(gen)
       if (said) {
         this.note(said)
         this.warmWords.push(said)
         const line = await this.await(this.worded({ kind: 'open', asked, said }, AGENT.openOk[lang]), gen)
         this.set({ phase: 'intro' })
-        await this.say(line + ' ' + brief, gen)
+        await this.say(line + '\n' + brief, gen)
       } else {
         this.set({ phase: 'intro' })
         await this.say(brief, gen)
@@ -891,6 +948,7 @@ export class ExamRunner {
     const p = (this.profile ??= this.again ? fullProfile(a.known!) : emptyProfile(this.o.lang))
     const steps = this.steps
     while (this.openAt < steps.length) {
+      this.prepAfter(steps[this.openAt])
       await this.openingStep(steps[this.openAt], p, gen)
       this.openAt++
     }
@@ -923,7 +981,7 @@ export class ExamRunner {
   private led(question: string): string {
     const a = this.ack
     this.ack = ''
-    return a ? a + ' ' + question : question
+    return a ? a + '\n' + question : question
   }
 
   private async openingStep(step: OpeningStep, p: Profile, gen: number) {
@@ -932,7 +990,7 @@ export class ExamRunner {
     switch (step) {
       case 'welcome': {
         // "Last time you told me…": one or two things they said, chosen at random.
-        const line = AGENT.welcomeKnown(lang, p.name!, this.remembered(p))
+        const line = this.pick('welcome', () => AGENT.welcomeKnown(lang, p.name!, this.remembered(p)))
         this.ownLines(line)
         await this.say(line, gen)
         if (a.same) this.openAt = this.steps.length
@@ -959,8 +1017,13 @@ export class ExamRunner {
         return this.askMore(p, gen)
       case 'school':
         return this.askSchool(p, gen)
-      case 'dream':
+      case 'dream': {
+        // The summary comes next and is long and new: have it made while they answer this.
+        const sum = AGENT.summary(lang, { ...p, place: this.town })
+        this.ownLines(sum)
+        this.prep(sum)
         return this.askVisit('dream', p, gen)
+      }
       case 'name': {
         Object.assign(p, await this.askDetail('name', this.way('askName'), p, gen))
         this.ack = p.name ? AGENT.nameOk(lang, p.name) : AGENT.metYou[lang]
@@ -975,7 +1038,7 @@ export class ExamRunner {
         return this.askTown(p, gen)
       case 'friend': {
         // A child from the same place, made up for now; any class from 2 to 6. Only from a real place.
-        if (!this.town) return
+        if (!this.town || this.friendDone) return
         if (!this.friend) {
           const f = friendFor(p.name)
           const grade = num(GRADES[Math.floor(Math.random() * GRADES.length)], lang)
@@ -985,6 +1048,7 @@ export class ExamRunner {
         this.set({ phase: 'speaking' })
         await this.say(asked, gen)
         const reply = await this.hearFree(gen, asked)
+        this.friendDone = true
         if (reply) {
           this.set({ phase: 'speaking' })
           await this.say(/\b(?:yes|yeah|yep|haan|ha|han|ji)\b|हाँ|हां|जी|जानता|जानती|पहचान|হ্যাঁ|চিনি|জানি/i.test(reply) && !/\b(?:no|nahi|nahin)\b|नहीं|না/i.test(reply) ? AGENT.friendYes[lang] : AGENT.friendNo[lang], gen)
@@ -1030,6 +1094,8 @@ export class ExamRunner {
   private async askTown(p: Profile, gen: number) {
     const a = this.o.about!
     const { lang } = this.o
+    // Found already (the talk was cut short while its facts were being told).
+    if (this.town) return
     const hints = a.placeHints ? await a.placeHints(lang).catch(() => []) : []
     this.check(gen)
     let q = this.led(this.way('askPlace'))
@@ -1070,6 +1136,9 @@ export class ExamRunner {
     const { lang } = this.o
     const q = AGENT.visit.find((x) => x.k === k)
     if (!q) return
+    this.prep(q.ok[lang])
+    const next = AGENT.visit.find((x) => x.k === this.asks?.[1])
+    this.prep(next ? next[lang] : this.asks ? AGENT.visitDone[lang] : '')
     const heard = await this.askAbout(this.led(q[lang]), gen)
     const cmd = heard && detectCommand(heard)
     const said = cmd === 'dontknow' || cmd === 'skip' ? null : saidOf(heard, 120)
@@ -1107,7 +1176,31 @@ export class ExamRunner {
   private way(key: 'askName' | 'askAge' | 'askPlace' | 'askSchool' | 'askSiblings' | 'askHome' | 'askMother' | 'askFather' | 'askLikes'): string {
     const { lang } = this.o
     const all = [AGENT[key][lang], ...AGENT[`${key}Ways`][lang]]
-    return all[Math.min(all.length - 1, Math.floor((this.o.rng ?? Math.random)() * all.length))]
+    return this.pick(key, () => all[Math.min(all.length - 1, Math.floor((this.o.rng ?? Math.random)() * all.length))])
+  }
+
+  /** Something chosen at random, the same one for the rest of the talk. */
+  private pick(key: string, choose: () => string): string {
+    const had = this.picks.get(key)
+    if (had) return had
+    const x = choose()
+    this.picks.set(key, x)
+    return x
+  }
+
+  /** While one opening question is being answered: the next one, and what may be said about this answer. */
+  private prepAfter(step: OpeningStep) {
+    const { lang } = this.o
+    const say: Partial<Record<OpeningStep, string[]>> = {
+      name: [this.way('askAge')], age: [this.way('askPlace')],
+      place: [this.way('askSchool')], friend: [AGENT.friendYes[lang], AGENT.friendNo[lang], this.way('askSchool')],
+      school: [this.way('askSiblings')], siblings: [AGENT.siblingsOk[lang], AGENT.siblingsNone[lang], this.way('askHome')],
+      home: [AGENT.homeOk[lang], this.way('askMother')], mother: [this.way('askFather')],
+      father: [AGENT.parentsOk[lang], this.way('askLikes')], likes: [AGENT.likesOk[lang], AGENT.visit.find((x) => x.k === 'dream')?.[lang] ?? ''],
+      dream: [AGENT.visit.find((x) => x.k === 'dream')?.ok[lang] ?? ''],
+      summary: [AGENT.askGrade[lang]], story: this.again ? [] : [this.way('askName')],
+    }
+    say[step]?.forEach((x) => this.prep(x))
   }
 
   /** One or two things a child told Mahacharya Ji last time, for "Last time you told me…". */
@@ -1162,14 +1255,14 @@ export class ExamRunner {
         const line = AGENT.noted(lang, u.fix)
         this.ownLines(line)
         if (!u.answer) {
-          q = line + ' ' + bare
+          q = line + '\n' + bare
           continue
         }
         this.set({ phase: 'speaking' })
         await this.say(line, gen)
       }
       if (u.answer) return u.answer
-      if (tries === 0) q = AGENT.notCaught[lang] + ' ' + bare
+      if (tries === 0) q = AGENT.notCaught[lang] + '\n' + bare
     }
     return null
   }
@@ -1180,6 +1273,10 @@ export class ExamRunner {
     const a = this.o.about
     // "I don't go to school" is an answer: never "I didn't catch that".
     if (!a?.understand || local.answer?.school === '') return local
+    // A plain, short answer ("nine", "Riya", "two brothers") needs no second reading.
+    const n = said.trim().split(/\s+/).length
+    const plain = field === 'age' || field === 'siblings' ? n <= 5 : (field === 'name' || field === 'mother' || field === 'father') && n <= 2
+    if (plain && local.answer && !Object.keys(local.fix).length) return local
     this.set({ phase: 'thinking' })
     const remote = await this.await(a.understand({ lang: this.o.lang, field, asked, said, known: p }).catch(() => null), gen)
     if (!remote) return local
@@ -1222,7 +1319,7 @@ export class ExamRunner {
       await sleep(450)
       this.check(gen)
     }
-    const said = saidOf(await this.askAbout(AGENT.lifeLead[lang] + ' ' + q[lang], gen), 120)
+    const said = saidOf(await this.askAbout(AGENT.lifeLead[lang] + '\n' + q[lang], gen), 120)
     this.set({ step: null })
     if (said) {
       p.more = [...p.more.filter((m) => m.k !== q.k), { k: q.k, said }]
@@ -1252,7 +1349,7 @@ export class ExamRunner {
       // Silence or "say it again": ask once more, then go on.
       if (tries === 0) {
         this.set({ phase: 'speaking' })
-        await this.say(input.kind === 'none' ? AGENT.noHear[this.o.lang][0] + ' ' + question : question, gen)
+        await this.say(input.kind === 'none' ? AGENT.noHear[this.o.lang][0] + '\n' + question : question, gen)
       }
     }
     return ''
@@ -1268,6 +1365,7 @@ export class ExamRunner {
     const names = SUBJECT_ORDER.map((id) => SUBJECT_TEXT[id][lang].name)
     const prompt = step === 'grade' ? AGENT.askGrade[lang] : AGENT.askSubject[lang]
     this.set({ step, question: null, phase: 'speaking', heard: '', interim: '', picked: null, verdict: null, settled: false, clued: false, tried: [], mood: null })
+    if (step === 'grade' && !this.o.test) this.prep(AGENT.askSubject[lang])
     await this.say(prompt, gen)
     let silent = 0
     for (;;) {
@@ -1346,9 +1444,9 @@ export class ExamRunner {
   /** The question as the Acharya asks it: their own words, never the choices read out. */
   private questionSpeech(q: Question, i: number): string {
     const { lang } = this.o
-    const last = i === this.total - 1 && this.total > 1 ? AGENT.last[lang] + ' ' : ''
+    const last = i === this.total - 1 && this.total > 1 ? AGENT.last[lang] + '\n' : ''
     // A dream scene, in some test papers (content/dreams.ts).
-    const dream = q.lead ? q.lead[lang] + ' ' : ''
+    const dream = q.lead ? q.lead[lang] + '\n' : ''
     return last + dream + (q.talk?.ask?.[lang] ?? q.prompt[lang])
   }
 
@@ -1375,6 +1473,7 @@ export class ExamRunner {
     this.queued = null
     this.set({ index: i, question: q, heard: '', interim: '', picked: null, verdict: null, settled: false, clued: false, tried: [], mood: null, phase: 'speaking' })
     const t0 = performance.now()
+    if (this.questions[i + 1]) this.prep(this.questionSpeech(this.questions[i + 1], i + 1))
     await this.say(this.questionSpeech(q, i), gen)
     let silent = 0
     let unclear = 0
@@ -1563,7 +1662,7 @@ export class ExamRunner {
         await this.say(why, gen)
       }
     }
-    await sleep(600)
+    await sleep(250)
     this.check(gen)
   }
 
@@ -1658,7 +1757,7 @@ export class ExamRunner {
             onSound: () => (this.soundAt = performance.now()),
             isComplete,
             hints,
-            ...(open ? { silenceMs: 2200 } : {}),
+            ...(open ? { silenceMs: 2200, open } : {}),
           })
           .then((h) => {
             const p = this.pending
@@ -1791,6 +1890,8 @@ export class ExamRunner {
       this.check(gen)
     }
     const t0 = performance.now()
+    const after = this.questions[i + 1]
+    if (after) this.prep(this.questionSpeech(after, i + 1), teacherOf(after.subject ?? 'gk').id)
     await this.say(this.questionSpeech(q, i), gen)
     let unclear = 0
     let nudged = false

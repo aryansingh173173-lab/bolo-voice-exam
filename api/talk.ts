@@ -60,3 +60,6 @@ export async function POST(req: Request): Promise<Response> {
   }
   return json({ line })
 }
+
+/** Called before a talk begins (cloud.ts `wakeServer`), so the child's first answer doesn't wait for a cold start. Asks Sarvam for nothing. */
+export { wake as GET } from './_lib.js'

@@ -40,6 +40,7 @@ export function Home({
   onStart,
   onTest,
   onLang,
+  onFresh,
   onForget,
   note,
   onSignOut,
@@ -51,6 +52,8 @@ export function Home({
   onTest: (l: Lang) => void
   /** Picks the language without starting anything (the test's language). */
   onLang: (l: Lang) => void
+  /** Only when a talk was left part-way: the big button goes on with it, this starts a new one. */
+  onFresh?: () => void
   /** Also forget what the child told Mahacharya Ji (their name, home…), with the saved talks. */
   onForget?: () => void
   note: string | null
@@ -212,7 +215,12 @@ export function Home({
             <i className="ring r2" />
             <Mic size={44} />
           </motion.button>
-          <p className="talk-hint" lang={lang}>{t.tapTalk}</p>
+          <p className="talk-hint" lang={lang}>{onFresh ? t.status.carryOn : t.tapTalk}</p>
+          {onFresh && (
+            <button className="ghost-btn" lang={lang} onClick={onFresh}>
+              {t.newTalk}
+            </button>
+          )}
           <motion.div className="test-row" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.7 }}>
             <motion.button className="soft-btn test-btn" lang={lang} onClick={() => onTest(lang)} whileTap={{ scale: 0.95 }}>
               <Timer size={22} />
