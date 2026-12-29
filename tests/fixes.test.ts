@@ -310,7 +310,7 @@ function rig(heard: string[], o: { about?: Partial<AboutOptions>; opts?: Partial
       ...o.opts, ...extra,
     })
   const runner = make()
-  return { runner, make, lines, saved, heard, hold, speaking: () => speaking, listening: (r = runner) => until(() => r.getState().phase === 'listening' && !heard.length && !!drop) }
+  return { runner, make, lines, saved, heard, hold, stop: () => stop?.(), speaking: () => speaking, listening: (r = runner) => until(() => r.getState().phase === 'listening' && !heard.length && !!drop) }
 }
 
 describe('a city that does not exist', () => {
@@ -482,19 +482,34 @@ describe('looking away and coming back', () => {
     expect(t.lines).toEqual([AGENT.hello.en, AGENT.carryOn('en', 'Riya'), AGENT.askSiblings.en])
     again.exit()
   })
-  it('the skip button ends the story; "say it again" tells it again', async () => {
+  it('no touch cuts an Acharya short: they finish the line, and the touch is not kept for later', async () => {
     const t = rig([])
     const story = AGENT.stories.en[0]
     t.hold.on = (x) => x === story
     t.runner.start()
     await until(() => t.lines.includes(story))
-    t.runner.repeat()
-    await until(() => times(t.lines, story) === 2)
-    t.hold.on = null
-    t.runner.skip()
+    for (const touch of [() => t.runner.talk(), () => t.runner.skip(), () => t.runner.repeat(), () => t.runner.tap(0), () => t.runner.type('hello')]) touch()
+    await later(30)
+    expect(t.speaking()).toBe(true)
+    expect(t.lines.at(-1)).toBe(story)
+    t.stop()
     await t.listening()
     expect(t.lines.at(-1)).toBe(AGENT.askName.en)
-    expect(times(t.lines, story)).toBe(2)
+    expect(times(t.lines, story)).toBe(1)
+    // On the child's own turn the buttons work.
+    t.runner.skip()
+    await until(() => t.lines.at(-1) !== AGENT.askName.en)
+    t.runner.exit()
+  })
+  it('a tap just as the turn opens does not turn the microphone off; a later one does', async () => {
+    const t = rig([])
+    t.runner.start()
+    await t.listening()
+    t.runner.talk()
+    expect(t.runner.getState().phase).toBe('listening')
+    await later(620)
+    t.runner.talk()
+    expect(t.runner.getState().phase).toBe('paused')
     t.runner.exit()
   })
   it('the classmate from the same town is the same child after a pause and after a reload', async () => {

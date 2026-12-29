@@ -219,7 +219,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
                     className={`tile grade ${s.picked === i ? 'picked' : ''} ${preview === i ? 'hint' : ''}`}
                     style={{ ['--c' as string]: GRADE_HUES[i] }}
                     onClick={() => runner.tap(i)}
-                    disabled={!active}
+                    disabled={!listening}
                     aria-label={t.classN(num(g, lang))}
                     initial={{ y: 20, opacity: 0 }}
                     animate={{ y: 0, opacity: 1, scale: s.picked === i ? 1.12 : 1 }}
@@ -237,7 +237,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
                     className={`tile subject ${s.picked === i ? 'picked' : ''} ${preview === i ? 'hint' : ''}`}
                     style={{ ['--c' as string]: hueOf(id) }}
                     onClick={() => runner.tap(i)}
-                    disabled={!active}
+                    disabled={!listening}
                     initial={{ y: 20, opacity: 0 }}
                     animate={{ y: 0, opacity: 1, scale: s.picked === i ? 1.08 : 1 }}
                     transition={{ delay: s.picked === null ? i * 0.05 : 0, type: 'spring', stiffness: 300, damping: 18 }}
@@ -256,7 +256,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
                 {q.choices.map((c, i) => {
                   const tried = s.tried.includes(i)
                   return (
-                    <button key={i} className={`reply-chip ${tried ? 'tried' : ''} ${preview === i ? 'hint' : ''}`} onClick={() => runner.tap(i)} disabled={!active || tried}>
+                    <button key={i} className={`reply-chip ${tried ? 'tried' : ''} ${preview === i ? 'hint' : ''}`} onClick={() => runner.tap(i)} disabled={!listening || tried}>
                       {c.text[lang]}
                     </button>
                   )
@@ -264,7 +264,12 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
               </motion.div>
             ) : (s.step === 'about' || (q && q.kind !== 'mcq' && !s.settled)) && s.tapMode && active ? (
               // Tapping (no microphone): type the answer, or in the opening, your name, age, home…
-              <form className="answerbox" onSubmit={(e) => (e.preventDefault(), runner.type(typed), setTyped(''))}>
+              <form className="answerbox" onSubmit={(e) => {
+                e.preventDefault()
+                if (!listening) return // the Acharya is still talking: what is typed stays
+                runner.type(typed)
+                setTyped('')
+              }}>
                 <input
                   value={typed}
                   onChange={(e) => setTyped(e.target.value)}
@@ -273,7 +278,7 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
                   aria-label={t.typeHere}
                   autoFocus
                 />
-                <button className="soft-btn strong" type="submit">
+                <button className="soft-btn strong" type="submit" disabled={!listening}>
                   {t.submit}
                 </button>
               </form>
@@ -283,11 +288,11 @@ export function Exam({ runner, lang, onExit, onDone }: { runner: ExamRunner; lan
       </section>
 
       <footer className="dock">
-        <button className="round-btn big" onClick={() => runner.repeat()} disabled={!active || s.tapMode} aria-label={t.repeat} title={t.repeat}>
+        <button className="round-btn big" onClick={() => runner.repeat()} disabled={!listening || s.tapMode} aria-label={t.repeat} title={t.repeat}>
           <Repeat size={22} />
         </button>
         <TalkButton s={s} runner={runner} label={s.tapMode ? (s.phase === 'paused' ? t.status.carryOn : t.repeat) : t.status[listening ? 'listening' : s.phase === 'paused' || s.phase === 'error' ? 'paused' : thinking ? 'thinking' : 'speaking']} />
-        <button className="round-btn big" onClick={() => runner.skip()} disabled={!active || (!!s.step && s.step !== 'about')} aria-label={t.skip} title={t.skip}>
+        <button className="round-btn big" onClick={() => runner.skip()} disabled={!listening || (!!s.step && s.step !== 'about')} aria-label={t.skip} title={t.skip}>
           <Skip size={22} />
         </button>
       </footer>
@@ -323,8 +328,8 @@ function Ears({ level }: { level: (now: number) => number }) {
 
 /**
  * The one big button. Green and breathing with the child's voice while the mic is
- * open; tapping it then means "I'm done". While the Acharya talks, tapping lets the
- * child answer straight away. When paused, tapping opens the mic again.
+ * open; tapping it then means "I'm done". While an Acharya talks it is off, so a tap
+ * can't cut them short. When paused, tapping opens the mic again.
  */
 function TalkButton({ s, runner, label }: { s: RunnerState; runner: ExamRunner; label: string }) {
   const ref = useRef<HTMLButtonElement>(null)
@@ -341,7 +346,7 @@ function TalkButton({ s, runner, label }: { s: RunnerState; runner: ExamRunner; 
   return (
     <div className="talk-wrap">
       {s.clock && full && s.question && !s.settled && <QuestionTime clock={s.clock} full={full} />}
-      <motion.button ref={ref} className={`talk-btn dock-talk ${state}`} onClick={onClick} aria-label={label} whileTap={{ scale: 0.92 }} disabled={s.phase === 'done'}>
+      <motion.button ref={ref} className={`talk-btn dock-talk ${state}`} onClick={onClick} aria-label={label} whileTap={{ scale: 0.92 }} disabled={s.phase !== 'listening' && s.phase !== 'paused' && s.phase !== 'error'}>
         <i className="ring r1" />
         <i className="ring r2" />
         {state === 'tap' ? <Repeat size={34} /> : state === 'on' && s.interim ? <Check size={38} /> : <Mic size={38} />}

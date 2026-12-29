@@ -204,7 +204,7 @@ describe('a test', () => {
   it('the clock runs only on the child’s turn, and the big button cannot pause it', async () => {
     const { runner, states, done } = rig([LIGHT], ['hang', 'sun'], { grade: 4 })
     runner.start()
-    await new Promise((r) => setTimeout(r, 900)) // the brief, the question, then the child's turn
+    await new Promise((r) => setTimeout(r, 1700)) // the brief, the question, then the child's turn (its first 0.6 s ignores the button)
     expect(runner.getState().phase).toBe('listening')
     runner.talk() // ends the turn (nothing said), never pauses
     await done()

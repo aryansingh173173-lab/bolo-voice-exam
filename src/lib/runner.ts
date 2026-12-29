@@ -350,7 +350,8 @@ export class ExamRunner {
   /** The tap that starts or restores a talk has unlocked the sound. */
   private unlocked = false
   private questions: Question[] = []
-  private queued: Input | null = null
+  /** When the child's turn opened. */
+  private turnAt = 0
   private pending: ((i: Input) => void) | null = null
   private speaking = false
   private wordAt = 0
@@ -652,9 +653,9 @@ export class ExamRunner {
   }
 
   /**
-   * The one big button. While the Acharya talks it cuts them short and opens the mic;
-   * while listening it ends the child's turn (or turns the mic off if nothing was said);
-   * when paused it opens the mic again.
+   * The one big button. While listening it ends the child's turn (or turns the mic off if
+   * nothing was said); when paused it opens the mic again. While an Acharya talks it does
+   * nothing (Aryan, 29 Dec 2026: a tap used to cut the whole line short).
    */
   talk() {
     // The tap that brought the child back to this window isn't "I'm done": they'd miss the question.
@@ -663,23 +664,17 @@ export class ExamRunner {
     if (p === 'paused') return this.gone ? this.back() : this.resume()
     if (p === 'error') return this.state.error === 'unsupported' ? this.useTaps() : this.resume()
     if (p === 'listening') {
+      // A tap meant for the Acharya's last word isn't "turn the mic off".
+      if (!this.state.interim && performance.now() - this.turnAt < 600) return
       // In a test the clock can't be stopped: the button only ends the child's turn.
       if (this.state.interim || (this.o.test && !this.state.step)) this.listener.finish()
       else this.pause()
-      return
     }
-    if (p === 'intro' || p === 'speaking' || p === 'feedback') this.o.speaker.cancel()
   }
 
+  /** A touch counts only on the child's turn: nobody can cut an Acharya short by tapping. */
   private inject(input: Input) {
-    const p = this.state.phase
-    if (p !== 'speaking' && p !== 'listening') return
-    if (this.pending) {
-      this.pending(input)
-    } else {
-      this.queued = input
-      this.o.speaker.cancel() // stop reading the question; the answer is in
-    }
+    if (this.state.phase === 'listening') this.pending?.(input)
   }
 
   private interrupt() {
@@ -688,7 +683,6 @@ export class ExamRunner {
     if (this.line.length) this.cut = { parts: this.line, heard: this.heardOf(this.line) }
     if (this.telling) this.storyAt = this.storyNow()
     this.telling = false
-    this.queued = null
     const p = this.pending
     this.pending = null
     p?.({ kind: 'none' })
@@ -997,18 +991,12 @@ export class ExamRunner {
         return
       }
       case 'story': {
-        for (;;) {
-          const text = this.storyLeft().join(' ')
-          if (!text) break
-          // "Speaking", so the skip and "say it again" buttons work on it too.
+        const text = this.storyLeft().join(' ')
+        if (text) {
           this.set({ phase: 'speaking' })
           this.telling = true
           await this.say(text, gen)
           this.telling = false
-          const cmd = this.queued?.kind === 'cmd' ? this.queued.cmd : null
-          this.queued = null
-          if (cmd !== 'repeat') break
-          this.storyAt = 0
         }
         a.heard?.(this.story)
         return
@@ -1470,7 +1458,6 @@ export class ExamRunner {
   private async ask(i: number, gen: number) {
     const q = this.questions[i]
     const { lang, mode } = this.o
-    this.queued = null
     this.set({ index: i, question: q, heard: '', interim: '', picked: null, verdict: null, settled: false, clued: false, tried: [], mood: null, phase: 'speaking' })
     const t0 = performance.now()
     if (this.questions[i + 1]) this.prep(this.questionSpeech(this.questions[i + 1], i + 1))
@@ -1729,13 +1716,8 @@ export class ExamRunner {
   /** `open`: an answer in the child's own words (their details, a follow-up), so a longer pause is allowed before the turn ends. */
   private listenOrTap(isComplete: (said: string) => boolean, gen: number, hints: string[] = [], open = false): Promise<Input> {
     this.check(gen)
-    if (this.queued) {
-      const x = this.queued
-      this.queued = null
-      this.tally(x)
-      return Promise.resolve(x)
-    }
     const from = performance.now()
+    this.turnAt = from
     const heardBy = !this.state.tapMode
     const onStage = this.state.who
     // The Acharya's last line stays on screen while the child answers it.
@@ -1878,7 +1860,6 @@ export class ExamRunner {
     const q = this.questions[i]
     const { lang } = this.o
     const who = teacherOf(q.subject ?? 'gk').id
-    this.queued = null
     if (this.clockFor !== i) {
       this.clockFor = i
       this.set({ clock: { ...this.state.clock!, question: this.o.test!.questionMs, since: null } })

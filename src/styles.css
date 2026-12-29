@@ -396,6 +396,8 @@ input { font: inherit; color: inherit; }
 .dock-talk .ring { border-color: rgba(255, 122, 61, 0.75); }
 .dock-talk.busy .ring, .dock-talk.tap .ring { display: none; }
 .dock-talk.busy { filter: saturate(0.75); }
+.dock-talk:disabled { opacity: 0.6; }
+.soft-btn:disabled { opacity: 0.45; }
 .dock-talk.on { background: radial-gradient(circle at 35% 28%, #6ee79a, var(--green) 55%, #148a43); box-shadow: 0 8px 0 #11793a, 0 0 0 calc(6px + var(--lv, 0) * 26px) rgba(34, 197, 94, 0.22); }
 .dock-talk.on .ring { border-color: rgba(34, 197, 94, 0.6); animation-duration: 1.6s; }
 .dock-talk.tap { background: radial-gradient(circle at 35% 28%, #7cc8ff, #2fa4e7 55%, #1c74b8); box-shadow: 0 8px 0 #175f96; }
